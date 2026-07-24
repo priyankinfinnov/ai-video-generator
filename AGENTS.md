@@ -1,5 +1,14 @@
 # Project Overview
-Main goal of this project is to be a backend only project for video content creation. There will be multiple personas saved in DB (which have details like topics they write about, refence images and more such info). Then we will have a video creation service which takes persona as an input and video content/script from user and create assets for a video. We will use diff models (hosted locally) for diff tasks such as script generation (and refining), spliting script into multiple parts and then for each part it does audio generation and image generation (which uses reference image from persona for consistency). We will then export all audio and images (names as numbered sequence for ordering) into a local directory (which will be picked up by human editor to edit and render video). All steps of the pipeline should be done step by step with updates of status to the respective tables. Video creation should be one main endpoint which triggers all the steps in order.
+This is a backend-only automation pipeline for generating video assets (audio & images) from creator personas and script ideas. The core workflow leverages locally hosted AI models to execute the following pipeline step-by-step, updating execution statuses in the database at each stage:
+
+1. **Persona Configuration**: Retrieve a pre-configured persona from the database (containing targeted topics, reference images, and stylistic guidelines).
+2. **Script Generation & Refining**: Accept a raw input or topic from the user, generate a script using a local LLM, and refine it.
+3. **Script Splitting**: Segment the refined script into individual logical parts (sentences or sections).
+4. **Asset Generation**: Parallelly or sequentially generate audio (via local TTS) and images (via local ImageGen) for each segment. Image generation utilizes the persona's reference images to maintain strict visual brand consistency across parts.
+5. **Asset Export**: Package and export all generated audio and image files to a local directory using a numbered sequence (e.g., `aud_001.mp3`, `img_001.png`) so a human editor can compile easily in some video editing software and render the final video.
+
+The execution is triggered via a single orchestrator endpoint that initiates the pipeline and handles the status transitions in the DB.
+
 
 ## Tech stack 
 - Nodejs for backend.
