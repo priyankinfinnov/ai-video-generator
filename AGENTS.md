@@ -1,17 +1,19 @@
 # Project Overview
-Brief 2-sentence description of the project and primary stack.
+Main goal of this project is to be a backend only project for video content creation. There will be multiple personas saved in DB (which have details like topics they write about, refence images and more such info). Then we will have a video creation service which takes persona as an input and video content/script from user and create assets for a video. We will use diff models (hosted locally) for diff tasks such as script generation (and refining), spliting script into multiple parts and then for each part it does audio generation and image generation (which uses reference image from persona for consistency). We will then export all audio and images (names as numbered sequence for ordering) into a local directory (which will be picked up by human editor to edit and render video).
+
+## Tech stack 
+- Nodejs for backend.
+- Postgress DB for Database and Prisma for ORM.
+- Local file directory for file storage (audios, videos, images)
+- No frontend (this project will run locally only, user will check everything in DB)
+- No authentication or authorization (this project will run locally only)
 
 ## Fast Verification Commands
 Agents MUST run these commands to verify changes before marking a task complete:
-- Build: `npm run build`
-- Type Check: `npx tsc --noEmit`
-- Tests: `npm run test`
-- Lint: `npm run lint`
+to be updated later
 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.
-- **Styling**: Tailwind CSS only — no inline styles or external CSS modules.
-- **State**: Use React Query for async state, Zustand for client state.
 
 ## Deep Context References
 For specific implementation tasks, refer to:
