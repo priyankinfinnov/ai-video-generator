@@ -6,11 +6,11 @@ A Node.js backend service that automates the multi-step pipeline for generating 
 This is a local, backend-only project designed to assist video creators. The workflow operates as follows:
 1. **Persona Selection**: Uses pre-configured creator personas saved in the DB (which define their target topics and reference images for visual consistency).
 2. **Script Generation**: Takes a topic or raw script outline from the user, generates a full script using a local LLM, and refines it.
-3. **Script Splitting**: Divides the script into logical parts/sentences.
-4. **Asset Generation**: For each part, generates corresponding audio and image assets (using the persona's reference images to ensure consistent visual branding).
-5. **Asset Export**: Saves the ordered, numbered audio and image assets into a designated local directory, ready for a human editor to compile easily in some video editing software and render the final video.
+3. **Script Splitting**: Divides the script into logical parts/sentences, inserting them into the database with a pending status.
+4. **Asset Generation (Cron/Worker)**: A background cron job polls for pending segments and processes them incrementally (audio via local TTS, images via local ImageGen with persona consistency). If the service is killed or encounters errors, the cron automatically picks up where it left off on the next run.
+5. **Asset Export**: Once all parts of a project are fully generated, the assets are exported to a designated local directory using a numbered sequence (e.g., `aud_001.mp3`, `img_001.png`) for easy compilation in video editing software.
 
-All steps in the pipeline update their execution status step-by-step in the PostgreSQL database.
+All steps in the pipeline update their execution status step-by-step in the PostgreSQL database to ensure fault tolerance.
 
 ## Tech Stack
 - **Runtime**: Node.js & TypeScript (with `strict: true`)
