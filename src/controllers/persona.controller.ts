@@ -1,0 +1,68 @@
+import { Request, Response } from "express";
+import { personaService } from "../services/persona.service";
+
+export class PersonaController {
+  async createPersona(req: Request, res: Response): Promise<void> {
+    try {
+      const { name, topics, referenceImages } = req.body as {
+        name?: string;
+        topics?: string[];
+        referenceImages?: string[];
+      };
+
+      if (!name || typeof name !== "string" || name.trim() === "") {
+        res.status(400).json({ error: "Missing or invalid required field: name (string)" });
+        return;
+      }
+
+      if (!topics || !Array.isArray(topics) || !topics.every((t) => typeof t === "string")) {
+        res.status(400).json({ error: "Missing or invalid required field: topics (array of strings)" });
+        return;
+      }
+
+      if (!referenceImages || !Array.isArray(referenceImages) || !referenceImages.every((img) => typeof img === "string")) {
+        res.status(400).json({ error: "Missing or invalid required field: referenceImages (array of strings)" });
+        return;
+      }
+
+      const persona = await personaService.createPersona(name.trim(), topics, referenceImages);
+      res.status(201).json(persona);
+    } catch (error) {
+      console.error("[PersonaController.createPersona error]:", error);
+      res.status(500).json({ error: "Failed to create persona" });
+    }
+  }
+
+  async getPersonaById(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: "Invalid persona ID" });
+        return;
+      }
+
+      const persona = await personaService.getPersonaById(id);
+      if (!persona) {
+        res.status(404).json({ error: "Persona not found" });
+        return;
+      }
+
+      res.status(200).json(persona);
+    } catch (error) {
+      console.error("[PersonaController.getPersonaById error]:", error);
+      res.status(500).json({ error: "Failed to retrieve persona" });
+    }
+  }
+
+  async listPersonas(_req: Request, res: Response): Promise<void> {
+    try {
+      const personas = await personaService.listPersonas();
+      res.status(200).json(personas);
+    } catch (error) {
+      console.error("[PersonaController.listPersonas error]:", error);
+      res.status(500).json({ error: "Failed to list personas" });
+    }
+  }
+}
+
+export const personaController = new PersonaController();

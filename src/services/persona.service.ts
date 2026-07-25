@@ -1,0 +1,41 @@
+import { prisma } from "../config/db";
+import { Persona } from "@prisma/client";
+
+export class PersonaService {
+  /**
+   * Creates a new creator persona.
+   */
+  async createPersona(
+    name: string,
+    topics: string[],
+    referenceImages: string[]
+  ): Promise<Persona> {
+    return prisma.persona.create({
+      data: {
+        name,
+        topics,
+        referenceImages,
+      },
+    });
+  }
+
+  /**
+   * Retrieves a persona by its database ID.
+   */
+  async getPersonaById(id: number): Promise<Persona | null> {
+    return prisma.persona.findUnique({
+      where: { id },
+    });
+  }
+
+  /**
+   * Lists all available personas.
+   */
+  async listPersonas(): Promise<Persona[]> {
+    return prisma.persona.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+  }
+}
+
+export const personaService = new PersonaService();

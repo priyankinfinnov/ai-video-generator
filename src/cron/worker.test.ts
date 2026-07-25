@@ -1,0 +1,158 @@
+import { workerDaemon } from "./worker";
+import { prisma } from "../config/db";
+import { ttsClient } from "../services/ai/tts.client";
+import { imageGenClient } from "../services/ai/imagegen.client";
+import { PartAssetStatus, VideoProjectStatus } from "@prisma/client";
+
+// Mock services
+jest.mock("../config/db", () => ({
+  prisma: {
+    videoPart: {
+      findMany: jest.fn(),
+      update: jest.fn(),
+      count: jest.fn(),
+    },
+    videoProject: {
+      updateMany: jest.fn(),
+      update: jest.fn(),
+    },
+  },
+}));
+
+jest.mock("../config/env", () => ({
+  config: {
+    DATABASE_URL: "postgresql://localhost:5432",
+    LEMONADE_API_URL: "http://localhost:13305/v1",
+    LEMONADE_API_KEY: "mock-key",
+    ASSET_STORE_DIR: "./storage/assets",
+    EXPORT_BASE_DIR: "./storage/exports",
+    CRON_INTERVAL: "* * * * *",
+    NODE_ENV: "test",
+    PORT: 3000
+  }
+}));
+
+jest.mock("../services/ai/tts.client", () => ({
+  ttsClient: {
+    generateAudio: jest.fn(),
+  },
+}));
+
+jest.mock("../services/ai/imagegen.client", () => ({
+  imageGenClient: {
+    generateImage: jest.fn(),
+  },
+}));
+
+describe("WorkerDaemon", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.MOCK_AI = "true";
+  });
+
+  it("should process a pending part and transition its status successfully", async () => {
+    const mockPart = {
+      id: 201,
+      projectId: 5,
+      personaId: 1,
+      sequenceNumber: 1,
+      partText: "Testing worker ticks.",
+      audioStatus: PartAssetStatus.PENDING,
+      imageStatus: PartAssetStatus.PENDING,
+      audioPath: null,
+      imagePath: null,
+      project: {
+        id: 5,
+        persona: {
+          referenceImages: ["ref.png"],
+        },
+      },
+    };
+
+    (prisma.videoPart.findMany as jest.Mock).mockResolvedValue([mockPart]);
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockPart);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(2)  // total parts
+      .mockResolvedValueOnce(1); // completed parts (not yet fully done)
+    (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
+    (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
+
+    await workerDaemon.processTick();
+
+    // 1. Parent project should be set to generation in progress
+    expect(prisma.videoProject.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 5,
+        status: { notIn: [VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS, VideoProjectStatus.COMPLETED, VideoProjectStatus.FAILED] }
+      },
+      data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+    });
+
+    // 2. Part status is set to GENERATING
+    expect(prisma.videoPart.update).toHaveBeenNthCalledWith(1, {
+      where: { id: 201 },
+      data: {
+        audioStatus: PartAssetStatus.GENERATING,
+        imageStatus: PartAssetStatus.GENERATING,
+      }
+    });
+
+    // 3. Audio & Image generator clients are triggered with aud_001.mp3 and img_001.png
+    expect(ttsClient.generateAudio).toHaveBeenCalledWith("Testing worker ticks.", expect.stringContaining("aud_001.mp3"));
+    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Testing worker ticks.", ["ref.png"], expect.stringContaining("img_001.png"));
+
+    // 4. Part status is set to COMPLETED and paths saved
+    expect(prisma.videoPart.update).toHaveBeenNthCalledWith(2, {
+      where: { id: 201 },
+      data: {
+        audioStatus: PartAssetStatus.COMPLETED,
+        audioPath: expect.stringContaining("aud_001.mp3"),
+        imageStatus: PartAssetStatus.COMPLETED,
+        imagePath: expect.stringContaining("img_001.png"),
+      }
+    });
+
+    // 5. Does not update project to COMPLETED because count < total
+    expect(prisma.videoProject.update).not.toHaveBeenCalled();
+  });
+
+  it("should update project status to COMPLETED when all parts are successfully generated", async () => {
+    const mockPart = {
+      id: 202,
+      projectId: 6,
+      personaId: 1,
+      sequenceNumber: 1,
+      partText: "Completed text.",
+      audioStatus: PartAssetStatus.PENDING,
+      imageStatus: PartAssetStatus.PENDING,
+      audioPath: null,
+      imagePath: null,
+      project: {
+        id: 6,
+        persona: {
+          referenceImages: ["ref.png"],
+        },
+      },
+    };
+
+    (prisma.videoPart.findMany as jest.Mock).mockResolvedValue([mockPart]);
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockPart);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(1)  // total parts = 1
+      .mockResolvedValueOnce(1); // completed parts = 1
+    (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
+    (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 6, status: VideoProjectStatus.COMPLETED });
+
+    await workerDaemon.processTick();
+
+    // Verify parent project status is updated directly to COMPLETED in database
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 6 },
+      data: {
+        status: VideoProjectStatus.COMPLETED,
+        exportDirectory: expect.stringContaining("project_6"),
+      },
+    });
+  });
+});

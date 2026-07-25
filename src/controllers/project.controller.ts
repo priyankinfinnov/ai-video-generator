@@ -1,0 +1,55 @@
+import { Request, Response } from "express";
+import { pipelineService } from "../services/pipeline.service";
+
+export class ProjectController {
+  async createProject(req: Request, res: Response): Promise<void> {
+    try {
+      const { personaId, rawInputText } = req.body as {
+        personaId?: number;
+        rawInputText?: string;
+      };
+
+      if (personaId === undefined || typeof personaId !== "number" || isNaN(personaId)) {
+        res.status(400).json({ error: "Missing or invalid required field: personaId (number)" });
+        return;
+      }
+
+      if (!rawInputText || typeof rawInputText !== "string" || rawInputText.trim() === "") {
+        res.status(400).json({ error: "Missing or invalid required field: rawInputText (string)" });
+        return;
+      }
+
+      const result = await pipelineService.initiateProject(personaId, rawInputText.trim());
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("[ProjectController.createProject error]:", error);
+      res.status(500).json({ 
+        error: "Failed to initiate video project", 
+        message: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  }
+
+  async getProjectDetails(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: "Invalid project ID" });
+        return;
+      }
+
+      const result = await pipelineService.getProjectDetails(id);
+      if (!result.project) {
+        res.status(404).json({ error: "Project not found" });
+        return;
+      }
+
+      res.status(200).json(result);
+    } catch (error) {
+      console.error("[ProjectController.getProjectDetails error]:", error);
+      res.status(500).json({ error: "Failed to retrieve project details" });
+    }
+  }
+}
+
+export const projectController = new ProjectController();

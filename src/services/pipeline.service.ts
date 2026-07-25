@@ -1,0 +1,134 @@
+import { prisma } from "../config/db";
+import { llmClient } from "./ai/llm.client";
+import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus } from "@prisma/client";
+
+export class PipelineService {
+  /**
+   * Initiates a new video project and triggers the orchestration pipeline.
+   * Runs the generation, refining, and script splitting steps, updating DB status progressively.
+   */
+  async initiateProject(personaId: number, rawInputText: string): Promise<{ project: VideoProject; partsCount: number }> {
+    // 1. Retrieve persona
+    const persona = await prisma.persona.findUnique({
+      where: { id: personaId },
+    });
+    if (!persona) {
+      throw new Error(`Persona with ID ${personaId} not found`);
+    }
+
+    // 2. Create Project in PENDING state
+    let project = await prisma.videoProject.create({
+      data: {
+        personaId,
+        rawInputText,
+        status: VideoProjectStatus.PENDING,
+      },
+    });
+
+    // Run the pipeline asynchronously or synchronously? 
+    // The prompt says: "The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. 
+    // Return Project Details & Initial parts."
+    // Let's run it inline (synchronously for the request) so we return the project and its split parts to the user.
+    try {
+      // 3. Update status: SCRIPT_GENERATION_IN_PROGRESS
+      project = await prisma.videoProject.update({
+        where: { id: project.id },
+        data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
+      });
+
+      // 4. Generate initial script draft
+      const topicsText = persona.topics.length > 0 ? persona.topics.join(", ") : "general content";
+      const prompt = `Write a video script about: ${rawInputText}. Focus area/niche: ${topicsText}.`;
+      const draftScript = await llmClient.generateScript(prompt, persona.topics);
+
+      // 5. Refine script draft with persona styling guidelines
+      // We can use a combination of topics and generic guidelines or name of the persona for style
+      const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
+      const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
+
+      // 6. Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
+      project = await prisma.videoProject.update({
+        where: { id: project.id },
+        data: {
+          generatedScript: refinedScript,
+          status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
+        },
+      });
+
+      // 7. Split script into sentences/parts
+      const parts = this.splitIntoSentences(refinedScript);
+      if (parts.length === 0) {
+        throw new Error("Generated script could not be split into any parts");
+      }
+
+      // 8. Bulk insert parts
+      const partsData = parts.map((partText, index) => ({
+        projectId: project.id,
+        personaId,
+        sequenceNumber: index + 1,
+        partText,
+        audioStatus: PartAssetStatus.PENDING,
+        imageStatus: PartAssetStatus.PENDING,
+      }));
+
+      await prisma.videoPart.createMany({
+        data: partsData,
+      });
+
+      // 9. Update Project status: PARTS_SPLITTING_COMPLETED
+      project = await prisma.videoProject.update({
+        where: { id: project.id },
+        data: {
+          status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED,
+        },
+      });
+
+      return { project, partsCount: parts.length };
+    } catch (error) {
+      console.error(`Pipeline failure for project ${project.id}:`, error);
+      
+      // Update status to FAILED in database
+      await prisma.videoProject.update({
+        where: { id: project.id },
+        data: { status: VideoProjectStatus.FAILED },
+      }).catch(err => console.error("Failed to update status to FAILED:", err));
+
+      throw error;
+    }
+  }
+
+  /**
+   * Helper to split a script text into sentences or bullet points.
+   */
+  splitIntoSentences(text: string): string[] {
+    if (!text || text.trim() === "") {
+      return [];
+    }
+
+    // Split by common sentence delimiters: . ! ? followed by space, newline or end of line
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const matches = text.match(sentenceEndRegex) || [];
+
+    return matches
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+
+  /**
+   * Retrieves a project and its parts to check progress.
+   */
+  async getProjectDetails(projectId: number): Promise<{ project: VideoProject | null; parts: VideoPart[] }> {
+    const project = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+    });
+    
+    const parts = await prisma.videoPart.findMany({
+      where: { projectId },
+      orderBy: { sequenceNumber: "asc" },
+    });
+
+    return { project, parts };
+  }
+}
+
+export const pipelineService = new PipelineService();

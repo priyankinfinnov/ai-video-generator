@@ -43,11 +43,11 @@ sequenceDiagram
         par Generate Audio
             Cron->>LocalAI: Call TTS API with partText
             LocalAI-->>Cron: Return audio stream/file
-            Cron->>Cron: Save audio file locally (aud_X.mp3)
+            Cron->>Cron: Save audio file directly (aud_00X.mp3)
         and Generate Image
             Cron->>LocalAI: Call ImageGen API with partText & reference images
             LocalAI-->>Cron: Return image stream/file
-            Cron->>Cron: Save image file locally (img_X.png)
+            Cron->>Cron: Save image file directly (img_00X.png)
         end
         
         Cron->>DB: Save local file paths, update status to COMPLETED (both audio & image)
@@ -55,8 +55,7 @@ sequenceDiagram
         alt Project Completed
             Cron->>DB: Check if all parts for Project are COMPLETED
             DB-->>Cron: Yes, all parts completed
-            Cron->>Cron: Copy and rename files sequentially to export directory
-            Cron->>DB: Update Project status to COMPLETED
+            Cron->>DB: Update Project status to COMPLETED and set exportDirectory
         end
     end
 ```
@@ -130,7 +129,7 @@ Tracks the high-level video generation tasks.
   - `ASSET_GENERATION_IN_PROGRESS`
   - `COMPLETED`
   - `FAILED`
-- **`exportDirectory`** (String, Optional): Local file system path where all exported audio and image assets are saved.
+- **`exportDirectory`** (String, Optional): Local file system path where the completed audio and image assets are saved.
 - **`createdAt`** (DateTime): Timestamp of project creation.
 - **`updatedAt`** (DateTime): Timestamp of the last status update.
 
@@ -155,4 +154,4 @@ To ensure robustness against model timeouts, api limits, or process crashes:
 2. **Sequential Processing**: Tasks are processed in small chunks/sequential order.
 3. **Atomic Updates**: Once the Lemonade server (OpenAI-compatible LLM/TTS/ImageGen API) returns successfully, the file is saved to the local directory, and the database status is immediately updated to `COMPLETED` along with its file path.
 4. **Resiliency**: If a failure or exit occurs, any already-completed parts remain saved in the database with their file paths intact. The next execution cycle of the cron picks up from the first uncompleted part.
-5. **Project Completion**: When the cron detects all parts of a `VideoProject` have transitioned to `COMPLETED` for both audio and image statuses, it compiles the files to the `exportDirectory` in ordered sequence (e.g. `aud_001.mp3`, `img_001.png`) and updates the `VideoProject` status to `COMPLETED`.
+5. **Project Completion**: When the cron detects all parts of a `VideoProject` have transitioned to `COMPLETED` for both audio and image statuses, it sets the `VideoProject` status to `COMPLETED` and sets the `exportDirectory` to point to the project folder (where assets are already generated in sequential names `aud_001.mp3`, `img_001.png`, etc.).

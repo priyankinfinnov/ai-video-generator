@@ -1,0 +1,172 @@
+import { pipelineService } from "./pipeline.service";
+import { prisma } from "../config/db";
+import { llmClient } from "./ai/llm.client";
+import { VideoProjectStatus, PartAssetStatus } from "@prisma/client";
+
+// Mock the DB and LLM client
+jest.mock("../config/db", () => ({
+  prisma: {
+    persona: {
+      findUnique: jest.fn(),
+    },
+    videoProject: {
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    videoPart: {
+      createMany: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
+  },
+}));
+
+
+jest.mock("../config/env", () => ({
+  config: {
+    DATABASE_URL: "postgresql://localhost:5432",
+    LEMONADE_API_URL: "http://localhost:13305/v1",
+    LEMONADE_API_KEY: "mock-key",
+    ASSET_STORE_DIR: "./storage/assets",
+    EXPORT_BASE_DIR: "./storage/exports",
+    CRON_INTERVAL: "* * * * *",
+    NODE_ENV: "test",
+    PORT: 3000
+  }
+}));
+
+jest.mock("./ai/llm.client", () => ({
+  llmClient: {
+    generateScript: jest.fn(),
+    refineScript: jest.fn(),
+  },
+}));
+
+describe("PipelineService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.MOCK_AI = "true";
+  });
+
+  describe("splitIntoSentences", () => {
+    it("should split a paragraph into individual sentences", () => {
+      const text = "Hello world! This is a test. Is this the third sentence? Yes it is.";
+      const result = pipelineService.splitIntoSentences(text);
+      expect(result).toEqual([
+        "Hello world!",
+        "This is a test.",
+        "Is this the third sentence?",
+        "Yes it is.",
+      ]);
+    });
+
+    it("should handle empty or whitespace text gracefully", () => {
+      expect(pipelineService.splitIntoSentences("")).toEqual([]);
+      expect(pipelineService.splitIntoSentences("    ")).toEqual([]);
+    });
+
+    it("should clean leading and trailing whitespaces of each sentence", () => {
+      const text = "  First sentence.    Second sentence!  ";
+      const result = pipelineService.splitIntoSentences(text);
+      expect(result).toEqual(["First sentence.", "Second sentence!"]);
+    });
+  });
+
+  describe("initiateProject", () => {
+    it("should fail if the persona is not found", async () => {
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(
+        pipelineService.initiateProject(999, "Topic text")
+      ).rejects.toThrow("Persona with ID 999 not found");
+    });
+
+    it("should execute the script pipeline and write parts to the database", async () => {
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI", "Tech"],
+        referenceImages: ["ref1.png"],
+      };
+
+      const mockProject = {
+        id: 42,
+        personaId: 1,
+        rawInputText: "Why AI is the future",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({
+          ...mockProject,
+          ...data,
+        });
+      });
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("Mock Draft Script");
+      (llmClient.refineScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two.");
+
+      const result = await pipelineService.initiateProject(1, "Why AI is the future");
+
+      expect(prisma.persona.findUnique).toHaveBeenCalledWith({ where: { id: 1 } });
+      expect(prisma.videoProject.create).toHaveBeenCalledWith({
+        data: {
+          personaId: 1,
+          rawInputText: "Why AI is the future",
+          status: VideoProjectStatus.PENDING,
+        },
+      });
+
+      // Verify sequence of status updates
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
+      });
+
+      expect(llmClient.generateScript).toHaveBeenCalled();
+      expect(llmClient.refineScript).toHaveBeenCalled();
+
+      // Check status update during splitting
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: {
+          generatedScript: "Sentence one. Sentence two.",
+          status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
+        },
+      });
+
+      // Check bulk insert
+      expect(prisma.videoPart.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            projectId: 42,
+            personaId: 1,
+            sequenceNumber: 1,
+            partText: "Sentence one.",
+            audioStatus: PartAssetStatus.PENDING,
+            imageStatus: PartAssetStatus.PENDING,
+          },
+          {
+            projectId: 42,
+            personaId: 1,
+            sequenceNumber: 2,
+            partText: "Sentence two.",
+            audioStatus: PartAssetStatus.PENDING,
+            imageStatus: PartAssetStatus.PENDING,
+          },
+        ],
+      });
+
+      // Check completion status
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: { status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED },
+      });
+
+      expect(result.partsCount).toBe(2);
+      expect(result.project.status).toBe(VideoProjectStatus.PARTS_SPLITTING_COMPLETED);
+    });
+  });
+});
