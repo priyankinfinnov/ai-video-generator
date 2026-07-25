@@ -1,0 +1,66 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Persona {
+  id              Int            @id @default(autoincrement())
+  name            String
+  topics          String[]
+  referenceImages String[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  projects        VideoProject[]
+  parts           VideoPart[]
+}
+
+model VideoProject {
+  id              Int            @id @default(autoincrement())
+  personaId       Int
+  persona         Persona        @relation(fields: [personaId], references: [id])
+  rawInputText    String
+  generatedScript String?
+  status          VideoProjectStatus @default(PENDING)
+  exportDirectory String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  parts           VideoPart[]
+}
+
+model VideoPart {
+  id             Int            @id @default(autoincrement())
+  projectId      Int
+  project        VideoProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  personaId      Int
+  persona        Persona        @relation(fields: [personaId], references: [id])
+  sequenceNumber Int
+  partText       String
+  audioPath      String?
+  imagePath      String?
+  audioStatus    PartAssetStatus @default(PENDING)
+  imageStatus    PartAssetStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+enum VideoProjectStatus {
+  PENDING
+  SCRIPT_GENERATION_IN_PROGRESS
+  SCRIPT_GENERATION_COMPLETED
+  PARTS_SPLITTING_IN_PROGRESS
+  PARTS_SPLITTING_COMPLETED
+  ASSET_GENERATION_IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum PartAssetStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}

@@ -18,8 +18,9 @@ The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. St
 - **Authentication**: None (this project will run locally only)
 
 ## Fast Verification Commands
-Agents MUST run these commands to verify changes before marking a task complete:
-to be updated later
+- Run TypeScript compilation check: `npx tsc --noEmit`
+- Run Prisma schema validation check: `npx prisma validate`
+- Run linting checks: `npm run lint`
 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.

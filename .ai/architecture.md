@@ -2,7 +2,64 @@
 
 ## Directory Responsibilities
 
+The codebase follows a modular structure separated by concern:
+*   **`src/config/`**: Manages environment variables validation and database/external clients initialization.
+*   **`src/controllers/`**: Express route handlers, validating inputs and invoking services.
+*   **`src/routes/`**: Express route definitions.
+*   **`src/services/`**: Core business logic (script generation, splitting, local AI model clients).
+*   **`src/cron/`**: Background worker polling `PENDING` parts, handling TTS/ImageGen, and managing auto-recovery.
+*   **`prisma/`**: Database configuration and schema definitions.
+*   **`storage/`**: Local filesystem storage containing generated assets and final exports.
+
 ## Data Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Router as Express API
+    participant DB as PostgreSQL
+    participant Service as Pipeline Service
+    participant Cron as Worker/Cron
+    participant LocalAI as Local AI APIs (Ollama/TTS/ImageGen)
+
+    User->>Router: Initiate Project (Topic/Outline)
+    Router->>DB: Create Project (status: PENDING)
+    Router->>Service: Trigger Orchestration Pipeline
+    Service->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
+    Service->>LocalAI: LLM: Generate & Refine Script
+    LocalAI-->>Service: Return Refined Script
+    Service->>DB: Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
+    Service->>Service: Split script into sentences/parts
+    Service->>DB: Save split parts to VideoPart table (status: PENDING)
+    Service->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
+    Service-->>User: Return Project Details & Initial parts
+
+    loop Every Minute (Cron)
+        Cron->>DB: Poll for uncompleted VideoParts (audio/image status: PENDING/FAILED)
+        DB-->>Cron: Return batch of parts
+        Cron->>DB: Update Part status to GENERATING
+        
+        par Generate Audio
+            Cron->>LocalAI: Call TTS API with partText
+            LocalAI-->>Cron: Return audio stream/file
+            Cron->>Cron: Save audio file locally (aud_X.mp3)
+        and Generate Image
+            Cron->>LocalAI: Call ImageGen API with partText & reference images
+            LocalAI-->>Cron: Return image stream/file
+            Cron->>Cron: Save image file locally (img_X.png)
+        end
+        
+        Cron->>DB: Save local file paths, update status to COMPLETED (both audio & image)
+        
+        alt Project Completed
+            Cron->>DB: Check if all parts for Project are COMPLETED
+            DB-->>Cron: Yes, all parts completed
+            Cron->>Cron: Copy and rename files sequentially to export directory
+            Cron->>DB: Update Project status to COMPLETED
+        end
+    end
+```
 
 ## Database Schema & Tables
 
