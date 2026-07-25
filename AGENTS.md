@@ -9,13 +9,13 @@ This is a backend-only automation pipeline for generating video assets (audio & 
 
 The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. Step 4 is processed independently via a background cron/worker to guarantee reliability and auto-recovery. Step 5 is triggered automatically when the cron detects all parts of a project are completed.
 
-
 ## Tech stack 
-- Nodejs for backend.
-- Postgress DB for Database and Prisma for ORM.
-- Local file directory for file storage (audios, videos, images)
-- No frontend (this project will run locally only, user will check everything in DB)
-- No authentication or authorization (this project will run locally only)
+- **Runtime**: Node.js (Express framework) & TypeScript (with `strict: true`)
+- **Database**: PostgreSQL with Prisma ORM
+- **Storage**: Local directory for file storage (audios, videos, images)
+- **Models**: Locally hosted AI models for script generation, TTS (audio), and Image generation
+- **Frontend**: None (this project will run locally only, user will check everything in DB)
+- **Authentication**: None (this project will run locally only)
 
 ## Fast Verification Commands
 Agents MUST run these commands to verify changes before marking a task complete:
