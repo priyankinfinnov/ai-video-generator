@@ -13,7 +13,7 @@ The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. St
 - **Runtime**: Node.js (Express framework) & TypeScript (with `strict: true`)
 - **Database**: PostgreSQL with Prisma ORM
 - **Storage**: Local directory for file storage (audios, videos, images)
-- **Models**: Locally hosted AI models for script generation, TTS (audio), and Image generation
+- **Models**: Locally hosted Lemonade server (OpenAI-compatible APIs for LLM, TTS, and Image Gen) running at `http://localhost:13305` (Ollama is not used)
 - **Frontend**: None (this project will run locally only, user will check everything in DB)
 - **Authentication**: None (this project will run locally only)
 

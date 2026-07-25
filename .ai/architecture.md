@@ -21,7 +21,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Service as Pipeline Service
     participant Cron as Worker/Cron
-    participant LocalAI as Local AI APIs (Ollama/TTS/ImageGen)
+    participant LocalAI as Lemonade Server (OpenAI APIs on localhost:13305)
 
     User->>Router: Initiate Project (Topic/Outline)
     Router->>DB: Create Project (status: PENDING)
@@ -153,6 +153,6 @@ Represents each split section/sentence of the script with its corresponding audi
 To ensure robustness against model timeouts, api limits, or process crashes:
 1. **Polling**: The cron process polls `VideoPart` records where `audioStatus` or `imageStatus` is `PENDING` (or has been `GENERATING` for longer than a specific timeout threshold, e.g., 5 minutes, to recover from killed/crashed tasks).
 2. **Sequential Processing**: Tasks are processed in small chunks/sequential order.
-3. **Atomic Updates**: Once the local LLM/TTS/ImageGen API returns successfully, the file is saved to the local directory, and the database status is immediately updated to `COMPLETED` along with its file path.
+3. **Atomic Updates**: Once the Lemonade server (OpenAI-compatible LLM/TTS/ImageGen API) returns successfully, the file is saved to the local directory, and the database status is immediately updated to `COMPLETED` along with its file path.
 4. **Resiliency**: If a failure or exit occurs, any already-completed parts remain saved in the database with their file paths intact. The next execution cycle of the cron picks up from the first uncompleted part.
 5. **Project Completion**: When the cron detects all parts of a `VideoProject` have transitioned to `COMPLETED` for both audio and image statuses, it compiles the files to the `exportDirectory` in ordered sequence (e.g. `aud_001.mp3`, `img_001.png`) and updates the `VideoProject` status to `COMPLETED`.
