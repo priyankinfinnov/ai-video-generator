@@ -2,6 +2,7 @@ import { prisma } from "../config/db";
 import { config } from "../config/env";
 import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
+import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, VideoPart } from "@prisma/client";
 import path from "path";
 
@@ -146,6 +147,7 @@ export class WorkerDaemon {
     let imageSuccess = !processImage;
     let audioGenSec: number | null = null;
     let imageGenSec: number | null = null;
+    let computedTtsText: string | null = part.ttsText;
 
     // Audio generation promise
     if (processAudio) {
@@ -153,7 +155,11 @@ export class WorkerDaemon {
         (async () => {
           const startTime = Date.now();
           try {
-            await ttsClient.generateAudio(part.partText, audioPath);
+            if (!computedTtsText) {
+              computedTtsText = await llmClient.rewriteTextForTts(part.partText);
+            }
+            const textForTts = computedTtsText || part.partText;
+            await ttsClient.generateAudio(textForTts, audioPath);
             audioSuccess = true;
             audioGenSec = (Date.now() - startTime) / 1000;
           } catch (err) {
@@ -192,6 +198,7 @@ export class WorkerDaemon {
     await prisma.videoPart.update({
       where: { id: part.id },
       data: {
+        ttsText: computedTtsText,
         audioStatus: processAudio 
           ? (audioSuccess ? PartAssetStatus.COMPLETED : PartAssetStatus.FAILED)
           : part.audioStatus,

@@ -39,6 +39,7 @@ model VideoPart {
   persona        Persona        @relation(fields: [personaId], references: [id])
   sequenceNumber Int
   partText       String
+  ttsText        String?
   audioPath      String?
   imagePath      String?
   audioStatus    PartAssetStatus @default(PENDING)

@@ -112,6 +112,64 @@ export class LlmClient {
       throw error;
     }
   }
+
+  /**
+   * Rewrites text to optimize pronunciation, intonation, and stress annotations for Kokoro TTS.
+   */
+  async rewriteTextForTts(text: string): Promise<string> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return `${text} [Kokoro Formatted]`;
+    }
+
+    try {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are an expert TTS prompt engineer optimizing text for Kokoro Text-To-Speech generation.
+Rewrite the provided text using Kokoro TTS formatting rules:
+- Customize pronunciation with Markdown link syntax and /slashes/ like [Kokoro](/kˈOkəɹO/)
+- Adjust intonation using punctuation (; : , . ! ? — … " ( ) “ ”) or stress symbols (ˈ and ˌ)
+- Lower stress using [word](-1) or [word](-2)
+- Raise stress using [word](+1) or [word](+2) (works on less stressed, usually short words)
+
+Output ONLY the rewritten TTS-formatted text. Do not include extra commentary, explanation, speaker tags, or code block formatting.`,
+            },
+            {
+              role: "user",
+              content: text,
+            },
+          ],
+          temperature: 0.3,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM rewriteTextForTts API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new Error("Invalid response structure from Lemonade LLM API");
+      }
+
+      return content.trim();
+    } catch (error) {
+      console.error("[LlmClient rewriteTextForTts error]:", error);
+      throw error;
+    }
+  }
 }
 
 export const llmClient = new LlmClient();

@@ -23,6 +23,7 @@ The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. St
 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.
+- **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever the Prisma schema (`schema.prisma`) or database structure is altered.
 
 ## Deep Context References
 For specific implementation tasks, refer to:
