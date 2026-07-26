@@ -170,6 +170,57 @@ Output ONLY the rewritten TTS-formatted text. Do not include extra commentary, e
       throw error;
     }
   }
+
+  /**
+   * Generates a descriptive image prompt based on the spoken text.
+   */
+  async generateImagePrompt(text: string): Promise<string> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return `${text} [Image Prompt]`;
+    }
+
+    try {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are an expert image prompt engineer. Write a detailed, vivid, high-quality visual image generation prompt describing a visual scene related to the given spoken text. Focus on visual composition, lighting, style, mood, and descriptive details suitable for an image generator. Output ONLY the image generation prompt text. Do not include extra commentary, explanation, speaker tags, quotes, or code block formatting.`,
+            },
+            {
+              role: "user",
+              content: text,
+            },
+          ],
+          temperature: 0.7,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM generateImagePrompt API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new Error("Invalid response structure from Lemonade LLM API");
+      }
+
+      return content.trim();
+    } catch (error) {
+      console.error("[LlmClient generateImagePrompt error]:", error);
+      throw error;
+    }
+  }
 }
 
 export const llmClient = new LlmClient();

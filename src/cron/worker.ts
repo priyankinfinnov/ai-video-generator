@@ -28,10 +28,10 @@ export class WorkerDaemon {
 
     this.isRunning = true;
     console.log(`[WorkerDaemon]: Starting background loop with interval ${this.intervalMs / 1000}s`);
-    
+
     // Run immediately on start
     this.processTick().catch(err => console.error("[WorkerDaemon Tick Error]:", err));
-    
+
     this.scheduleNext();
   }
 
@@ -129,7 +129,7 @@ export class WorkerDaemon {
     // Define storage filenames and directories
     const projectAssetDir = path.join(config.ASSET_STORE_DIR, `project_${part.projectId}`);
     const seqStr = String(part.sequenceNumber).padStart(3, "0");
-    
+
     const audioPath = path.join(projectAssetDir, `aud_${seqStr}.mp3`);
     const imagePath = path.join(projectAssetDir, `img_${seqStr}.png`);
 
@@ -148,17 +148,19 @@ export class WorkerDaemon {
     let audioGenSec: number | null = null;
     let imageGenSec: number | null = null;
     let computedTtsText: string | null = part.ttsText;
+    let computedImagePrompt: string | null = part.imagePrompt;
 
     // Audio generation promise
     if (processAudio) {
       tasks.push(
         (async () => {
-          const startTime = Date.now();
           try {
             if (!computedTtsText) {
               computedTtsText = await llmClient.rewriteTextForTts(part.partText);
             }
             const textForTts = computedTtsText || part.partText;
+
+            const startTime = Date.now();
             await ttsClient.generateAudio(textForTts, audioPath);
             audioSuccess = true;
             audioGenSec = (Date.now() - startTime) / 1000;
@@ -174,10 +176,15 @@ export class WorkerDaemon {
     if (processImage) {
       tasks.push(
         (async () => {
-          const startTime = Date.now();
           try {
+            if (!computedImagePrompt) {
+              computedImagePrompt = await llmClient.generateImagePrompt(part.partText);
+            }
+            const promptForImage = computedImagePrompt || part.partText;
+
+            const startTime = Date.now();
             await imageGenClient.generateImage(
-              part.partText,
+              promptForImage,
               part.project.persona.referenceImages,
               imagePath
             );
@@ -199,7 +206,8 @@ export class WorkerDaemon {
       where: { id: part.id },
       data: {
         ttsText: computedTtsText,
-        audioStatus: processAudio 
+        imagePrompt: computedImagePrompt,
+        audioStatus: processAudio
           ? (audioSuccess ? PartAssetStatus.COMPLETED : PartAssetStatus.FAILED)
           : part.audioStatus,
         audioPath: audioSuccess ? audioPath : part.audioPath,

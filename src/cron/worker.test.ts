@@ -36,6 +36,7 @@ jest.mock("../config/env", () => ({
 jest.mock("../services/ai/llm.client", () => ({
   llmClient: {
     rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(`${text} [Kokoro Formatted]`)),
+    generateImagePrompt: jest.fn().mockImplementation((text: string) => Promise.resolve(`${text} [Image Prompt]`)),
   },
 }));
 
@@ -65,6 +66,7 @@ describe("WorkerDaemon", () => {
       sequenceNumber: 1,
       partText: "Testing worker ticks.",
       ttsText: null,
+      imagePrompt: null,
       audioStatus: PartAssetStatus.PENDING,
       imageStatus: PartAssetStatus.PENDING,
       audioPath: null,
@@ -85,6 +87,7 @@ describe("WorkerDaemon", () => {
       .mockResolvedValueOnce(2)  // total parts
       .mockResolvedValueOnce(1); // completed parts (not yet fully done)
     (llmClient.rewriteTextForTts as jest.Mock).mockResolvedValue("Testing worker ticks. [Kokoro Formatted]");
+    (llmClient.generateImagePrompt as jest.Mock).mockResolvedValue("Testing worker ticks. [Image Prompt]");
     (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
     (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
 
@@ -108,16 +111,18 @@ describe("WorkerDaemon", () => {
       }
     });
 
-    // 3. Audio & Image generator clients are triggered with rewritten text and aud_001.mp3 and img_001.png
+    // 3. Audio & Image generator clients are triggered with rewritten text / image prompt and aud_001.mp3 and img_001.png
     expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith("Testing worker ticks.");
+    expect(llmClient.generateImagePrompt).toHaveBeenCalledWith("Testing worker ticks.");
     expect(ttsClient.generateAudio).toHaveBeenCalledWith("Testing worker ticks. [Kokoro Formatted]", expect.stringContaining("aud_001.mp3"));
-    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Testing worker ticks.", ["ref.png"], expect.stringContaining("img_001.png"));
+    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Testing worker ticks. [Image Prompt]", ["ref.png"], expect.stringContaining("img_001.png"));
 
-    // 4. Part status is set to COMPLETED and paths + ttsText saved
+    // 4. Part status is set to COMPLETED and paths + ttsText + imagePrompt saved
     expect(prisma.videoPart.update).toHaveBeenNthCalledWith(2, {
       where: { id: 201 },
       data: {
         ttsText: "Testing worker ticks. [Kokoro Formatted]",
+        imagePrompt: "Testing worker ticks. [Image Prompt]",
         audioStatus: PartAssetStatus.COMPLETED,
         audioPath: expect.stringContaining("aud_001.mp3"),
         audioGenSec: expect.any(Number),

@@ -40,6 +40,7 @@ model VideoPart {
   sequenceNumber Int
   partText       String
   ttsText        String?
+  imagePrompt    String?
   audioPath      String?
   imagePath      String?
   audioStatus    PartAssetStatus @default(PENDING)
