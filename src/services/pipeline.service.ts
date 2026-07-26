@@ -7,7 +7,7 @@ export class PipelineService {
    * Initiates a new video project and triggers the orchestration pipeline.
    * Runs the generation, refining, and script splitting steps, updating DB status progressively.
    */
-  async initiateProject(personaId: number, rawInputText: string): Promise<{ project: VideoProject; partsCount: number }> {
+  async initiateProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<{ project: VideoProject; partsCount: number }> {
     // 1. Retrieve persona
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
@@ -21,6 +21,7 @@ export class PipelineService {
       data: {
         personaId,
         rawInputText,
+        roughLengthInMins: roughLengthInMins ?? null,
         status: VideoProjectStatus.PENDING,
       },
     });
@@ -38,8 +39,10 @@ export class PipelineService {
 
       // 4. Generate initial script draft
       const topicsText = persona.topics.length > 0 ? persona.topics.join(", ") : "general content";
-      const prompt = `Write a video script about: ${rawInputText}. Focus area/niche: ${topicsText}.`;
-      const draftScript = await llmClient.generateScript(prompt, persona.topics);
+      const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
+      // TODO later - Focus area/niche: ${topicsText}.${lengthPrompt}
+      const prompt = `Write a video script about: ${rawInputText}.`;
+      const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins);
 
       // 5. Refine script draft with persona styling guidelines
       // We can use a combination of topics and generic guidelines or name of the persona for style
@@ -86,7 +89,7 @@ export class PipelineService {
       return { project, partsCount: parts.length };
     } catch (error) {
       console.error(`Pipeline failure for project ${project.id}:`, error);
-      
+
       // Update status to FAILED in database
       await prisma.videoProject.update({
         where: { id: project.id },
@@ -121,7 +124,7 @@ export class PipelineService {
     const project = await prisma.videoProject.findUnique({
       where: { id: projectId },
     });
-    
+
     const parts = await prisma.videoPart.findMany({
       where: { projectId },
       orderBy: { sequenceNumber: "asc" },

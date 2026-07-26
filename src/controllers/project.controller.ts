@@ -4,9 +4,10 @@ import { pipelineService } from "../services/pipeline.service";
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { personaId, rawInputText } = req.body as {
+      const { personaId, rawInputText, roughLengthInMins } = req.body as {
         personaId?: number;
         rawInputText?: string;
+        roughLengthInMins?: number;
       };
 
       if (personaId === undefined || typeof personaId !== "number" || isNaN(personaId)) {
@@ -19,13 +20,18 @@ export class ProjectController {
         return;
       }
 
-      const result = await pipelineService.initiateProject(personaId, rawInputText.trim());
+      if (roughLengthInMins !== undefined && (typeof roughLengthInMins !== "number" || isNaN(roughLengthInMins) || roughLengthInMins <= 0)) {
+        res.status(400).json({ error: "Invalid field: roughLengthInMins must be a positive number" });
+        return;
+      }
+
+      const result = await pipelineService.initiateProject(personaId, rawInputText.trim(), roughLengthInMins);
       res.status(201).json(result);
     } catch (error) {
       console.error("[ProjectController.createProject error]:", error);
-      res.status(500).json({ 
-        error: "Failed to initiate video project", 
-        message: error instanceof Error ? error.message : "Unknown error" 
+      res.status(500).json({
+        error: "Failed to initiate video project",
+        message: error instanceof Error ? error.message : "Unknown error"
       });
     }
   }

@@ -115,6 +115,7 @@ describe("PipelineService", () => {
         data: {
           personaId: 1,
           rawInputText: "Why AI is the future",
+          roughLengthInMins: null,
           status: VideoProjectStatus.PENDING,
         },
       });
@@ -125,7 +126,11 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
       });
 
-      expect(llmClient.generateScript).toHaveBeenCalled();
+      expect(llmClient.generateScript).toHaveBeenCalledWith(
+        "Write a video script about: Why AI is the future. Focus area/niche: AI, Tech.",
+        ["AI", "Tech"],
+        undefined
+      );
       expect(llmClient.refineScript).toHaveBeenCalled();
 
       // Check status update during splitting
@@ -167,6 +172,51 @@ describe("PipelineService", () => {
 
       expect(result.partsCount).toBe(2);
       expect(result.project.status).toBe(VideoProjectStatus.PARTS_SPLITTING_COMPLETED);
+    });
+
+    it("should pass roughLengthInMins to database creation and llmClient.generateScript", async () => {
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI"],
+        referenceImages: ["ref1.png"],
+      };
+
+      const mockProject = {
+        id: 43,
+        personaId: 1,
+        rawInputText: "Quantum computing intro",
+        roughLengthInMins: 2.5,
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({
+          ...mockProject,
+          ...data,
+        });
+      });
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("Mock Draft Script");
+      (llmClient.refineScript as jest.Mock).mockResolvedValue("Quantum sentence.");
+
+      await pipelineService.initiateProject(1, "Quantum computing intro", 2.5);
+
+      expect(prisma.videoProject.create).toHaveBeenCalledWith({
+        data: {
+          personaId: 1,
+          rawInputText: "Quantum computing intro",
+          roughLengthInMins: 2.5,
+          status: VideoProjectStatus.PENDING,
+        },
+      });
+
+      expect(llmClient.generateScript).toHaveBeenCalledWith(
+        "Write a video script about: Quantum computing intro. Focus area/niche: AI. Target length: approximately 2.5 minute(s).",
+        ["AI"],
+        2.5
+      );
     });
   });
 });

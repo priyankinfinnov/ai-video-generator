@@ -23,6 +23,7 @@ model VideoProject {
   personaId       Int
   persona         Persona        @relation(fields: [personaId], references: [id])
   rawInputText    String
+  roughLengthInMins Float?
   generatedScript String?
   status          VideoProjectStatus @default(PENDING)
   exportDirectory String?

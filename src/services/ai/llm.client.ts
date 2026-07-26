@@ -14,12 +14,16 @@ export class LlmClient {
   /**
    * Generates a script draft based on the prompt and topics.
    */
-  async generateScript(prompt: string, topics: string[]): Promise<string> {
+  async generateScript(prompt: string, topics: string[], roughLengthInMins?: number): Promise<string> {
     if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
-      return `[Mock Generated Script] Topic: ${prompt}. Targeting Niche: ${topics.join(", ")}. This is a draft script that outlines the ideas and structure for the video content.`;
+      return `[Mock Generated Script] Topic: ${prompt}. Targeting Niche: ${topics.join(", ")}.${roughLengthInMins ? ` Target length: ${roughLengthInMins} min(s).` : ""} This is a draft script that outlines the ideas and structure for the video content.`;
     }
 
     try {
+      const lengthGuideline = roughLengthInMins
+        ? ` Target video duration is approximately ${roughLengthInMins} minute(s).`
+        : "";
+
       const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
@@ -31,7 +35,7 @@ export class LlmClient {
           messages: [
             {
               role: "system",
-              content: `You are an expert video content creator. Generate a compelling, high-engaging, verbal video script based on the user's topics: ${topics.join(", ")}. Write only the script text. Avoid any scene directions, speaker tags (e.g. "[Speaker 1]"), or brackets. Output only the words to be spoken.`,
+              content: `You are an expert video content creator. Generate a compelling, high-engaging, verbal video script based on the user's topics: ${topics.join(", ")}.${lengthGuideline} Write only the script text. Avoid any scene directions, speaker tags (e.g. "[Speaker 1]"), or brackets. Output only the words to be spoken.`,
             },
             {
               role: "user",
