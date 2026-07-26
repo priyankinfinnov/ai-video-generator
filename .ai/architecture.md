@@ -100,6 +100,8 @@ erDiagram
         String imagePath
         String audioStatus
         String imageStatus
+        Float audioGenSec
+        Float imageGenSec
         DateTime createdAt
         DateTime updatedAt
     }
@@ -144,6 +146,8 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`imagePath`** (String, Optional): Local file path to the generated image file.
 - **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`imageStatus`** (Enum / String): Status of the image generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
+- **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
+- **`imageGenSec`** (Float, Optional): Duration in seconds it took to generate the image asset.
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 

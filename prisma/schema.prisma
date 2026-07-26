@@ -43,6 +43,8 @@ model VideoPart {
   imagePath      String?
   audioStatus    PartAssetStatus @default(PENDING)
   imageStatus    PartAssetStatus @default(PENDING)
+  audioGenSec    Float?
+  imageGenSec    Float?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 }

@@ -144,14 +144,18 @@ export class WorkerDaemon {
     const tasks: Promise<void>[] = [];
     let audioSuccess = !processAudio;
     let imageSuccess = !processImage;
+    let audioGenSec: number | null = null;
+    let imageGenSec: number | null = null;
 
     // Audio generation promise
     if (processAudio) {
       tasks.push(
         (async () => {
+          const startTime = Date.now();
           try {
             await ttsClient.generateAudio(part.partText, audioPath);
             audioSuccess = true;
+            audioGenSec = (Date.now() - startTime) / 1000;
           } catch (err) {
             console.error(`[WorkerDaemon]: Audio gen failed for part ${part.id}:`, err);
             audioSuccess = false;
@@ -164,6 +168,7 @@ export class WorkerDaemon {
     if (processImage) {
       tasks.push(
         (async () => {
+          const startTime = Date.now();
           try {
             await imageGenClient.generateImage(
               part.partText,
@@ -171,6 +176,7 @@ export class WorkerDaemon {
               imagePath
             );
             imageSuccess = true;
+            imageGenSec = (Date.now() - startTime) / 1000;
           } catch (err) {
             console.error(`[WorkerDaemon]: Image gen failed for part ${part.id}:`, err);
             imageSuccess = false;
@@ -190,10 +196,16 @@ export class WorkerDaemon {
           ? (audioSuccess ? PartAssetStatus.COMPLETED : PartAssetStatus.FAILED)
           : part.audioStatus,
         audioPath: audioSuccess ? audioPath : part.audioPath,
+        audioGenSec: processAudio
+          ? (audioSuccess ? audioGenSec : null)
+          : part.audioGenSec,
         imageStatus: processImage
           ? (imageSuccess ? PartAssetStatus.COMPLETED : PartAssetStatus.FAILED)
           : part.imageStatus,
         imagePath: imageSuccess ? imagePath : part.imagePath,
+        imageGenSec: processImage
+          ? (imageSuccess ? imageGenSec : null)
+          : part.imageGenSec,
       }
     });
 

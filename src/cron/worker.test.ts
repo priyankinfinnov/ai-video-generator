@@ -61,6 +61,8 @@ describe("WorkerDaemon", () => {
       imageStatus: PartAssetStatus.PENDING,
       audioPath: null,
       imagePath: null,
+      audioGenSec: null,
+      imageGenSec: null,
       project: {
         id: 5,
         persona: {
@@ -107,8 +109,10 @@ describe("WorkerDaemon", () => {
       data: {
         audioStatus: PartAssetStatus.COMPLETED,
         audioPath: expect.stringContaining("aud_001.mp3"),
+        audioGenSec: expect.any(Number),
         imageStatus: PartAssetStatus.COMPLETED,
         imagePath: expect.stringContaining("img_001.png"),
+        imageGenSec: expect.any(Number),
       }
     });
 
@@ -127,6 +131,8 @@ describe("WorkerDaemon", () => {
       imageStatus: PartAssetStatus.PENDING,
       audioPath: null,
       imagePath: null,
+      audioGenSec: null,
+      imageGenSec: null,
       project: {
         id: 6,
         persona: {
