@@ -20,7 +20,7 @@ export class LlmClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/chat/completions`, {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -71,7 +71,7 @@ export class LlmClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/chat/completions`, {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

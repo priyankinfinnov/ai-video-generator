@@ -40,7 +40,7 @@ export class TtsClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/audio/speech`, {
+      const response = await fetch(`${this.apiUrl}/v1/audio/speech`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

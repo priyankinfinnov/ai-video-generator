@@ -1,6 +1,9 @@
 # Node dependencies
 node_modules/
 
+# storage
+storage/assets/project*
+
 # Production build output
 build/
 .dist/

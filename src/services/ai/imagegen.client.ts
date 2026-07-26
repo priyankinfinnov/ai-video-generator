@@ -43,7 +43,7 @@ export class ImageGenClient {
         enhancedPrompt = `${prompt} (maintaining exact character and style consistency with reference assets: ${refList})`;
       }
 
-      const response = await fetch(`${this.apiUrl}/images/generations`, {
+      const response = await fetch(`${this.apiUrl}/v1/images/generations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
