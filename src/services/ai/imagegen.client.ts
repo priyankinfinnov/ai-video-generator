@@ -14,8 +14,30 @@ export class ImageGenClient {
   }
 
   /**
+   * Resolves a reference image string to an existing file path on local disk.
+   */
+  private resolveReferencePath(refList: string[]): string | null {
+    if (!refList || refList.length === 0) return null;
+    for (const refPath of refList) {
+      if (!refPath || typeof refPath !== "string") continue;
+      if (path.isAbsolute(refPath) && fs.existsSync(refPath)) {
+        return refPath;
+      }
+      const fromCwd = path.resolve(process.cwd(), refPath);
+      if (fs.existsSync(fromCwd)) {
+        return fromCwd;
+      }
+      const fromStorage = path.resolve(process.cwd(), "storage", refPath);
+      if (fs.existsSync(fromStorage)) {
+        return fromStorage;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Generates an image and saves it to outputPath.
-   * Leverages reference images to maintain visual style consistency.
+   * Leverages reference images to maintain visual style consistency via Image-to-Image editing when available.
    */
   async generateImage(prompt: string, referenceImages: string[], outputPath: string): Promise<void> {
     // Ensure parent directory exists
@@ -36,28 +58,52 @@ export class ImageGenClient {
     }
 
     try {
-      // Build prompt that incorporates references to guide consistency
-      let enhancedPrompt = prompt;
-      if (referenceImages && referenceImages.length > 0) {
-        const refList = referenceImages.map(img => path.basename(img)).join(", ");
-        enhancedPrompt = `${prompt} (maintaining exact character and style consistency with reference assets: ${refList})`;
-      }
+      const validRefPath = this.resolveReferencePath(referenceImages);
+      let response: Response;
 
-      const response = await fetch(`${this.apiUrl}/v1/images/generations`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.modelName,
-          prompt: enhancedPrompt,
-          n: 1,
-          size: "1024x1024",
-          response_format: "url", // default to url, fallback supported below
-          reference_images: referenceImages, // Custom parameter for style reference
-        }),
-      });
+      if (validRefPath) {
+        // Image-to-Image editing via /v1/images/edits multipart/form-data
+        const fileBuffer = await fs.promises.readFile(validRefPath);
+        const ext = path.extname(validRefPath).toLowerCase();
+        const mimeType = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
+        const blob = new Blob([fileBuffer], { type: mimeType });
+
+        const formData = new FormData();
+        formData.append("image", blob, path.basename(validRefPath));
+        formData.append("prompt", prompt);
+        formData.append("model", this.modelName);
+
+        response = await fetch(`${this.apiUrl}/v1/images/edits`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${this.apiKey}`,
+          },
+          body: formData,
+        });
+      } else {
+        // Fallback to text-to-image generation via /v1/images/generations
+        let enhancedPrompt = prompt;
+        if (referenceImages && referenceImages.length > 0) {
+          const refList = referenceImages.map(img => path.basename(img)).join(", ");
+          enhancedPrompt = `${prompt} (maintaining exact character and style consistency with reference assets: ${refList})`;
+        }
+
+        response = await fetch(`${this.apiUrl}/v1/images/generations`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.modelName,
+            prompt: enhancedPrompt,
+            n: 1,
+            size: "1024x1024",
+            response_format: "url",
+            reference_images: referenceImages,
+          }),
+        });
+      }
 
       if (!response.ok) {
         throw new Error(`ImageGen API error: ${response.status} ${response.statusText}`);
