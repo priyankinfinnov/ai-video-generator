@@ -9,6 +9,20 @@ A Node.js backend service that automates the multi-step pipeline for generating 
 - PostgreSQL Database
 - Locally hosted AI model APIs (configured via environment variables)
 
+### Local Model Servers (Docker)
+
+#### Fish Speech S2-Pro TTS Server
+Run the Fish Speech TTS server using a native Docker volume for optimal NVMe loading speed:
+
+```powershell
+# First-time setup (create volume and copy model weights)
+docker volume create fish_speech_checkpoints
+docker run --rm -v "E:\Hugging-Face-Models\hub\models--fishaudio--s2-pro\snapshots\1de9996b6be38b745688de084d87a5633f714e4e:/src:ro" -v "fish_speech_checkpoints:/dst" alpine sh -c "cp -av /src/. /dst/"
+
+# Run container
+docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40001:40001 -v fish_speech_checkpoints:/app/checkpoints/s2-pro --entrypoint /app/.venv/bin/python fishaudio/fish-speech:latest tools/api_server.py --llama-checkpoint-path /app/checkpoints/s2-pro --decoder-checkpoint-path /app/checkpoints/s2-pro/codec.pth --listen 0.0.0.0:40001
+```
+
 ### Installation
 ```bash
 # Clone the repository
