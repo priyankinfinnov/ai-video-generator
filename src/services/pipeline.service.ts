@@ -40,8 +40,7 @@ export class PipelineService {
       // 4. Generate initial script draft
       const topicsText = persona.topics.length > 0 ? persona.topics.join(", ") : "general content";
       const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
-      // TODO later - Focus area/niche: ${topicsText}.${lengthPrompt}
-      const prompt = `Write a video script about: ${rawInputText}.`;
+      const prompt = `Write a video script about: ${rawInputText}. Focus area/niche: ${topicsText}.${lengthPrompt}`;
       const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins);
 
       // 5. Refine script draft with persona styling guidelines
@@ -49,17 +48,20 @@ export class PipelineService {
       const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
       const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
 
+      // 5b. Rewrite text for TTS with inline tags and intonation before splitting
+      const ttsScript = await llmClient.rewriteTextForTts(refinedScript);
+
       // 6. Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
       project = await prisma.videoProject.update({
         where: { id: project.id },
         data: {
-          generatedScript: refinedScript,
+          generatedScript: ttsScript,
           status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
         },
       });
 
       // 7. Split script into sentences/parts
-      const parts = this.splitIntoSentences(refinedScript);
+      const parts = this.splitIntoSentences(ttsScript);
       if (parts.length === 0) {
         throw new Error("Generated script could not be split into any parts");
       }
@@ -70,6 +72,7 @@ export class PipelineService {
         personaId,
         sequenceNumber: index + 1,
         partText,
+        ttsText: partText,
         audioStatus: PartAssetStatus.PENDING,
         imageStatus: PartAssetStatus.PENDING,
       }));
@@ -101,20 +104,44 @@ export class PipelineService {
   }
 
   /**
-   * Helper to split a script text into sentences or bullet points.
+   * Helper to split a script text into sentences and group them into bigger parts (2-3 sentences each by default).
    */
-  splitIntoSentences(text: string): string[] {
+  splitIntoSentences(text: string, minSentencesPerPart = 2, maxSentencesPerPart = 3): string[] {
     if (!text || text.trim() === "") {
       return [];
     }
 
     // Split by common sentence delimiters: . ! ? followed by space, newline or end of line
     const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
-    const matches = text.match(sentenceEndRegex) || [];
-
-    return matches
+    const sentences = (text.match(sentenceEndRegex) || [])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
+
+    if (sentences.length === 0) {
+      return [];
+    }
+
+    const parts: string[] = [];
+    let i = 0;
+
+    while (i < sentences.length) {
+      const remaining = sentences.length - i;
+      let chunkSize = maxSentencesPerPart;
+
+      // If remaining sentences would leave a single sentence at the end (< minSentencesPerPart),
+      // reduce current chunk size to balance it out (e.g., 4 sentences -> 2 + 2 instead of 3 + 1).
+      if (remaining === maxSentencesPerPart + 1) {
+        chunkSize = minSentencesPerPart;
+      } else if (remaining < maxSentencesPerPart) {
+        chunkSize = remaining;
+      }
+
+      const chunk = sentences.slice(i, i + chunkSize);
+      parts.push(chunk.join(" "));
+      i += chunkSize;
+    }
+
+    return parts;
   }
 
   /**

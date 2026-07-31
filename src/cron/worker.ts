@@ -156,7 +156,7 @@ export class WorkerDaemon {
         (async () => {
           try {
             if (!computedTtsText) {
-              computedTtsText = await llmClient.rewriteTextForTts(part.partText);
+              computedTtsText = part.ttsText || part.partText;
             }
             const textForTts = computedTtsText || part.partText;
 

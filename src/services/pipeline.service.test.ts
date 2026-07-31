@@ -40,25 +40,40 @@ jest.mock("./ai/llm.client", () => ({
   llmClient: {
     generateScript: jest.fn(),
     refineScript: jest.fn(),
+    rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(text)),
   },
 }));
 
 describe("PipelineService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(text));
     process.env.MOCK_AI = "true";
   });
 
   describe("splitIntoSentences", () => {
-    it("should split a paragraph into individual sentences", () => {
+    it("should group sentences into chunks of 2-3 sentences per part by default", () => {
       const text = "Hello world! This is a test. Is this the third sentence? Yes it is.";
       const result = pipelineService.splitIntoSentences(text);
       expect(result).toEqual([
-        "Hello world!",
-        "This is a test.",
-        "Is this the third sentence?",
-        "Yes it is.",
+        "Hello world! This is a test.",
+        "Is this the third sentence? Yes it is.",
       ]);
+    });
+
+    it("should group 5 sentences into a part of 3 sentences and a part of 2 sentences", () => {
+      const text = "One. Two. Three. Four. Five.";
+      const result = pipelineService.splitIntoSentences(text);
+      expect(result).toEqual([
+        "One. Two. Three.",
+        "Four. Five.",
+      ]);
+    });
+
+    it("should handle single sentence or short text", () => {
+      const text = "Only one sentence here.";
+      const result = pipelineService.splitIntoSentences(text);
+      expect(result).toEqual(["Only one sentence here."]);
     });
 
     it("should handle empty or whitespace text gracefully", () => {
@@ -69,7 +84,7 @@ describe("PipelineService", () => {
     it("should clean leading and trailing whitespaces of each sentence", () => {
       const text = "  First sentence.    Second sentence!  ";
       const result = pipelineService.splitIntoSentences(text);
-      expect(result).toEqual(["First sentence.", "Second sentence!"]);
+      expect(result).toEqual(["First sentence. Second sentence!"]);
     });
   });
 
@@ -106,7 +121,8 @@ describe("PipelineService", () => {
         });
       });
       (llmClient.generateScript as jest.Mock).mockResolvedValue("Mock Draft Script");
-      (llmClient.refineScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two.");
+      (llmClient.refineScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two. Sentence three. Sentence four.");
+      (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(text));
 
       const result = await pipelineService.initiateProject(1, "Why AI is the future");
 
@@ -132,12 +148,13 @@ describe("PipelineService", () => {
         undefined
       );
       expect(llmClient.refineScript).toHaveBeenCalled();
+      expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith("Sentence one. Sentence two. Sentence three. Sentence four.");
 
       // Check status update during splitting
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
         where: { id: 42 },
         data: {
-          generatedScript: "Sentence one. Sentence two.",
+          generatedScript: "Sentence one. Sentence two. Sentence three. Sentence four.",
           status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
         },
       });
@@ -149,7 +166,8 @@ describe("PipelineService", () => {
             projectId: 42,
             personaId: 1,
             sequenceNumber: 1,
-            partText: "Sentence one.",
+            partText: "Sentence one. Sentence two.",
+            ttsText: "Sentence one. Sentence two.",
             audioStatus: PartAssetStatus.PENDING,
             imageStatus: PartAssetStatus.PENDING,
           },
@@ -157,7 +175,8 @@ describe("PipelineService", () => {
             projectId: 42,
             personaId: 1,
             sequenceNumber: 2,
-            partText: "Sentence two.",
+            partText: "Sentence three. Sentence four.",
+            ttsText: "Sentence three. Sentence four.",
             audioStatus: PartAssetStatus.PENDING,
             imageStatus: PartAssetStatus.PENDING,
           },

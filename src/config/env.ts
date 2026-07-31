@@ -1,6 +1,16 @@
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
+import { Agent, setGlobalDispatcher } from "undici";
+
+// Configure undici global dispatcher to disable timeouts for long-running AI inference (TTS, LLM, ImageGen)
+setGlobalDispatcher(
+  new Agent({
+    headersTimeout: 300000,     // 0 disables header timeout completely
+    bodyTimeout: 300000,        // 0 disables body timeout completely
+    connectTimeout: 300000, // 5 minutes connect timeout
+  })
+);
 
 // Load environment variables
 dotenv.config();
@@ -11,9 +21,11 @@ export interface Config {
   DATABASE_URL: string;
   LEMONADE_API_URL: string;
   LEMONADE_API_KEY: string;
+  TTS_API_URL: string;
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
+  REFERENCE_AUDIO_PATH: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -34,9 +46,11 @@ export const config: Config = {
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),
   LEMONADE_API_URL: getRequiredEnv("LEMONADE_API_URL"),
   LEMONADE_API_KEY: getEnvFallback("LEMONADE_API_KEY", "local-dev"),
+  TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),
+  REFERENCE_AUDIO_PATH: getEnvFallback("REFERENCE_AUDIO_PATH", "./storage/ref-aud-male.mp3"),
 };
 
 // Ensure storage directories exist

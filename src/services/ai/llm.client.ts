@@ -53,7 +53,7 @@ export class LlmClient {
       const data = (await response.json()) as {
         choices: Array<{ message: { content: string } }>;
       };
-      
+
       const content = data.choices?.[0]?.message?.content;
       if (!content) {
         throw new Error("Invalid response structure from Lemonade LLM API");
@@ -118,11 +118,11 @@ export class LlmClient {
   }
 
   /**
-   * Rewrites text to optimize pronunciation, intonation, and stress annotations for Kokoro TTS.
+   * Rewrites text to optimize intonation, punctuation, and fine-grained inline control tags for S2 Pro TTS.
    */
   async rewriteTextForTts(text: string): Promise<string> {
     if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
-      return `${text} [Kokoro Formatted]`;
+      return `${text} [S2 Pro Formatted]`;
     }
 
     try {
@@ -137,14 +137,17 @@ export class LlmClient {
           messages: [
             {
               role: "system",
-              content: `You are an expert TTS prompt engineer optimizing text for Kokoro Text-To-Speech generation.
-Rewrite the provided text using Kokoro TTS formatting rules:
-- Customize pronunciation with Markdown link syntax and /slashes/ like [Kokoro](/kˈOkəɹO/)
-- Adjust intonation using punctuation (; : , . ! ? — … " ( ) “ ”) or stress symbols (ˈ and ˌ)
-- Lower stress using [word](-1) or [word](-2)
-- Raise stress using [word](+1) or [word](+2) (works on less stressed, usually short words)
+              content: `You are an expert TTS prompt engineer optimizing text for S2 Pro Text-To-Speech generation.
+S2 Pro supports fine-grained inline control via natural language [tag] syntax to create emotional, realistic, human-like speech.
 
-Output ONLY the rewritten TTS-formatted text. Do not include extra commentary, explanation, speaker tags, or code block formatting.`,
+Rewrite the provided text by adding appropriate [tag] syntax instructions inline and refining punctuation:
+- Embed natural inline emotional and delivery control tags like [pause], [short pause], [emphasis], [laughing], [chuckle], [sigh], [whisper], [excited], [low voice], [surprised], [delight], [volume up], [volume down], [clearing throat], [angry], [sad], [inhale], [exhale], etc., at natural positions in the text.
+- Match tags dynamically to the emotional context of the text. Do NOT start output segments with a fixed tone header (e.g. do NOT prefix text with generic tags like [professional broadcast tone]).
+- Keep tags minimal, conversational, and context-appropriate. Avoid over-tagging or repetitive tone declarations at the beginning of phrases.
+- Adjust punctuation (; : , . ! ? — …) to optimize speech flow and natural intonation.
+- Preserve all original spoken words without omitting core content.
+
+Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. Do not include extra commentary, explanation, speaker tags, or code block formatting.`,
             },
             {
               role: "user",

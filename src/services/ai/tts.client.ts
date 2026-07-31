@@ -8,15 +8,20 @@ export class TtsClient {
   private modelName: string;
 
   constructor() {
-    this.apiUrl = config.LEMONADE_API_URL;
+    this.apiUrl = config.TTS_API_URL || config.LEMONADE_API_URL;
     this.apiKey = config.LEMONADE_API_KEY;
-    this.modelName = process.env.TTS_MODEL || "lemonade-tts";
+    this.modelName = process.env.TTS_MODEL || "s2-pro";
   }
 
   /**
-   * Generates audio from text and saves it to outputPath.
+   * Generates audio from text and saves it to outputPath using optional reference audio for voice cloning.
    */
-  async generateAudio(text: string, outputPath: string): Promise<void> {
+  async generateAudio(
+    text: string,
+    outputPath: string,
+    referenceAudioPath?: string,
+    referenceText?: string
+  ): Promise<void> {
     // Ensure parent directory exists
     await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
 
@@ -40,18 +45,56 @@ export class TtsClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/audio/speech`, {
+      // Read reference audio for voice cloning if available
+      const refPath = referenceAudioPath || config.REFERENCE_AUDIO_PATH;
+      let references: Array<{ audio: string; text: string }> = [];
+
+      if (refPath && fs.existsSync(refPath)) {
+        try {
+          const audioBuffer = await fs.promises.readFile(refPath);
+          references = [
+            {
+              audio: audioBuffer.toString("base64"),
+              text: referenceText || "",
+            },
+          ];
+        } catch (readErr) {
+          console.warn(`[TtsClient] Warning: Failed to read reference audio file at ${refPath}:`, readErr);
+        }
+      }
+
+      // Primary: Try Fish Speech native API endpoint (/v1/tts)
+      let response = await fetch(`${this.apiUrl}/v1/tts`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify({
-          model: this.modelName,
-          input: text,
-          voice: "alloy",
+          text: text,
+          format: "mp3",
+          chunk_length: 200,
+          normalize: true,
+          references: references,
+          reference_id: null,
         }),
       });
+
+      // Fallback: OpenAI-compatible endpoint (/v1/audio/speech) if /v1/tts returns 404
+      if (response.status === 404) {
+        response = await fetch(`${this.apiUrl}/v1/audio/speech`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.modelName,
+            input: text,
+            voice: "alloy",
+          }),
+        });
+      }
 
       if (!response.ok) {
         throw new Error(`TTS API error: ${response.status} ${response.statusText}`);
