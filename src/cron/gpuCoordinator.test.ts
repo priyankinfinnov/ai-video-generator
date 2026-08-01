@@ -26,8 +26,8 @@ describe("GpuCoordinator", () => {
   });
 
   it("should successfully load and unload models in mock test mode", async () => {
-    await expect(gpuCoordinator.loadModel("Gemma-4-E4B-it-GGUF")).resolves.not.toThrow();
-    await expect(gpuCoordinator.unloadModel("Gemma-4-E4B-it-GGUF")).resolves.not.toThrow();
+    await expect(gpuCoordinator.loadModel("Qwen3.6-27B-GGUF")).resolves.not.toThrow();
+    await expect(gpuCoordinator.unloadModel("Qwen3.6-27B-GGUF")).resolves.not.toThrow();
     await expect(gpuCoordinator.unloadModel()).resolves.not.toThrow();
   });
 

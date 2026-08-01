@@ -8,7 +8,7 @@ export class LlmClient {
   constructor() {
     this.apiUrl = config.LEMONADE_API_URL;
     this.apiKey = config.LEMONADE_API_KEY;
-    this.modelName = process.env.LLM_MODEL || "lemonade-llm";
+    this.modelName = process.env.LLM_MODEL || "Qwen3.6-27B-GGUF";
   }
 
   /**
