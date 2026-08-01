@@ -3,13 +3,13 @@ This is a backend-only automation pipeline for generating video assets (audio & 
 
 1. **Persona Configuration**: Retrieve a pre-configured persona from the database (containing targeted topics, reference images, and stylistic guidelines).
 2. **Project Creation (Detached API)**: Accept a raw input topic and optional duration via API (`POST /api/projects`), validate the persona, create a `VideoProject` record in `PENDING` state, and return immediately.
-3. **Script Generation, TTS Tagging & Splitting (Worker Mode)**: The background worker daemon picks up `PENDING` projects, generates the script via local LLM, refines it with persona style guidelines, rewrites it with expressive inline TTS control tags (`[inhale]`, `[gasp]`, `[pause]`, etc.), and splits it into logical parts (`VideoPart`) in a `PENDING` state.
-4. **Asset Generation & Sequencing (Worker Mode)**: The background worker periodically polls the database for pending parts:
-   - Refines TTS prompts (`ttsText`) and image prompts (`imagePrompt`) via LLM prior to generation.
-   - Invokes TTS (using Fish Speech S2 Pro) sequentially for audio generation to prevent server overload.
-   - Invokes ImageGen (incorporating persona reference images) via Lemonade Server.
-   - Tracks asset generation times (`audioGenSec`, `imageGenSec`) and failure recovery via `retryCount`.
-   Assets are saved directly using a numbered sequence (e.g., `aud_001.mp3`, `img_001.png`) in the project's directory. If the process is killed or a model fails, the background worker resume-polls remaining pending parts to auto-recover without losing progress.
+3. **Script Generation, TTS Tagging & Splitting (Worker Mode - Phase 1 LLM)**: The background worker daemon picks up `PENDING` projects, generates the script via local LLM, refines it with persona style guidelines, rewrites it with expressive inline TTS control tags (`[inhale]`, `[gasp]`, `[pause]`, etc.), splits it into logical parts (`VideoPart`) in a `PENDING` state, and pre-generates image prompts (`imagePrompt`) via LLM for all parts across the database.
+4. **Phased Asset Generation & Sequencing (Worker Mode - Single-GPU)**: To optimize single-GPU hardware resources, the background worker processes exactly 1 task at a time in strict prioritized phases across the database:
+   - **Phase 1 (LLM)**: Completes script generation and all `imagePrompt` tasks.
+   - **Phase 2 (TTS)**: Invokes TTS (using Fish Speech S2 Pro) sequentially for all pending audio parts (`aud_001.mp3`, `aud_002.mp3`).
+   - **Phase 3 (ImageGen)**: Invokes ImageGen (using Lemonade Server with persona reference images) sequentially for all pending image parts (`img_001.png`, `img_002.png`).
+   - **Immediate Recurrence**: When work exists in the database, tasks execute back-to-back immediately (`0ms` delay). When all tasks complete, the worker sleeps until the next cron interval.
+   - Tracks asset generation times (`audioGenSec`, `imageGenSec`) and failure recovery via `retryCount`. If the process is killed or a model fails, the background worker resume-polls remaining pending parts to auto-recover without losing progress.
 
 The API endpoint handles persona validation and `PENDING` project creation. All downstream steps (script generation, splitting, audio/image synthesis, auto-recovery) are executed asynchronously via the background worker daemon to guarantee reliability and transition to COMPLETED when all parts of a project are done.
 

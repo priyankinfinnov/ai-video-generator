@@ -26,35 +26,41 @@ sequenceDiagram
     Router->>DB: Validate Persona & Create Project (status: PENDING)
     Router-->>User: Return Created Project (status: PENDING)
 
-    loop Worker Daemon Polling Cycle
-        Worker->>DB: Poll for PENDING VideoProjects
+    loop Worker Daemon Single-GPU Phased Cycle
+        Note over Worker,DB: Phase 1: LLM Tasks (Script generation & Image Prompt generation)
+        Worker->>DB: Check for PENDING VideoProjects or VideoParts lacking imagePrompt
         alt Pending Project Found
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
             Worker->>LocalAI: LLM: Generate, Refine Script & Rewrite with TTS expressiveness tags
             LocalAI-->>Worker: Return Tagged Script
-            Worker->>DB: Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
-            Worker->>Worker: Split script into sentences/parts
             Worker->>DB: Save split parts to VideoPart table (status: PENDING)
             Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
+        else Missing Image Prompt Found
+            Worker->>LocalAI: LLM: Generate imagePrompt from partText
+            LocalAI-->>Worker: Return imagePrompt
+            Worker->>DB: Update VideoPart with generated imagePrompt
         end
 
-        Worker->>DB: Poll for uncompleted VideoParts (audio/image status: PENDING/FAILED)
-        DB-->>Worker: Return batch of parts
-        Worker->>DB: Update Part status to GENERATING
-        
-        Worker->>LocalAI: LLM: Prompt TTS & Image prompt refinement (ttsText & imagePrompt)
-        
-        Note over Worker,LocalAI: TTS audio generation runs sequentially per part
-        Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText
-        LocalAI-->>Worker: Return audio stream/file
-        Worker->>Worker: Save audio file directly (aud_00X.mp3) & record audioGenSec
-        
-        Worker->>LocalAI: Call ImageGen API (Lemonade Server) with imagePrompt & reference images
-        LocalAI-->>Worker: Return image stream/file
-        Worker->>Worker: Save image file directly (img_00X.png) & record imageGenSec
-        
-        Worker->>DB: Save file paths, ttsText, imagePrompt, audioGenSec, imageGenSec & set status COMPLETED
-        
+        Note over Worker,DB: Phase 2: TTS Tasks (Runs only when ALL LLM tasks complete)
+        Worker->>DB: Poll for 1 VideoPart with audioStatus PENDING/FAILED
+        alt Audio Task Found
+            Worker->>DB: Update audioStatus to GENERATING
+            Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText
+            LocalAI-->>Worker: Return audio file
+            Worker->>Worker: Save audio file (aud_00X.mp3) & record audioGenSec
+            Worker->>DB: Set audioStatus COMPLETED
+        end
+
+        Note over Worker,DB: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
+        Worker->>DB: Poll for 1 VideoPart with imageStatus PENDING/FAILED
+        alt Image Task Found
+            Worker->>DB: Update imageStatus to GENERATING
+            Worker->>LocalAI: Call ImageGen API (Lemonade Server) with imagePrompt & reference images
+            LocalAI-->>Worker: Return image file
+            Worker->>Worker: Save image file (img_00X.png) & record imageGenSec
+            Worker->>DB: Set imageStatus COMPLETED
+        end
+
         alt Project Completed
             Worker->>DB: Check if all parts for Project are COMPLETED
             DB-->>Worker: Yes, all parts completed
@@ -164,9 +170,12 @@ Represents each split section/sentence of the script with its corresponding audi
 
 ## Cron Recovery Flow
 
-To ensure robustness against model timeouts, api limits, or process crashes:
-1. **Polling**: The cron process polls `VideoPart` records where `audioStatus` or `imageStatus` is `PENDING` (or has been `GENERATING` for longer than a specific timeout threshold, e.g., 5 minutes, to recover from killed/crashed tasks).
-2. **Sequential Processing**: Tasks are processed in small chunks/sequential order.
-3. **Atomic Updates**: Once the Lemonade server (OpenAI-compatible LLM/TTS/ImageGen API) returns successfully, the file is saved to the local directory, and the database status is immediately updated to `COMPLETED` along with its file path.
-4. **Resiliency**: If a failure or exit occurs, any already-completed parts remain saved in the database with their file paths intact. The next execution cycle of the cron picks up from the first uncompleted part.
-5. **Project Completion**: When the cron detects all parts of a `VideoProject` have transitioned to `COMPLETED` for both audio and image statuses, it sets the `VideoProject` status to `COMPLETED` and sets the `exportDirectory` to point to the project folder (where assets are already generated in sequential names `aud_001.mp3`, `img_001.png`, etc.).
+To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
+1. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
+   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) and `imagePrompt` generation for all parts.
+   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`).
+   - **Phase 3 (ImageGen)**: Image synthesis for all pending image parts (`img_00X.png`).
+2. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
+3. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
+4. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts remain saved, while failed parts enter retry backoff.
+5. **Project Completion**: When all parts of a `VideoProject` reach `COMPLETED` for both audio and image statuses, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
