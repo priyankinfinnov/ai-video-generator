@@ -6,9 +6,9 @@ import { Agent, setGlobalDispatcher } from "undici";
 // Configure undici global dispatcher to disable timeouts for long-running AI inference (TTS, LLM, ImageGen)
 setGlobalDispatcher(
   new Agent({
-    headersTimeout: 300000,     // 0 disables header timeout completely
-    bodyTimeout: 300000,        // 0 disables body timeout completely
-    connectTimeout: 300000, // 5 minutes connect timeout
+    headersTimeout: 0, // 0 disables header timeout completely for long-running local AI inference
+    bodyTimeout: 0,    // 0 disables body timeout completely
+    connectTimeout: 0, // 0 disables connect timeout completely
   })
 );
 
