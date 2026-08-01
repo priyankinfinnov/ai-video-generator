@@ -1,0 +1,356 @@
+import { exec } from "child_process";
+import { promisify } from "util";
+import { config } from "../config/env";
+
+const execAsync = promisify(exec);
+
+export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN";
+
+const POLL_INTERVAL_MS = 10000; // 10 seconds polling interval
+
+export class GpuCoordinator {
+  private currentPhase: PipelinePhase | null = null;
+  private containerName: string;
+  private llmModelName: string;
+  private imageGenModelName: string;
+
+  constructor() {
+    this.containerName = process.env.FISH_SPEECH_CONTAINER || "fish-speech-s2pro";
+    this.llmModelName = process.env.LLM_MODEL || "Gemma-4-E4B-it-GGUF";
+    this.imageGenModelName = process.env.IMAGEGEN_MODEL || "Flux-2-Klein-9B-GGUF";
+  }
+
+  private getLemonadeBaseUrl(): string {
+    const rawUrl = config.LEMONADE_API_URL.replace(/\/+$/, "");
+    return rawUrl.endsWith("/v1") ? rawUrl.replace(/\/v1$/, "") : rawUrl;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Checks whether a Docker container is currently running.
+   */
+  async isContainerRunning(containerName: string = this.containerName): Promise<boolean> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return true;
+    }
+
+    try {
+      const { stdout } = await execAsync(
+        `docker ps --format "{{.Names}}" --filter "name=^/${containerName}$" --filter "status=running"`
+      );
+      return stdout.trim().split("\n").includes(containerName);
+    } catch (err) {
+      console.warn(`[GpuCoordinator]: Failed to inspect Docker container '${containerName}':`, err);
+      return false;
+    }
+  }
+
+  /**
+   * Performs an HTTP health check against the TTS server.
+   */
+  async checkTtsHealth(): Promise<boolean> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return true;
+    }
+
+    try {
+      const response = await fetch(config.TTS_API_URL);
+      // Status 200 or 404/405 means the HTTP server is listening and healthy
+      return response.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Starts a Docker container if not running, and recursively polls every 10 seconds
+   * until the container is running and passing health checks.
+   */
+  async startContainer(containerName: string = this.containerName, maxAttempts: number = 30): Promise<void> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      console.log(`[GpuCoordinator Mock]: Starting Docker container '${containerName}'...`);
+      return;
+    }
+
+    let isRunning = await this.isContainerRunning(containerName);
+    let isHealthy = await this.checkTtsHealth();
+
+    if (!isRunning) {
+      console.log(`[GpuCoordinator]: 🚀 Dispatching docker start for '${containerName}'...`);
+      try {
+        await execAsync(`docker start ${containerName}`);
+      } catch (err) {
+        console.error(`[GpuCoordinator]: ❌ Failed to invoke docker start on '${containerName}':`, err);
+        throw err;
+      }
+    }
+
+    let attempts = 0;
+    while ((!isRunning || !isHealthy) && attempts < maxAttempts) {
+      attempts++;
+      console.log(`[GpuCoordinator]: ⏳ Waiting 10s for container '${containerName}' to become healthy (Attempt ${attempts}/${maxAttempts})...`);
+      await this.sleep(POLL_INTERVAL_MS);
+      isRunning = await this.isContainerRunning(containerName);
+      isHealthy = await this.checkTtsHealth();
+    }
+
+    if (!isRunning || !isHealthy) {
+      throw new Error(`Docker container '${containerName}' failed health check after ${maxAttempts * 10} seconds.`);
+    }
+
+    console.log(`[GpuCoordinator]: ✅ Docker container '${containerName}' is running and passing health check.`);
+  }
+
+  /**
+   * Stops a Docker container if it is currently running.
+   */
+  async stopContainer(containerName: string = this.containerName): Promise<void> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      console.log(`[GpuCoordinator Mock]: Stopping Docker container '${containerName}'...`);
+      return;
+    }
+
+    const running = await this.isContainerRunning(containerName);
+    if (!running) {
+      console.log(`[GpuCoordinator]: Docker container '${containerName}' is already stopped.`);
+      return;
+    }
+
+    console.log(`[GpuCoordinator]: 🛑 Stopping Docker container '${containerName}'...`);
+    try {
+      await execAsync(`docker stop ${containerName}`);
+      console.log(`[GpuCoordinator]: ✅ Docker container '${containerName}' stopped successfully.`);
+    } catch (err) {
+      console.error(`[GpuCoordinator]: ❌ Failed to stop Docker container '${containerName}':`, err);
+      throw err;
+    }
+  }
+
+  /**
+   * Queries Lemonade Server for currently loaded models.
+   */
+  async getLoadedModels(): Promise<string[]> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return [];
+    }
+
+    const baseUrl = this.getLemonadeBaseUrl();
+    const endpoints = [`${baseUrl}/api/v1/health`, `${baseUrl}/v1/models`];
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          headers: { Authorization: `Bearer ${config.LEMONADE_API_KEY}` }
+        });
+        if (!response.ok) continue;
+
+        const data = (await response.json()) as {
+          loaded_models?: string[];
+          models?: Array<{ id?: string; name?: string }>;
+          data?: Array<{ id?: string }>;
+        };
+
+        if (Array.isArray(data.loaded_models)) {
+          return data.loaded_models;
+        }
+        if (Array.isArray(data.models)) {
+          return data.models.map(m => m.id || m.name || "").filter(Boolean);
+        }
+        if (Array.isArray(data.data)) {
+          return data.data.map(m => m.id || "").filter(Boolean);
+        }
+      } catch {
+        // Try next endpoint fallback
+      }
+    }
+
+    return [];
+  }
+
+  /**
+   * Checks if a specific model is loaded on Lemonade Server.
+   */
+  async isModelLoaded(modelName: string): Promise<boolean> {
+    const loadedModels = await this.getLoadedModels();
+    return loadedModels.includes(modelName);
+  }
+
+  /**
+   * Sends a load request to Lemonade Server and recursively polls every 10 seconds
+   * until the model is confirmed loaded in memory.
+   */
+  async loadModel(modelName: string, maxAttempts: number = 30): Promise<void> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      console.log(`[GpuCoordinator Mock]: Loading model '${modelName}' on Lemonade Server...`);
+      return;
+    }
+
+    if (await this.isModelLoaded(modelName)) {
+      console.log(`[GpuCoordinator]: Model '${modelName}' is already loaded on Lemonade Server.`);
+      return;
+    }
+
+    console.log(`[GpuCoordinator]: 🧠 Requesting load for model '${modelName}' on Lemonade Server...`);
+    const baseUrl = this.getLemonadeBaseUrl();
+    const endpoints = [`${baseUrl}/api/v1/load`, `${baseUrl}/v1/load`];
+
+    let requestDispatched = false;
+    let lastError = "";
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${config.LEMONADE_API_KEY}`
+          },
+          body: JSON.stringify({ model: modelName, model_name: modelName, pinned: true })
+        });
+
+        if (response.ok) {
+          requestDispatched = true;
+          break;
+        } else {
+          lastError = `HTTP ${response.status} ${response.statusText}`;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    if (!requestDispatched) {
+      throw new Error(`Failed to dispatch load command for model '${modelName}' on Lemonade Server: ${lastError}`);
+    }
+
+    // Recursively poll every 10s until model is loaded
+    let isLoaded = await this.isModelLoaded(modelName);
+    let attempts = 0;
+
+    while (!isLoaded && attempts < maxAttempts) {
+      attempts++;
+      console.log(`[GpuCoordinator]: ⏳ Waiting 10s for model '${modelName}' to complete loading (Attempt ${attempts}/${maxAttempts})...`);
+      await this.sleep(POLL_INTERVAL_MS);
+      isLoaded = await this.isModelLoaded(modelName);
+    }
+
+    if (!isLoaded) {
+      throw new Error(`Model '${modelName}' failed to finish loading after ${maxAttempts * 10} seconds.`);
+    }
+
+    console.log(`[GpuCoordinator]: ✅ Model '${modelName}' loaded and verified on Lemonade Server.`);
+  }
+
+  /**
+   * Unloads a specific model or all models from Lemonade Server.
+   */
+  async unloadModel(modelName?: string): Promise<void> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      console.log(`[GpuCoordinator Mock]: Unloading model '${modelName || "ALL"}' from Lemonade Server...`);
+      return;
+    }
+
+    console.log(`[GpuCoordinator]: 🗑️ Unloading model '${modelName || "ALL"}' from Lemonade Server...`);
+    const baseUrl = this.getLemonadeBaseUrl();
+    const endpoints = [`${baseUrl}/api/v1/unload`, `${baseUrl}/v1/unload`];
+
+    const bodyData = modelName ? { model: modelName, model_name: modelName } : {};
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${config.LEMONADE_API_KEY}`
+          },
+          body: JSON.stringify(bodyData)
+        });
+
+        if (response.ok) {
+          console.log(`[GpuCoordinator]: ✅ Model '${modelName || "ALL"}' unloaded successfully.`);
+          return;
+        }
+      } catch {
+        // Try next endpoint fallback
+      }
+    }
+
+    console.warn(`[GpuCoordinator]: Warning: Failed to send unload command to Lemonade Server.`);
+  }
+
+  /**
+   * Orchestrates the GPU environment (Docker containers & Lemonade models) for the given phase.
+   */
+  async ensurePhaseEnvironment(phase: PipelinePhase): Promise<void> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      console.log(`[GpuCoordinator Mock]: Ensuring phase environment for ${phase}`);
+      this.currentPhase = phase;
+      return;
+    }
+
+    console.log(`[GpuCoordinator]: 🔄 Coordinating GPU environment for phase '${phase}'...`);
+
+    if (phase === "LLM") {
+      // 1. Stop Fish Speech docker container if running
+      await this.stopContainer(this.containerName);
+
+      // 2. Unload any loaded models that are NOT the LLM model
+      const loadedModels = await this.getLoadedModels();
+      for (const loaded of loadedModels) {
+        if (loaded !== this.llmModelName) {
+          console.log(`[GpuCoordinator]: Unloading non-LLM model '${loaded}' for LLM phase...`);
+          await this.unloadModel(loaded);
+        }
+      }
+
+      // 3. Ensure LLM model is loaded (with 10s recursive polling check)
+      if (!loadedModels.includes(this.llmModelName)) {
+        await this.loadModel(this.llmModelName);
+      }
+    } else if (phase === "TTS") {
+      // 1. Unload all models on Lemonade Server to free VRAM
+      const loadedModels = await this.getLoadedModels();
+      if (loadedModels.length > 0) {
+        console.log(`[GpuCoordinator]: Unloading all Lemonade models for TTS phase...`);
+        for (const loaded of loadedModels) {
+          await this.unloadModel(loaded);
+        }
+      } else {
+        await this.unloadModel();
+      }
+
+      // 2. Start Fish Speech docker container if not running (with 10s recursive health check polling)
+      await this.startContainer(this.containerName);
+    } else if (phase === "IMAGEGEN") {
+      // 1. Stop Fish Speech docker container if running
+      await this.stopContainer(this.containerName);
+
+      // 2. Unload any loaded models that are NOT the ImageGen model
+      const loadedModels = await this.getLoadedModels();
+      for (const loaded of loadedModels) {
+        if (loaded !== this.imageGenModelName) {
+          console.log(`[GpuCoordinator]: Unloading non-ImageGen model '${loaded}' for ImageGen phase...`);
+          await this.unloadModel(loaded);
+        }
+      }
+
+      // 3. Ensure ImageGen model is loaded (with 10s recursive polling check)
+      if (!loadedModels.includes(this.imageGenModelName)) {
+        await this.loadModel(this.imageGenModelName);
+      }
+    }
+
+    this.currentPhase = phase;
+    console.log(`[GpuCoordinator]: ✅ Phase environment for '${phase}' is ready.`);
+  }
+
+  getCurrentPhase(): PipelinePhase | null {
+    return this.currentPhase;
+  }
+}
+
+export const gpuCoordinator = new GpuCoordinator();

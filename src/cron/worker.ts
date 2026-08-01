@@ -5,6 +5,7 @@ import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
+import { gpuCoordinator } from "./gpuCoordinator";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -122,6 +123,7 @@ export class WorkerDaemon {
     if (pendingProject) {
       console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Processing PENDING project ${pendingProject.id} for script generation.`);
       try {
+        await gpuCoordinator.ensurePhaseEnvironment("LLM");
         await pipelineService.processPendingProject(pendingProject.id);
       } catch (err) {
         console.error(`[WorkerDaemon]: ❌ [LLM ERROR] Failed to process pending project ${pendingProject.id}:`, err);
@@ -160,6 +162,7 @@ export class WorkerDaemon {
     if (partNeedingImagePrompt) {
       console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Generating image prompt for Part ${partNeedingImagePrompt.id} (Seq ${partNeedingImagePrompt.sequenceNumber}).`);
       try {
+        await gpuCoordinator.ensurePhaseEnvironment("LLM");
         const prompt = await llmClient.generateImagePrompt(partNeedingImagePrompt.partText);
         await prisma.videoPart.update({
           where: { id: partNeedingImagePrompt.id },
@@ -217,6 +220,13 @@ export class WorkerDaemon {
     if (!partForTts) return false;
 
     console.log(`[WorkerDaemon]: 🎙️ [TTS PHASE] Processing Part ${partForTts.id} (Seq ${partForTts.sequenceNumber}) of Project ${partForTts.projectId}`);
+
+    try {
+      await gpuCoordinator.ensurePhaseEnvironment("TTS");
+    } catch (gpuErr) {
+      console.error(`[WorkerDaemon]: ❌ [GPU COORDINATOR ERROR] Failed to prepare TTS phase environment:`, gpuErr);
+      return false;
+    }
 
     // Update parent project status
     await prisma.videoProject.updateMany({
@@ -313,6 +323,13 @@ export class WorkerDaemon {
     if (!partForImage) return false;
 
     console.log(`[WorkerDaemon]: 🖼️ [IMAGEGEN PHASE] Processing Part ${partForImage.id} (Seq ${partForImage.sequenceNumber}) of Project ${partForImage.projectId}`);
+
+    try {
+      await gpuCoordinator.ensurePhaseEnvironment("IMAGEGEN");
+    } catch (gpuErr) {
+      console.error(`[WorkerDaemon]: ❌ [GPU COORDINATOR ERROR] Failed to prepare IMAGEGEN phase environment:`, gpuErr);
+      return false;
+    }
 
     // Update parent project status
     await prisma.videoProject.updateMany({
