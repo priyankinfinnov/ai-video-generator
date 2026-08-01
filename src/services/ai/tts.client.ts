@@ -64,7 +64,10 @@ export class TtsClient {
       }
 
       // Primary: Try Fish Speech native API endpoint (/v1/tts)
-      let response = await fetch(`${this.apiUrl}/v1/tts`, {
+      const ttsEndpoint = `${this.apiUrl}/v1/tts`;
+      console.log(`[TtsClient]: Dispatching HTTP POST to ${ttsEndpoint} (text length: ${text.length} chars, references: ${references.length})`);
+      
+      let response = await fetch(ttsEndpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -82,7 +85,9 @@ export class TtsClient {
 
       // Fallback: OpenAI-compatible endpoint (/v1/audio/speech) if /v1/tts returns 404
       if (response.status === 404) {
-        response = await fetch(`${this.apiUrl}/v1/audio/speech`, {
+        const fallbackEndpoint = `${this.apiUrl}/v1/audio/speech`;
+        console.log(`[TtsClient]: Native /v1/tts returned 404. Trying fallback endpoint: ${fallbackEndpoint}`);
+        response = await fetch(fallbackEndpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -101,6 +106,7 @@ export class TtsClient {
       }
 
       const arrayBuffer = await response.arrayBuffer();
+      console.log(`[TtsClient]: Received successful HTTP ${response.status} response from TTS server (${arrayBuffer.byteLength} bytes audio)`);
       await fs.promises.writeFile(outputPath, Buffer.from(arrayBuffer));
     } catch (error) {
       console.error("[TtsClient generateAudio error]:", error);

@@ -63,6 +63,9 @@ export class ImageGenClient {
 
       if (validRefPath) {
         // Image-to-Image editing via /v1/images/edits multipart/form-data
+        const editEndpoint = `${this.apiUrl}/v1/images/edits`;
+        console.log(`[ImageGenClient]: Dispatching HTTP POST (Image-to-Image edit) to ${editEndpoint} using ref image: ${path.basename(validRefPath)}`);
+
         const fileBuffer = await fs.promises.readFile(validRefPath);
         const ext = path.extname(validRefPath).toLowerCase();
         const mimeType = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
@@ -73,7 +76,7 @@ export class ImageGenClient {
         formData.append("prompt", prompt);
         formData.append("model", this.modelName);
 
-        response = await fetch(`${this.apiUrl}/v1/images/edits`, {
+        response = await fetch(editEndpoint, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${this.apiKey}`,
@@ -82,13 +85,16 @@ export class ImageGenClient {
         });
       } else {
         // Fallback to text-to-image generation via /v1/images/generations
+        const genEndpoint = `${this.apiUrl}/v1/images/generations`;
         let enhancedPrompt = prompt;
         if (referenceImages && referenceImages.length > 0) {
           const refList = referenceImages.map(img => path.basename(img)).join(", ");
           enhancedPrompt = `${prompt} (maintaining exact character and style consistency with reference assets: ${refList})`;
         }
 
-        response = await fetch(`${this.apiUrl}/v1/images/generations`, {
+        console.log(`[ImageGenClient]: Dispatching HTTP POST (Text-to-Image) to ${genEndpoint} (model: ${this.modelName})`);
+
+        response = await fetch(genEndpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -108,6 +114,8 @@ export class ImageGenClient {
       if (!response.ok) {
         throw new Error(`ImageGen API error: ${response.status} ${response.statusText}`);
       }
+
+      console.log(`[ImageGenClient]: Received successful HTTP ${response.status} response from ImageGen server`);
 
       const data = (await response.json()) as {
         data: Array<{ url?: string; b64_json?: string }>;

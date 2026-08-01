@@ -6,8 +6,13 @@ import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, VideoPart } from "@prisma/client";
 import path from "path";
 
+const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
+const FAILED_COOLDOWN_MS = 2 * 60 * 1000;  // 2 minutes backoff delay before retrying failed assets
+const MAX_RETRIES = 3;
+
 export class WorkerDaemon {
   private isRunning: boolean = false;
+  private isProcessing: boolean = false;
   private timer: NodeJS.Timeout | null = null;
   private intervalMs: number;
 
@@ -29,10 +34,12 @@ export class WorkerDaemon {
     this.isRunning = true;
     console.log(`[WorkerDaemon]: Starting background loop with interval ${this.intervalMs / 1000}s`);
 
-    // Run immediately on start
-    this.processTick().catch(err => console.error("[WorkerDaemon Tick Error]:", err));
-
-    this.scheduleNext();
+    // Run first tick immediately and schedule subsequent ticks only when complete
+    this.processTick()
+      .catch(err => console.error("[WorkerDaemon Tick Error]:", err))
+      .finally(() => {
+        this.scheduleNext();
+      });
   }
 
   /**
@@ -64,54 +71,102 @@ export class WorkerDaemon {
    * Core loop iteration. Polls pending or stuck parts and processes them.
    */
   async processTick(): Promise<void> {
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-
-    // 1. Fetch pending, failed, or stuck parts (limit to 5 to avoid overloading)
-    const parts = await prisma.videoPart.findMany({
-      where: {
-        OR: [
-          { audioStatus: { in: [PartAssetStatus.PENDING, PartAssetStatus.FAILED] } },
-          { imageStatus: { in: [PartAssetStatus.PENDING, PartAssetStatus.FAILED] } },
-          // Auto-recovery: If task is generating for more than 5 minutes, assume worker crashed
-          {
-            AND: [
-              { audioStatus: PartAssetStatus.GENERATING },
-              { updatedAt: { lt: fiveMinutesAgo } }
-            ]
-          },
-          {
-            AND: [
-              { imageStatus: PartAssetStatus.GENERATING },
-              { updatedAt: { lt: fiveMinutesAgo } }
-            ]
-          }
-        ]
-      },
-      include: {
-        project: {
-          include: {
-            persona: true
-          }
-        }
-      },
-      orderBy: { sequenceNumber: "asc" },
-      take: 5
-    });
-
-    if (parts.length === 0) {
+    if (this.isProcessing) {
+      console.log("[WorkerDaemon]: Tick skipped; previous processing tick still in progress.");
       return;
     }
 
-    console.log(`[WorkerDaemon]: Found ${parts.length} parts to process.`);
+    this.isProcessing = true;
+    try {
+      const now = Date.now();
+      const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
+      const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
 
-    // Process parts sequentially or in parallel chunks
-    for (const part of parts) {
-      await this.processPart(part);
+      // Fetch pending, failed (with backoff & max retry limit), or stuck parts
+      const parts = await prisma.videoPart.findMany({
+        where: {
+          OR: [
+            { audioStatus: PartAssetStatus.PENDING },
+            { imageStatus: PartAssetStatus.PENDING },
+            {
+              AND: [
+                { audioStatus: PartAssetStatus.FAILED },
+                { retryCount: { lt: MAX_RETRIES } },
+                { updatedAt: { lt: failedRetryCutoff } }
+              ]
+            },
+            {
+              AND: [
+                { imageStatus: PartAssetStatus.FAILED },
+                { retryCount: { lt: MAX_RETRIES } },
+                { updatedAt: { lt: failedRetryCutoff } }
+              ]
+            },
+            {
+              AND: [
+                { audioStatus: PartAssetStatus.GENERATING },
+                { updatedAt: { lt: stuckCutoff } }
+              ]
+            },
+            {
+              AND: [
+                { imageStatus: PartAssetStatus.GENERATING },
+                { updatedAt: { lt: stuckCutoff } }
+              ]
+            }
+          ]
+        },
+        include: {
+          project: {
+            include: {
+              persona: true
+            }
+          }
+        },
+        orderBy: { sequenceNumber: "asc" },
+        take: 5
+      });
+
+      if (parts.length === 0) {
+        return;
+      }
+
+      console.log(`[WorkerDaemon]: Found ${parts.length} parts to process.`);
+
+      for (const part of parts) {
+        if (!this.isRunning) break;
+        await this.processPart(part);
+      }
+    } finally {
+      this.isProcessing = false;
     }
   }
 
   private async processPart(part: VideoPart & { project: { persona: { referenceImages: string[] } } }): Promise<void> {
-    console.log(`[WorkerDaemon]: Processing Part ${part.id} (Seq ${part.sequenceNumber}) of Project ${part.projectId}`);
+    const now = Date.now();
+    const stuckCutoffTime = now - STUCK_THRESHOLD_MS;
+    const failedRetryCutoffTime = now - FAILED_COOLDOWN_MS;
+    const updatedAtTime = part.updatedAt.getTime();
+
+    // Strict evaluation: only process asset if it is PENDING, FAILED (and ready for retry), or stuck GENERATING (> 10 mins)
+    const processAudio = (
+      part.audioStatus === PartAssetStatus.PENDING ||
+      (part.audioStatus === PartAssetStatus.FAILED && part.retryCount < MAX_RETRIES && updatedAtTime < failedRetryCutoffTime) ||
+      (part.audioStatus === PartAssetStatus.GENERATING && updatedAtTime < stuckCutoffTime)
+    );
+
+    const processImage = (
+      part.imageStatus === PartAssetStatus.PENDING ||
+      (part.imageStatus === PartAssetStatus.FAILED && part.retryCount < MAX_RETRIES && updatedAtTime < failedRetryCutoffTime) ||
+      (part.imageStatus === PartAssetStatus.GENERATING && updatedAtTime < stuckCutoffTime)
+    );
+
+    if (!processAudio && !processImage) {
+      console.log(`[WorkerDaemon]: Skipping Part ${part.id} (Seq ${part.sequenceNumber}) as audio and image generation are active or awaiting retry cooldown.`);
+      return;
+    }
+
+    console.log(`[WorkerDaemon]: Processing Part ${part.id} (Seq ${part.sequenceNumber}) of Project ${part.projectId} (Audio: ${processAudio}, Image: ${processImage})`);
 
     // Update parent project status to generation in progress if needed
     await prisma.videoProject.updateMany({
@@ -121,10 +176,6 @@ export class WorkerDaemon {
       },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
     });
-
-    // Determine what needs to be updated
-    const processAudio = part.audioStatus !== PartAssetStatus.COMPLETED;
-    const processImage = part.imageStatus !== PartAssetStatus.COMPLETED;
 
     // Define storage filenames and directories
     const projectAssetDir = path.join(config.ASSET_STORE_DIR, `project_${part.projectId}`);
@@ -159,13 +210,19 @@ export class WorkerDaemon {
               computedTtsText = part.ttsText || part.partText;
             }
             const textForTts = computedTtsText || part.partText;
+            const textPreview = textForTts.length > 50 ? `${textForTts.substring(0, 50)}...` : textForTts;
+
+            console.log(`[WorkerDaemon]: 🎙️ [TTS START] Requesting audio generation for Part ${part.id} (Seq ${part.sequenceNumber}) | Text: "${textPreview}"`);
 
             const startTime = Date.now();
             await ttsClient.generateAudio(textForTts, audioPath);
+            const durationSec = (Date.now() - startTime) / 1000;
+
             audioSuccess = true;
-            audioGenSec = (Date.now() - startTime) / 1000;
+            audioGenSec = durationSec;
+            console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${part.id} in ${durationSec.toFixed(2)}s | Output: ${audioPath}`);
           } catch (err) {
-            console.error(`[WorkerDaemon]: Audio gen failed for part ${part.id}:`, err);
+            console.error(`[WorkerDaemon]: ❌ [TTS ERROR] Audio generation failed for Part ${part.id}:`, err);
             audioSuccess = false;
           }
         })()
@@ -181,6 +238,9 @@ export class WorkerDaemon {
               computedImagePrompt = await llmClient.generateImagePrompt(part.partText);
             }
             const promptForImage = computedImagePrompt || part.partText;
+            const promptPreview = promptForImage.length > 50 ? `${promptForImage.substring(0, 50)}...` : promptForImage;
+
+            console.log(`[WorkerDaemon]: 🖼️ [IMAGEGEN START] Requesting image generation for Part ${part.id} (Seq ${part.sequenceNumber}) | Prompt: "${promptPreview}"`);
 
             const startTime = Date.now();
             await imageGenClient.generateImage(
@@ -188,10 +248,13 @@ export class WorkerDaemon {
               part.project.persona.referenceImages,
               imagePath
             );
+            const durationSec = (Date.now() - startTime) / 1000;
+
             imageSuccess = true;
-            imageGenSec = (Date.now() - startTime) / 1000;
+            imageGenSec = durationSec;
+            console.log(`[WorkerDaemon]: ✅ [IMAGEGEN COMPLETED] Image generated for Part ${part.id} in ${durationSec.toFixed(2)}s | Output: ${imagePath}`);
           } catch (err) {
-            console.error(`[WorkerDaemon]: Image gen failed for part ${part.id}:`, err);
+            console.error(`[WorkerDaemon]: ❌ [IMAGEGEN ERROR] Image generation failed for Part ${part.id}:`, err);
             imageSuccess = false;
           }
         })()
@@ -200,6 +263,9 @@ export class WorkerDaemon {
 
     // Await both operations concurrently
     await Promise.all(tasks);
+
+    const hasFailure = (processAudio && !audioSuccess) || (processImage && !imageSuccess);
+    const newRetryCount = hasFailure ? part.retryCount + 1 : part.retryCount;
 
     // Save outputs and transition statuses
     await prisma.videoPart.update({
@@ -221,6 +287,7 @@ export class WorkerDaemon {
         imageGenSec: processImage
           ? (imageSuccess ? imageGenSec : null)
           : part.imageGenSec,
+        retryCount: newRetryCount,
       }
     });
 
