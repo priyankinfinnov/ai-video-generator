@@ -7,7 +7,7 @@ The codebase follows a modular structure separated by concern:
 *   **`src/controllers/`**: Express route handlers, validating inputs and invoking services.
 *   **`src/routes/`**: Express route definitions.
 *   **`src/services/`**: Core business logic (script generation, splitting, local AI model clients).
-*   **`src/cron/`**: Background worker polling `PENDING` parts, handling TTS/ImageGen, and managing auto-recovery.
+*   **`src/cron/`**: Background worker polling `PENDING` parts, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
 *   **`prisma/`**: Database configuration and schema definitions.
 *   **`storage/`**: Local filesystem storage containing generated assets and final exports.
 
@@ -20,6 +20,7 @@ sequenceDiagram
     participant Router as Express API
     participant DB as PostgreSQL
     participant Worker as Worker Daemon
+    participant GPU as GPU Coordinator
     participant LocalAI as Local AI Servers (Lemonade & Fish Speech)
 
     User->>Router: POST /api/projects (Topic/Outline, optional roughLengthInMins)
@@ -27,23 +28,28 @@ sequenceDiagram
     Router-->>User: Return Created Project (status: PENDING)
 
     loop Worker Daemon Single-GPU Phased Cycle
-        Note over Worker,DB: Phase 1: LLM Tasks (Script generation & Image Prompt generation)
+        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation & Image Prompt generation)
         Worker->>DB: Check for PENDING VideoProjects or VideoParts lacking imagePrompt
-        alt Pending Project Found
+        alt LLM Task Found
+            Worker->>GPU: ensurePhaseEnvironment('LLM')
+            GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
             Worker->>LocalAI: LLM: Generate, Refine Script & Rewrite with TTS expressiveness tags
             LocalAI-->>Worker: Return Tagged Script
             Worker->>DB: Save split parts to VideoPart table (status: PENDING)
             Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
         else Missing Image Prompt Found
+            Worker->>GPU: ensurePhaseEnvironment('LLM')
             Worker->>LocalAI: LLM: Generate imagePrompt from partText
             LocalAI-->>Worker: Return imagePrompt
             Worker->>DB: Update VideoPart with generated imagePrompt
         end
 
-        Note over Worker,DB: Phase 2: TTS Tasks (Runs only when ALL LLM tasks complete)
+        Note over Worker,GPU: Phase 2: TTS Tasks (Runs only when ALL LLM tasks complete)
         Worker->>DB: Poll for 1 VideoPart with audioStatus PENDING/FAILED
         alt Audio Task Found
+            Worker->>GPU: ensurePhaseEnvironment('TTS')
+            GPU->>LocalAI: Unload Lemonade models & start Fish Speech Docker (poll 10s health check)
             Worker->>DB: Update audioStatus to GENERATING
             Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText
             LocalAI-->>Worker: Return audio file
@@ -51,9 +57,11 @@ sequenceDiagram
             Worker->>DB: Set audioStatus COMPLETED
         end
 
-        Note over Worker,DB: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
+        Note over Worker,GPU: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
         Worker->>DB: Poll for 1 VideoPart with imageStatus PENDING/FAILED
         alt Image Task Found
+            Worker->>GPU: ensurePhaseEnvironment('IMAGEGEN')
+            GPU->>LocalAI: Stop Fish Speech Docker, unload non-ImageGen models & load ImageGen model (poll 10s)
             Worker->>DB: Update imageStatus to GENERATING
             Worker->>LocalAI: Call ImageGen API (Lemonade Server) with imagePrompt & reference images
             LocalAI-->>Worker: Return image file
@@ -168,14 +176,18 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 
-## Cron Recovery Flow
+## Cron Recovery & GPU Coordination Flow
 
 To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
-1. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
+1. **GPU Environment Coordination**: Prior to processing task workloads, `WorkerDaemon` calls `gpuCoordinator.ensurePhaseEnvironment(phase)` to dynamically allocate GPU VRAM:
+   - **LLM Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-LLM models on Lemonade Server, and loads `LLM_MODEL` with 10-second recursive verification.
+   - **TTS Phase**: Unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
+   - **ImageGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
+2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
    - **Phase 1 (LLM)**: Script generation (`PENDING` projects) and `imagePrompt` generation for all parts.
    - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`).
    - **Phase 3 (ImageGen)**: Image synthesis for all pending image parts (`img_00X.png`).
-2. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
-3. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
-4. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts remain saved, while failed parts enter retry backoff.
-5. **Project Completion**: When all parts of a `VideoProject` reach `COMPLETED` for both audio and image statuses, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
+3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
+4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
+5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts remain saved, while failed parts enter retry backoff.
+6. **Project Completion**: When all parts of a `VideoProject` reach `COMPLETED` for both audio and image statuses, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
