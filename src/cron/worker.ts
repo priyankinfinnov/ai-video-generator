@@ -90,6 +90,17 @@ export class WorkerDaemon {
 
     this.isProcessing = true;
     try {
+      const activePhase = gpuCoordinator.getCurrentPhase();
+
+      // Stick to active phase first to finish pending batch and avoid model thrashing
+      if (activePhase === "IMAGEGEN") {
+        const handledImageGen = await this.processNextImageGenTask();
+        if (handledImageGen) return true;
+      } else if (activePhase === "TTS") {
+        const handledTts = await this.processNextTtsTask();
+        if (handledTts) return true;
+      }
+
       // --- PHASE 1: LLM Tasks ---
       const handledLlm = await this.processNextLlmTask();
       if (handledLlm) return true; // Dedicated LLM task processed; exit tick to preserve GPU focus

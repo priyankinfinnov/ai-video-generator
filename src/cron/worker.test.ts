@@ -193,4 +193,46 @@ describe("WorkerDaemon Phased Execution", () => {
       },
     });
   });
+
+  it("should stick to active IMAGEGEN phase when active phase is IMAGEGEN and pending image tasks exist", async () => {
+    const { gpuCoordinator } = jest.requireMock("./gpuCoordinator");
+    (gpuCoordinator.getCurrentPhase as jest.Mock).mockReturnValue("IMAGEGEN");
+
+    const mockImagePart = {
+      id: 301,
+      projectId: 7,
+      personaId: 1,
+      sequenceNumber: 1,
+      partText: "Testing active IMAGEGEN phase stickiness.",
+      ttsText: "Testing active IMAGEGEN phase stickiness.",
+      imagePrompt: "Active phase image prompt",
+      audioStatus: PartAssetStatus.COMPLETED,
+      imageStatus: PartAssetStatus.PENDING,
+      audioPath: "aud_001.mp3",
+      imagePath: null,
+      audioGenSec: 1.2,
+      imageGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      project: {
+        id: 7,
+        persona: {
+          referenceImages: ["ref.png"],
+        },
+      },
+    };
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockImagePart);
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockImagePart);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
+    (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 7, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Active phase image prompt", ["ref.png"], expect.stringContaining("img_001.png"));
+  });
 });
