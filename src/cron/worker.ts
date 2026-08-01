@@ -4,6 +4,7 @@ import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, VideoPart } from "@prisma/client";
+import { pipelineService } from "../services/pipeline.service";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -78,6 +79,23 @@ export class WorkerDaemon {
 
     this.isProcessing = true;
     try {
+      // 1. Process PENDING projects (script generation & splitting)
+      const pendingProjects = await prisma.videoProject.findMany({
+        where: { status: VideoProjectStatus.PENDING },
+        take: 5
+      });
+
+      if (pendingProjects.length > 0) {
+        console.log(`[WorkerDaemon]: Found ${pendingProjects.length} PENDING project(s) to initiate script pipeline.`);
+        for (const proj of pendingProjects) {
+          try {
+            await pipelineService.processPendingProject(proj.id);
+          } catch (err) {
+            console.error(`[WorkerDaemon]: Failed to process pending project ${proj.id}:`, err);
+          }
+        }
+      }
+
       const now = Date.now();
       const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
       const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
@@ -134,7 +152,6 @@ export class WorkerDaemon {
       console.log(`[WorkerDaemon]: Found ${parts.length} parts to process.`);
 
       for (const part of parts) {
-        if (!this.isRunning) break;
         await this.processPart(part);
       }
     } finally {

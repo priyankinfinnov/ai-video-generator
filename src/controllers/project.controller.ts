@@ -25,13 +25,18 @@ export class ProjectController {
         return;
       }
 
-      const result = await pipelineService.initiateProject(personaId, rawInputText.trim(), roughLengthInMins);
-      res.status(201).json(result);
+      const project = await pipelineService.createProject(personaId, rawInputText.trim(), roughLengthInMins);
+      res.status(201).json({ project });
     } catch (error) {
       console.error("[ProjectController.createProject error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage.includes("not found")) {
+        res.status(404).json({ error: errorMessage });
+        return;
+      }
       res.status(500).json({
-        error: "Failed to initiate video project",
-        message: error instanceof Error ? error.message : "Unknown error"
+        error: "Failed to create video project",
+        message: errorMessage
       });
     }
   }

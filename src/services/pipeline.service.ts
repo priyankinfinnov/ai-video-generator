@@ -4,11 +4,9 @@ import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus } from "@p
 
 export class PipelineService {
   /**
-   * Initiates a new video project and triggers the orchestration pipeline.
-   * Runs the generation, refining, and script splitting steps, updating DB status progressively.
+   * Creates a new video project in PENDING state after validating persona existence.
    */
-  async initiateProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<{ project: VideoProject; partsCount: number }> {
-    // 1. Retrieve persona
+  async createProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
     });
@@ -16,8 +14,7 @@ export class PipelineService {
       throw new Error(`Persona with ID ${personaId} not found`);
     }
 
-    // 2. Create Project in PENDING state
-    let project = await prisma.videoProject.create({
+    return await prisma.videoProject.create({
       data: {
         personaId,
         rawInputText,
@@ -25,51 +22,68 @@ export class PipelineService {
         status: VideoProjectStatus.PENDING,
       },
     });
+  }
 
-    // Run the pipeline asynchronously or synchronously? 
-    // The prompt says: "The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. 
-    // Return Project Details & Initial parts."
-    // Let's run it inline (synchronously for the request) so we return the project and its split parts to the user.
+  /**
+   * Initiates the script generation, refinement, rewriting, and splitting steps for a PENDING video project.
+   */
+  async processPendingProject(projectId: number): Promise<{ project: VideoProject; partsCount: number }> {
+    const existingProject = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+      include: { persona: true },
+    });
+
+    if (!existingProject) {
+      throw new Error(`Project with ID ${projectId} not found`);
+    }
+
+    if (!existingProject.persona) {
+      throw new Error(`Persona with ID ${existingProject.personaId} not found for project ${projectId}`);
+    }
+
+    const persona = existingProject.persona;
+    const rawInputText = existingProject.rawInputText;
+    const roughLengthInMins = existingProject.roughLengthInMins;
+
     try {
-      // 3. Update status: SCRIPT_GENERATION_IN_PROGRESS
-      project = await prisma.videoProject.update({
-        where: { id: project.id },
+      // Update status: SCRIPT_GENERATION_IN_PROGRESS
+      await prisma.videoProject.update({
+        where: { id: projectId },
         data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
       });
 
-      // 4. Generate initial script draft
+      // Generate initial script draft
       const topicsText = persona.topics.length > 0 ? persona.topics.join(", ") : "general content";
       const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
       const prompt = `Write a video script about: ${rawInputText}. Focus area/niche: ${topicsText}.${lengthPrompt}`;
-      const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins);
+      const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
 
-      // 5. Refine script draft with persona styling guidelines
-      // We can use a combination of topics and generic guidelines or name of the persona for style
+      // Refine script draft with persona styling guidelines
       const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
       const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
 
-      // 5b. Rewrite text for TTS with inline tags and intonation before splitting
+      // Rewrite text for TTS with inline tags and intonation before splitting
       const ttsScript = await llmClient.rewriteTextForTts(refinedScript);
 
-      // 6. Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
-      project = await prisma.videoProject.update({
-        where: { id: project.id },
+      // Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
+      await prisma.videoProject.update({
+        where: { id: projectId },
         data: {
           generatedScript: ttsScript,
           status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
         },
       });
 
-      // 7. Split script into sentences/parts
+      // Split script into sentences/parts
       const parts = this.splitIntoSentences(ttsScript);
       if (parts.length === 0) {
         throw new Error("Generated script could not be split into any parts");
       }
 
-      // 8. Bulk insert parts
+      // Bulk insert parts
       const partsData = parts.map((partText, index) => ({
-        projectId: project.id,
-        personaId,
+        projectId: projectId,
+        personaId: persona.id,
         sequenceNumber: index + 1,
         partText,
         ttsText: partText,
@@ -81,26 +95,34 @@ export class PipelineService {
         data: partsData,
       });
 
-      // 9. Update Project status: PARTS_SPLITTING_COMPLETED
-      project = await prisma.videoProject.update({
-        where: { id: project.id },
+      // Update Project status: PARTS_SPLITTING_COMPLETED
+      const finalProject = await prisma.videoProject.update({
+        where: { id: projectId },
         data: {
           status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED,
         },
       });
 
-      return { project, partsCount: parts.length };
+      return { project: finalProject, partsCount: parts.length };
     } catch (error) {
-      console.error(`Pipeline failure for project ${project.id}:`, error);
+      console.error(`Pipeline failure for project ${projectId}:`, error);
 
       // Update status to FAILED in database
       await prisma.videoProject.update({
-        where: { id: project.id },
+        where: { id: projectId },
         data: { status: VideoProjectStatus.FAILED },
       }).catch(err => console.error("Failed to update status to FAILED:", err));
 
       throw error;
     }
+  }
+
+  /**
+   * Initiates a new video project and triggers the orchestration pipeline synchronously.
+   */
+  async initiateProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<{ project: VideoProject; partsCount: number }> {
+    const project = await this.createProject(personaId, rawInputText, roughLengthInMins);
+    return await this.processPendingProject(project.id);
   }
 
   /**

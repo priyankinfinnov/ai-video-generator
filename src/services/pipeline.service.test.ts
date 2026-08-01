@@ -11,6 +11,7 @@ jest.mock("../config/db", () => ({
     },
     videoProject: {
       create: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -112,11 +113,17 @@ describe("PipelineService", () => {
         status: VideoProjectStatus.PENDING,
       };
 
+      const mockProjectWithPersona = {
+        ...mockProject,
+        persona: mockPersona,
+      };
+
       (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
       (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
       (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
         return Promise.resolve({
-          ...mockProject,
+          ...mockProjectWithPersona,
           ...data,
         });
       });
@@ -209,11 +216,17 @@ describe("PipelineService", () => {
         status: VideoProjectStatus.PENDING,
       };
 
+      const mockProjectWithPersona = {
+        ...mockProject,
+        persona: mockPersona,
+      };
+
       (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
       (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
       (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
         return Promise.resolve({
-          ...mockProject,
+          ...mockProjectWithPersona,
           ...data,
         });
       });

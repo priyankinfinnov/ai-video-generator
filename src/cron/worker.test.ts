@@ -4,6 +4,7 @@ import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus } from "@prisma/client";
+import { pipelineService } from "../services/pipeline.service";
 
 // Mock services
 jest.mock("../config/db", () => ({
@@ -14,6 +15,7 @@ jest.mock("../config/db", () => ({
       count: jest.fn(),
     },
     videoProject: {
+      findMany: jest.fn(),
       updateMany: jest.fn(),
       update: jest.fn(),
     },
@@ -52,9 +54,16 @@ jest.mock("../services/ai/imagegen.client", () => ({
   },
 }));
 
+jest.mock("../services/pipeline.service", () => ({
+  pipelineService: {
+    processPendingProject: jest.fn(),
+  },
+}));
+
 describe("WorkerDaemon", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.videoProject.findMany as jest.Mock).mockResolvedValue([]);
     process.env.MOCK_AI = "true";
   });
 
@@ -73,6 +82,8 @@ describe("WorkerDaemon", () => {
       imagePath: null,
       audioGenSec: null,
       imageGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
       project: {
         id: 5,
         persona: {
@@ -129,6 +140,7 @@ describe("WorkerDaemon", () => {
         imageStatus: PartAssetStatus.COMPLETED,
         imagePath: expect.stringContaining("img_001.png"),
         imageGenSec: expect.any(Number),
+        retryCount: 0,
       }
     });
 
@@ -149,6 +161,8 @@ describe("WorkerDaemon", () => {
       imagePath: null,
       audioGenSec: null,
       imageGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
       project: {
         id: 6,
         persona: {
@@ -177,5 +191,25 @@ describe("WorkerDaemon", () => {
         exportDirectory: expect.stringContaining("project_6"),
       },
     });
+  });
+
+  it("should process PENDING projects via pipelineService.processPendingProject", async () => {
+    const mockPendingProject = {
+      id: 99,
+      personaId: 1,
+      rawInputText: "Pending test topic",
+      status: VideoProjectStatus.PENDING,
+    };
+
+    (prisma.videoProject.findMany as jest.Mock).mockResolvedValueOnce([mockPendingProject]);
+    (prisma.videoPart.findMany as jest.Mock).mockResolvedValue([]);
+
+    await workerDaemon.processTick();
+
+    expect(prisma.videoProject.findMany).toHaveBeenCalledWith({
+      where: { status: VideoProjectStatus.PENDING },
+      take: 5,
+    });
+    expect(pipelineService.processPendingProject).toHaveBeenCalledWith(99);
   });
 });
