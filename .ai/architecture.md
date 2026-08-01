@@ -19,45 +19,46 @@ sequenceDiagram
     actor User
     participant Router as Express API
     participant DB as PostgreSQL
-    participant Service as Pipeline Service
-    participant Cron as Worker/Cron
-    participant LocalAI as Lemonade & Fish Speech Servers (localhost:13305 & FISH_SPEECH_URL)
+    participant Worker as Worker Daemon
+    participant LocalAI as Local AI Servers (Lemonade & Fish Speech)
 
-    User->>Router: Initiate Project (Topic/Outline, optional roughLengthInMins)
-    Router->>DB: Create Project (status: PENDING, roughLengthInMins)
-    Router->>Service: Trigger Orchestration Pipeline
-    Service->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
-    Service->>LocalAI: LLM: Generate & Refine Script (incorporating roughLengthInMins)
-    LocalAI-->>Service: Return Refined Script
-    Service->>DB: Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
-    Service->>Service: Split script into sentences/parts
-    Service->>DB: Save split parts to VideoPart table (status: PENDING)
-    Service->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
-    Service-->>User: Return Project Details & Initial parts
+    User->>Router: POST /api/projects (Topic/Outline, optional roughLengthInMins)
+    Router->>DB: Validate Persona & Create Project (status: PENDING)
+    Router-->>User: Return Created Project (status: PENDING)
 
-    loop Every Minute (Cron)
-        Cron->>DB: Poll for uncompleted VideoParts (audio/image status: PENDING/FAILED)
-        DB-->>Cron: Return batch of parts
-        Cron->>DB: Update Part status to GENERATING
-        
-        Cron->>LocalAI: LLM: Prompt TTS & Image prompt generation (ttsText & imagePrompt)
-        
-        par Generate Audio
-            Cron->>LocalAI: Call TTS API (Fish Speech S2 Pro / Lemonade) with ttsText
-            LocalAI-->>Cron: Return audio stream/file
-            Cron->>Cron: Save audio file directly (aud_00X.mp3) & record audioGenSec
-        and Generate Image
-            Cron->>LocalAI: Call ImageGen API with imagePrompt & persona reference images
-            LocalAI-->>Cron: Return image stream/file
-            Cron->>Cron: Save image file directly (img_00X.png) & record imageGenSec
+    loop Worker Daemon Polling Cycle
+        Worker->>DB: Poll for PENDING VideoProjects
+        alt Pending Project Found
+            Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
+            Worker->>LocalAI: LLM: Generate, Refine Script & Rewrite with TTS expressiveness tags
+            LocalAI-->>Worker: Return Tagged Script
+            Worker->>DB: Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
+            Worker->>Worker: Split script into sentences/parts
+            Worker->>DB: Save split parts to VideoPart table (status: PENDING)
+            Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
         end
+
+        Worker->>DB: Poll for uncompleted VideoParts (audio/image status: PENDING/FAILED)
+        DB-->>Worker: Return batch of parts
+        Worker->>DB: Update Part status to GENERATING
         
-        Cron->>DB: Save file paths, ttsText, imagePrompt, audioGenSec, imageGenSec & set status COMPLETED
+        Worker->>LocalAI: LLM: Prompt TTS & Image prompt refinement (ttsText & imagePrompt)
+        
+        Note over Worker,LocalAI: TTS audio generation runs sequentially per part
+        Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText
+        LocalAI-->>Worker: Return audio stream/file
+        Worker->>Worker: Save audio file directly (aud_00X.mp3) & record audioGenSec
+        
+        Worker->>LocalAI: Call ImageGen API (Lemonade Server) with imagePrompt & reference images
+        LocalAI-->>Worker: Return image stream/file
+        Worker->>Worker: Save image file directly (img_00X.png) & record imageGenSec
+        
+        Worker->>DB: Save file paths, ttsText, imagePrompt, audioGenSec, imageGenSec & set status COMPLETED
         
         alt Project Completed
-            Cron->>DB: Check if all parts for Project are COMPLETED
-            DB-->>Cron: Yes, all parts completed
-            Cron->>DB: Update Project status to COMPLETED and set exportDirectory
+            Worker->>DB: Check if all parts for Project are COMPLETED
+            DB-->>Worker: Yes, all parts completed
+            Worker->>DB: Update Project status to COMPLETED and set exportDirectory
         end
     end
 ```
@@ -107,6 +108,7 @@ erDiagram
         String imageStatus
         Float audioGenSec
         Float imageGenSec
+        Int retryCount
         DateTime createdAt
         DateTime updatedAt
     }
@@ -156,6 +158,7 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`imageStatus`** (Enum / String): Status of the image generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
 - **`imageGenSec`** (Float, Optional): Duration in seconds it took to generate the image asset.
+- **`retryCount`** (Int, Default 0): Number of attempts made to generate assets for this part.
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 

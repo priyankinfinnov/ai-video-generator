@@ -2,16 +2,16 @@
 This is a backend-only automation pipeline for generating video assets (audio & images) from creator personas and script ideas. The core workflow leverages locally hosted AI models to execute the pipeline step-by-step, updating execution statuses in the database to ensure progress is persistent and recoverable:
 
 1. **Persona Configuration**: Retrieve a pre-configured persona from the database (containing targeted topics, reference images, and stylistic guidelines).
-2. **Script Generation & Refining**: Accept a raw input or topic from the user (along with optional target video duration in minutes), generate a script using a local LLM, and refine it.
-3. **Script Splitting**: Segment the refined script into individual logical parts (sentences or sections) and write them to the database in a `PENDING` state.
-4. **Asset Generation & Sequencing (Cron/Worker Mode)**: A background cron job periodically polls the database for pending segments. It processes them in small chunks:
+2. **Project Creation (Detached API)**: Accept a raw input topic and optional duration via API (`POST /api/projects`), validate the persona, create a `VideoProject` record in `PENDING` state, and return immediately.
+3. **Script Generation, TTS Tagging & Splitting (Worker Mode)**: The background worker daemon picks up `PENDING` projects, generates the script via local LLM, refines it with persona style guidelines, rewrites it with expressive inline TTS control tags (`[inhale]`, `[gasp]`, `[pause]`, etc.), and splits it into logical parts (`VideoPart`) in a `PENDING` state.
+4. **Asset Generation & Sequencing (Worker Mode)**: The background worker periodically polls the database for pending parts:
    - Refines TTS prompts (`ttsText`) and image prompts (`imagePrompt`) via LLM prior to generation.
-   - Invokes TTS (using Fish Speech S2 Pro / local Lemonade Server) for audio generation.
+   - Invokes TTS (using Fish Speech S2 Pro) sequentially for audio generation to prevent server overload.
    - Invokes ImageGen (incorporating persona reference images) via Lemonade Server.
-   - Measures and stores asset generation times (`audioGenSec`, `imageGenSec`).
-   Assets are saved directly using a numbered sequence (e.g., `aud_001.mp3`, `img_001.png`) in the project's directory. If the process is killed or a model fails, the cron resume-polls remaining pending parts to auto-recover without losing progress.
+   - Tracks asset generation times (`audioGenSec`, `imageGenSec`) and failure recovery via `retryCount`.
+   Assets are saved directly using a numbered sequence (e.g., `aud_001.mp3`, `img_001.png`) in the project's directory. If the process is killed or a model fails, the background worker resume-polls remaining pending parts to auto-recover without losing progress.
 
-The initial pipeline (steps 1–3) is triggered via an orchestrator endpoint. Step 4 is processed independently via a background cron/worker to guarantee reliability, auto-recovery, and transition to COMPLETED when all parts of a project are done.
+The API endpoint handles persona validation and `PENDING` project creation. All downstream steps (script generation, splitting, audio/image synthesis, auto-recovery) are executed asynchronously via the background worker daemon to guarantee reliability and transition to COMPLETED when all parts of a project are done.
 
 ## Tech stack 
 - **Runtime**: Node.js (Express framework) & TypeScript (with `strict: true`)
