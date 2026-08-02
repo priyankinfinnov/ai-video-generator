@@ -21,7 +21,10 @@ export interface Config {
   DATABASE_URL: string;
   LEMONADE_API_URL: string;
   LEMONADE_API_KEY: string;
+  LLM_MODEL: string;
+  TTS_MODEL: string;
   TTS_API_URL: string;
+  IMAGEGEN_MODEL: string;
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
@@ -44,9 +47,12 @@ export const config: Config = {
   PORT: parseInt(getEnvFallback("PORT", "3000"), 10),
   NODE_ENV: getEnvFallback("NODE_ENV", "development"),
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),
-  LEMONADE_API_URL: getRequiredEnv("LEMONADE_API_URL"),
+  LEMONADE_API_URL: getEnvFallback("LEMONADE_API_URL", "http://localhost:13305"),
   LEMONADE_API_KEY: getEnvFallback("LEMONADE_API_KEY", "local-dev"),
+  LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.6-27B-GGUF"),
+  TTS_MODEL: getEnvFallback("TTS_MODEL", "s2-pro"),
   TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),
+  IMAGEGEN_MODEL: getEnvFallback("IMAGEGEN_MODEL", "Flux-2-Klein-9B-GGUF"),
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),

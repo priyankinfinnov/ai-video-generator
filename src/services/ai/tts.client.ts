@@ -8,9 +8,9 @@ export class TtsClient {
   private modelName: string;
 
   constructor() {
-    this.apiUrl = config.TTS_API_URL || config.LEMONADE_API_URL;
+    this.apiUrl = config.TTS_API_URL;
     this.apiKey = config.LEMONADE_API_KEY;
-    this.modelName = process.env.TTS_MODEL || "s2-pro";
+    this.modelName = config.TTS_MODEL;
   }
 
   /**

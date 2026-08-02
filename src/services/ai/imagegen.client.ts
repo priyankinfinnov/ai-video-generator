@@ -10,7 +10,7 @@ export class ImageGenClient {
   constructor() {
     this.apiUrl = config.LEMONADE_API_URL;
     this.apiKey = config.LEMONADE_API_KEY;
-    this.modelName = process.env.IMAGEGEN_MODEL || "lemonade-image";
+    this.modelName = config.IMAGEGEN_MODEL;
   }
 
   /**

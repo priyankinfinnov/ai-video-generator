@@ -16,8 +16,8 @@ export class GpuCoordinator {
 
   constructor() {
     this.containerName = process.env.FISH_SPEECH_CONTAINER || "fish-speech-s2pro";
-    this.llmModelName = process.env.LLM_MODEL || "Qwen3.6-27B-GGUF";
-    this.imageGenModelName = process.env.IMAGEGEN_MODEL || "Flux-2-Klein-9B-GGUF";
+    this.llmModelName = config.LLM_MODEL;
+    this.imageGenModelName = config.IMAGEGEN_MODEL;
   }
 
   private getLemonadeBaseUrl(): string {
