@@ -86,6 +86,7 @@ erDiagram
     Persona ||--o{ VideoProject : "creates"
     Persona ||--o{ VideoPart : "owns"
     VideoProject ||--|{ VideoPart : "has"
+    VideoPart ||--|{ VideoPartAsset : "has"
 
     Persona {
         Int id PK
@@ -115,13 +116,22 @@ erDiagram
         Int sequenceNumber
         String partText
         String ttsText
-        String imagePrompt
         String audioPath
-        String imagePath
         String audioStatus
-        String imageStatus
         Float audioGenSec
-        Float imageGenSec
+        Int retryCount
+        DateTime createdAt
+        DateTime updatedAt
+    }
+
+    VideoPartAsset {
+        Int id PK
+        Int videoPartId FK
+        String assetType
+        String prompt
+        String path
+        String status
+        Float genSec
         Int retryCount
         DateTime createdAt
         DateTime updatedAt
@@ -158,23 +168,32 @@ Tracks the high-level video generation tasks.
 - **`updatedAt`** (DateTime): Timestamp of the last status update.
 
 ### 3. `VideoPart` Table
-Represents each split section/sentence of the script with its corresponding audio/image assets.
+Represents each split section/sentence of the script with its corresponding audio asset and associated multi-asset references (`assets`).
 - **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
 - **`projectId`** (Int, Foreign Key): Reference to the parent [VideoProject](file:///e:/Video%20creation/.ai/architecture.md#2-videoproject-table).
 - **`personaId`** (Int, Foreign Key): Reference to the [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table) (copied from project for direct querying/consistency).
 - **`sequenceNumber`** (Int): Order of the part in the video (e.g., 1, 2, 3) for numbered sequencing.
 - **`partText`** (String): The specific subsection or sentence of the script.
 - **`ttsText`** (String, Optional): LLM-refined text optimized for speech synthesis.
-- **`imagePrompt`** (String, Optional): LLM-generated prompt optimized for image generation.
 - **`audioPath`** (String, Optional): Local file path to the generated audio file.
-- **`imagePath`** (String, Optional): Local file path to the generated image file.
 - **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
-- **`imageStatus`** (Enum / String): Status of the image generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
-- **`imageGenSec`** (Float, Optional): Duration in seconds it took to generate the image asset.
-- **`retryCount`** (Int, Default 0): Number of attempts made to generate assets for this part.
+- **`retryCount`** (Int, Default 0): Number of attempts made to generate audio for this part.
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
+
+### 4. `VideoPartAsset` Table (`VideoPartAssets`)
+Represents visual/media assets attached to a `VideoPart`.
+- **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
+- **`videoPartId`** (Int, Foreign Key): Reference to the parent `VideoPart`.
+- **`assetType`** (Enum / String): Type of asset (e.g., `IMAGE`, with future support for `VIDEO`, `REMOTION_VIDEO`).
+- **`prompt`** (String, Optional): LLM-generated visual prompt for generating the asset.
+- **`path`** (String, Optional): Local file path to the generated asset file.
+- **`status`** (Enum / String): Asset status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
+- **`genSec`** (Float, Optional): Time in seconds taken to generate the asset.
+- **`retryCount`** (Int, Default 0): Number of retry attempts.
+- **`createdAt`** (DateTime): Creation timestamp.
+- **`updatedAt`** (DateTime): Last update timestamp.
 
 ## Cron Recovery & GPU Coordination Flow
 

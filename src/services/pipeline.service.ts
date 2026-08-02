@@ -1,6 +1,7 @@
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus } from "@prisma/client";
+import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
+
 
 export class PipelineService {
   /**
@@ -80,20 +81,29 @@ export class PipelineService {
         throw new Error("Generated script could not be split into any parts");
       }
 
-      // Bulk insert parts
-      const partsData = parts.map((partText, index) => ({
-        projectId: projectId,
-        personaId: persona.id,
-        sequenceNumber: index + 1,
-        partText,
-        ttsText: partText,
-        audioStatus: PartAssetStatus.PENDING,
-        imageStatus: PartAssetStatus.PENDING,
-      }));
-
-      await prisma.videoPart.createMany({
-        data: partsData,
-      });
+      // Insert parts along with initial image asset
+      await prisma.$transaction(
+        parts.map((partText, index) =>
+          prisma.videoPart.create({
+            data: {
+              projectId: projectId,
+              personaId: persona.id,
+              sequenceNumber: index + 1,
+              partText,
+              ttsText: partText,
+              audioStatus: PartAssetStatus.PENDING,
+              assets: {
+                create: [
+                  {
+                    assetType: AssetType.IMAGE,
+                    status: PartAssetStatus.PENDING,
+                  },
+                ],
+              },
+            },
+          })
+        )
+      );
 
       // Update Project status: PARTS_SPLITTING_COMPLETED
       const finalProject = await prisma.videoProject.update({
@@ -176,6 +186,7 @@ export class PipelineService {
 
     const parts = await prisma.videoPart.findMany({
       where: { projectId },
+      include: { assets: true },
       orderBy: { sequenceNumber: "asc" },
     });
 

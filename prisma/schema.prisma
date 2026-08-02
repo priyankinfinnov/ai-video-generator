@@ -33,25 +33,43 @@ model VideoProject {
 }
 
 model VideoPart {
-  id             Int            @id @default(autoincrement())
+  id             Int             @id @default(autoincrement())
   projectId      Int
-  project        VideoProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project        VideoProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   personaId      Int
-  persona        Persona        @relation(fields: [personaId], references: [id])
+  persona        Persona         @relation(fields: [personaId], references: [id])
   sequenceNumber Int
   partText       String
   ttsText        String?
-  imagePrompt    String?
   audioPath      String?
-  imagePath      String?
   audioStatus    PartAssetStatus @default(PENDING)
-  imageStatus    PartAssetStatus @default(PENDING)
   audioGenSec    Float?
-  imageGenSec    Float?
   retryCount     Int             @default(0)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  assets         VideoPartAsset[]
 }
+
+model VideoPartAsset {
+  id             Int             @id @default(autoincrement())
+  videoPartId    Int
+  videoPart      VideoPart       @relation(fields: [videoPartId], references: [id], onDelete: Cascade)
+  assetType      AssetType       @default(IMAGE)
+  prompt         String?
+  path           String?
+  status         PartAssetStatus @default(PENDING)
+  genSec         Float?
+  retryCount     Int             @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@map("VideoPartAssets")
+}
+
+enum AssetType {
+  IMAGE
+}
+
 
 enum VideoProjectStatus {
   PENDING

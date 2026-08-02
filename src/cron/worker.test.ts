@@ -2,13 +2,19 @@ import { workerDaemon } from "./worker";
 import { prisma } from "../config/db";
 import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
-import { PartAssetStatus, VideoProjectStatus } from "@prisma/client";
+import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 
 // Mock services
 jest.mock("../config/db", () => ({
   prisma: {
     videoPart: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      count: jest.fn(),
+    },
+    videoPartAsset: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
@@ -77,6 +83,7 @@ describe("WorkerDaemon Phased Execution", () => {
     jest.clearAllMocks();
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPart.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
     process.env.MOCK_AI = "true";
   });
 
@@ -108,27 +115,25 @@ describe("WorkerDaemon Phased Execution", () => {
       sequenceNumber: 1,
       partText: "Testing worker TTS phase.",
       ttsText: "Testing worker TTS phase.",
-      imagePrompt: "Some prompt",
       audioStatus: PartAssetStatus.PENDING,
-      imageStatus: PartAssetStatus.PENDING,
       audioPath: null,
-      imagePath: null,
       audioGenSec: null,
-      imageGenSec: null,
       retryCount: 0,
       updatedAt: new Date(),
     };
 
-    // First LLM check returns null project & null missing-imagePrompt part
+    // First LLM check returns null project & null missing-imagePrompt asset
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
-    (prisma.videoPart.findFirst as jest.Mock)
-      .mockResolvedValueOnce(null)       // for imagePrompt check in processNextLlmTask
-      .mockResolvedValueOnce(mockTtsPart); // for processNextTtsTask
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockTtsPart); // for processNextTtsTask
 
     (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockTtsPart);
     (prisma.videoPart.count as jest.Mock)
       .mockResolvedValueOnce(2)  // total parts
-      .mockResolvedValueOnce(1); // completed parts
+      .mockResolvedValueOnce(1); // completed audio parts
+    (prisma.videoPartAsset.count as jest.Mock)
+      .mockResolvedValueOnce(2)  // total assets
+      .mockResolvedValueOnce(1); // completed assets
 
     (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
 
@@ -147,41 +152,46 @@ describe("WorkerDaemon Phased Execution", () => {
   });
 
   it("should process ImageGen task in ImageGen phase when no LLM or TTS tasks are remaining", async () => {
-    const mockImagePart = {
-      id: 202,
-      projectId: 6,
-      personaId: 1,
-      sequenceNumber: 1,
-      partText: "Testing worker ImageGen phase.",
-      ttsText: "Testing worker TTS phase.",
-      imagePrompt: "A scenic sunset over mountains",
-      audioStatus: PartAssetStatus.COMPLETED,
-      imageStatus: PartAssetStatus.PENDING,
-      audioPath: "aud_001.mp3",
-      imagePath: null,
-      audioGenSec: 1.2,
-      imageGenSec: null,
+    const mockImageAsset = {
+      id: 501,
+      videoPartId: 202,
+      assetType: AssetType.IMAGE,
+      prompt: "A scenic sunset over mountains",
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
       retryCount: 0,
       updatedAt: new Date(),
-      project: {
-        id: 6,
-        persona: {
-          referenceImages: ["ref.png"],
+      videoPart: {
+        id: 202,
+        projectId: 6,
+        sequenceNumber: 1,
+        partText: "Testing worker ImageGen phase.",
+        project: {
+          id: 6,
+          persona: {
+            referenceImages: ["ref.png"],
+          },
         },
       },
     };
 
-    // First LLM check returns null project & null missing-imagePrompt part, TTS check returns null
+    // First LLM check returns null project & null missing-imagePrompt asset, TTS check returns null
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
-    (prisma.videoPart.findFirst as jest.Mock)
+    (prisma.videoPartAsset.findFirst as jest.Mock)
       .mockResolvedValueOnce(null)         // for imagePrompt check in processNextLlmTask
-      .mockResolvedValueOnce(null)         // for processNextTtsTask
-      .mockResolvedValueOnce(mockImagePart); // for processNextImageGenTask
+      .mockResolvedValueOnce(mockImageAsset); // for processNextImageGenTask
 
-    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockImagePart);
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null); // for processNextTtsTask
+
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockImageAsset);
     (prisma.videoPart.count as jest.Mock)
-      .mockResolvedValueOnce(1)  // total parts = 1
-      .mockResolvedValueOnce(1); // completed parts = 1
+      .mockResolvedValueOnce(1)  // total audio parts = 1
+      .mockResolvedValueOnce(1); // completed audio parts = 1
+    (prisma.videoPartAsset.count as jest.Mock)
+      .mockResolvedValueOnce(1)  // total assets = 1
+      .mockResolvedValueOnce(1); // completed assets = 1
+
     (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
     (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 6, status: VideoProjectStatus.COMPLETED });
 
@@ -202,35 +212,39 @@ describe("WorkerDaemon Phased Execution", () => {
     const { gpuCoordinator } = jest.requireMock("./gpuCoordinator");
     (gpuCoordinator.getCurrentPhase as jest.Mock).mockReturnValue("IMAGEGEN");
 
-    const mockImagePart = {
-      id: 301,
-      projectId: 7,
-      personaId: 1,
-      sequenceNumber: 1,
-      partText: "Testing active IMAGEGEN phase stickiness.",
-      ttsText: "Testing active IMAGEGEN phase stickiness.",
-      imagePrompt: "Active phase image prompt",
-      audioStatus: PartAssetStatus.COMPLETED,
-      imageStatus: PartAssetStatus.PENDING,
-      audioPath: "aud_001.mp3",
-      imagePath: null,
-      audioGenSec: 1.2,
-      imageGenSec: null,
+    const mockImageAsset = {
+      id: 502,
+      videoPartId: 301,
+      assetType: AssetType.IMAGE,
+      prompt: "Active phase image prompt",
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
       retryCount: 0,
       updatedAt: new Date(),
-      project: {
-        id: 7,
-        persona: {
-          referenceImages: ["ref.png"],
+      videoPart: {
+        id: 301,
+        projectId: 7,
+        sequenceNumber: 1,
+        partText: "Testing active IMAGEGEN phase stickiness.",
+        project: {
+          id: 7,
+          persona: {
+            referenceImages: ["ref.png"],
+          },
         },
       },
     };
 
-    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockImagePart);
-    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockImagePart);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValueOnce(mockImageAsset);
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockImageAsset);
     (prisma.videoPart.count as jest.Mock)
       .mockResolvedValueOnce(1)
       .mockResolvedValueOnce(1);
+    (prisma.videoPartAsset.count as jest.Mock)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
+
     (imageGenClient.generateImage as jest.Mock).mockResolvedValue(undefined);
     (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 7, status: VideoProjectStatus.COMPLETED });
 
@@ -240,3 +254,4 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(imageGenClient.generateImage).toHaveBeenCalledWith("Active phase image prompt", ["ref.png"], expect.stringContaining("img_001.png"));
   });
 });
+

@@ -1,11 +1,14 @@
 import { pipelineService } from "./pipeline.service";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProjectStatus, PartAssetStatus } from "@prisma/client";
+import { VideoProjectStatus, PartAssetStatus, AssetType } from "@prisma/client";
 
 // Mock the DB and LLM client
 jest.mock("../config/db", () => ({
   prisma: {
+    $transaction: jest.fn((promisesOrFn) =>
+      Array.isArray(promisesOrFn) ? Promise.all(promisesOrFn) : promisesOrFn(prisma)
+    ),
     persona: {
       findUnique: jest.fn(),
     },
@@ -16,12 +19,21 @@ jest.mock("../config/db", () => ({
       updateMany: jest.fn(),
     },
     videoPart: {
+      create: jest.fn(),
       createMany: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn(),
     },
+    videoPartAsset: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      count: jest.fn(),
+    },
   },
 }));
+
 
 
 jest.mock("../config/env", () => ({
@@ -170,28 +182,43 @@ describe("PipelineService", () => {
         },
       });
 
-      // Check bulk insert
-      expect(prisma.videoPart.createMany).toHaveBeenCalledWith({
-        data: [
-          {
-            projectId: 42,
-            personaId: 1,
-            sequenceNumber: 1,
-            partText: "Sentence one. Sentence two.",
-            ttsText: "Sentence one. Sentence two.",
-            audioStatus: PartAssetStatus.PENDING,
-            imageStatus: PartAssetStatus.PENDING,
+      // Check parts creation
+      expect(prisma.videoPart.create).toHaveBeenNthCalledWith(1, {
+        data: {
+          projectId: 42,
+          personaId: 1,
+          sequenceNumber: 1,
+          partText: "Sentence one. Sentence two.",
+          ttsText: "Sentence one. Sentence two.",
+          audioStatus: PartAssetStatus.PENDING,
+          assets: {
+            create: [
+              {
+                assetType: AssetType.IMAGE,
+                status: PartAssetStatus.PENDING,
+              },
+            ],
           },
-          {
-            projectId: 42,
-            personaId: 1,
-            sequenceNumber: 2,
-            partText: "Sentence three. Sentence four.",
-            ttsText: "Sentence three. Sentence four.",
-            audioStatus: PartAssetStatus.PENDING,
-            imageStatus: PartAssetStatus.PENDING,
+        },
+      });
+
+      expect(prisma.videoPart.create).toHaveBeenNthCalledWith(2, {
+        data: {
+          projectId: 42,
+          personaId: 1,
+          sequenceNumber: 2,
+          partText: "Sentence three. Sentence four.",
+          ttsText: "Sentence three. Sentence four.",
+          audioStatus: PartAssetStatus.PENDING,
+          assets: {
+            create: [
+              {
+                assetType: AssetType.IMAGE,
+                status: PartAssetStatus.PENDING,
+              },
+            ],
           },
-        ],
+        },
       });
 
       // Check completion status
