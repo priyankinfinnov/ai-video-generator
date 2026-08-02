@@ -29,6 +29,7 @@ The API endpoint handles persona validation and `PENDING` project creation. All 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.
 - **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever the Prisma schema (`schema.prisma`) or database structure is altered.
+- **Environment Variables & Configuration**: Always pull AI service endpoints, API keys, and model identifiers dynamically from environment variables (`config` in `src/config/env.ts`). Never hardcode variables such as `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, or `IMAGEGEN_MODEL` in clients, services, or background workers.
 
 ## Deep Context References
 For specific implementation tasks, refer to:
