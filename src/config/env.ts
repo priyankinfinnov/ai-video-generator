@@ -25,6 +25,9 @@ export interface Config {
   TTS_MODEL: string;
   TTS_API_URL: string;
   IMAGEGEN_MODEL: string;
+  IMAGEGEN_SIZE: string;
+  IMAGEGEN_ASPECT_RATIO: string;
+  IMAGEGEN_QUALITY: string;
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
@@ -53,6 +56,9 @@ export const config: Config = {
   TTS_MODEL: getEnvFallback("TTS_MODEL", "s2-pro"),
   TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),
   IMAGEGEN_MODEL: getEnvFallback("IMAGEGEN_MODEL", "Flux-2-Klein-9B-GGUF"),
+  IMAGEGEN_SIZE: getEnvFallback("IMAGEGEN_SIZE", "1024x576"),
+  IMAGEGEN_ASPECT_RATIO: getEnvFallback("IMAGEGEN_ASPECT_RATIO", "16:9"),
+  IMAGEGEN_QUALITY: getEnvFallback("IMAGEGEN_QUALITY", "standard"),
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),

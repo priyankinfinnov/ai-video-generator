@@ -221,7 +221,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
           messages: [
             {
               role: "system",
-              content: `You are an expert image prompt engineer. Write a detailed, vivid, high-quality visual image generation prompt describing a visual scene related to the given spoken text. Focus on visual composition, lighting, style, mood, and descriptive details suitable for an image generator. Output ONLY the image generation prompt text. Do not include extra commentary, explanation, speaker tags, quotes, or code block formatting.`,
+              content: `You are an expert image prompt engineer specializing in visual assets for high-production YouTube videos and thumbnails. Write a detailed, vivid, cinematic image generation prompt describing a visual scene related to the given spoken text. Ensure the scene is framed for a 16:9 widescreen landscape view with clear subject placement, dynamic cinematic lighting, depth of field, rich textures, vibrant color grading, and eye-catching visual composition suitable for AI image generators. Output ONLY the image generation prompt text. Do not include extra commentary, explanation, speaker tags, quotes, or code block formatting.`,
             },
             {
               role: "user",

@@ -6,11 +6,17 @@ export class ImageGenClient {
   private apiUrl: string;
   private apiKey: string;
   private modelName: string;
+  private imageSize: string;
+  private aspectRatio: string;
+  private quality: string;
 
   constructor() {
     this.apiUrl = config.LEMONADE_API_URL;
     this.apiKey = config.LEMONADE_API_KEY;
     this.modelName = config.IMAGEGEN_MODEL;
+    this.imageSize = config.IMAGEGEN_SIZE;
+    this.aspectRatio = config.IMAGEGEN_ASPECT_RATIO;
+    this.quality = config.IMAGEGEN_QUALITY;
   }
 
   /**
@@ -75,6 +81,8 @@ export class ImageGenClient {
         formData.append("image", blob, path.basename(validRefPath));
         formData.append("prompt", prompt);
         formData.append("model", this.modelName);
+        formData.append("size", this.imageSize);
+        formData.append("aspect_ratio", this.aspectRatio);
 
         response = await fetch(editEndpoint, {
           method: "POST",
@@ -89,10 +97,14 @@ export class ImageGenClient {
         let enhancedPrompt = prompt;
         if (referenceImages && referenceImages.length > 0) {
           const refList = referenceImages.map(img => path.basename(img)).join(", ");
-          enhancedPrompt = `${prompt} (maintaining exact character and style consistency with reference assets: ${refList})`;
+          enhancedPrompt = `${prompt} (16:9 widescreen YouTube video aesthetic, maintaining exact character and style consistency with reference assets: ${refList})`;
         }
 
-        console.log(`[ImageGenClient]: Dispatching HTTP POST (Text-to-Image) to ${genEndpoint} (model: ${this.modelName})`);
+        console.log(`[ImageGenClient]: Dispatching HTTP POST (Text-to-Image) to ${genEndpoint} (model: ${this.modelName}, size: ${this.imageSize})`);
+
+        const [widthStr, heightStr] = this.imageSize.split("x");
+        const width = parseInt(widthStr || "1024", 10);
+        const height = parseInt(heightStr || "576", 10);
 
         response = await fetch(genEndpoint, {
           method: "POST",
@@ -104,7 +116,11 @@ export class ImageGenClient {
             model: this.modelName,
             prompt: enhancedPrompt,
             n: 1,
-            size: "1024x1024",
+            size: this.imageSize,
+            aspect_ratio: this.aspectRatio,
+            width: isNaN(width) ? 1024 : width,
+            height: isNaN(height) ? 576 : height,
+            quality: this.quality,
             response_format: "url",
             reference_images: referenceImages,
           }),
