@@ -29,7 +29,7 @@ The API endpoint handles persona validation and `PENDING` project creation. All 
 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.
-- **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever the Prisma schema (`schema.prisma`) or database structure is altered.
+- **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever the Prisma schema (`schema.prisma`) or database structure is altered. Ensure all Prisma/SQL migrations and commands are strictly non-destructive so that existing database data is preserved (never execute `--force-reset` or data-wiping commands that cause data loss).
 - **Environment Variables & Configuration**: Always pull AI service endpoints, API keys, and model identifiers dynamically from environment variables (`config` in `src/config/env.ts`). Never hardcode variables such as `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, or `IMAGEGEN_QUALITY` in clients, services, or background workers. Voice cloning reference audio paths are configured per persona in the database (`Persona.referenceAudioPath`), not as global environment variables.
 
 ## Deep Context References
