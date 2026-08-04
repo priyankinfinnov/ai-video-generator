@@ -23,6 +23,10 @@ docker run --rm -v "E:\Hugging-Face-Models\hub\models--fishaudio--s2-pro\snapsho
 docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40001:40001 -v fish_speech_checkpoints:/app/checkpoints/s2-pro --entrypoint /app/.venv/bin/python fishaudio/fish-speech:latest tools/api_server.py --llama-checkpoint-path /app/checkpoints/s2-pro --decoder-checkpoint-path /app/checkpoints/s2-pro/codec.pth --listen 0.0.0.0:40001 --device cuda
 ```
 
+#### ComfyUI LTX-2.3 Server
+For detailed one-time setup instructions, GGUF model downloads, Docker container execution, custom node installation, and workflow API exports, refer to [setup-comfyui-steps.md](setup-comfyui-steps.md).
+
+
 ### Installation
 ```bash
 # Clone the repository
