@@ -121,6 +121,7 @@ export class PipelineService {
               assets: {
                 create: [
                   {
+                    projectId: projectId,
                     assetType: AssetType.VIDEO,
                     prompt: JSON.stringify(chapterObj),
                     status: PartAssetStatus.PENDING,

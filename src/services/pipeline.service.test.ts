@@ -255,6 +255,7 @@ describe("PipelineService", () => {
           assets: {
             create: [
               {
+                projectId: 42,
                 assetType: AssetType.VIDEO,
                 prompt: JSON.stringify(chapter1WithTts),
                 status: PartAssetStatus.PENDING,
@@ -275,6 +276,7 @@ describe("PipelineService", () => {
           assets: {
             create: [
               {
+                projectId: 42,
                 assetType: AssetType.VIDEO,
                 prompt: JSON.stringify(chapter2WithTts),
                 status: PartAssetStatus.PENDING,

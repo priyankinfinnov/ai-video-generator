@@ -161,6 +161,7 @@ describe("WorkerDaemon Phased Execution", () => {
   it("should process ImageGen task in ImageGen phase when no LLM or TTS tasks are remaining", async () => {
     const mockImageAsset = {
       id: 501,
+      projectId: 6,
       videoPartId: 202,
       assetType: AssetType.IMAGE,
       prompt: "A scenic sunset over mountains",
