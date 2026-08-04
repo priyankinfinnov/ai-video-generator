@@ -30,15 +30,17 @@ sequenceDiagram
     Router-->>User: Return Created Project (status: PENDING)
 
     loop Worker Daemon Single-GPU Phased Cycle
-        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation & Image Prompt generation)
+        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation, Chapter Splitting & Asset Prompt generation)
         Worker->>DB: Check for PENDING VideoProjects or VideoPartAssets lacking prompt
         alt LLM Task Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
-            Worker->>LocalAI: LLM: Generate, Refine Script & Rewrite with TTS expressiveness tags
-            LocalAI-->>Worker: Return Tagged Script
-            Worker->>DB: Save split parts to VideoPart table & create VideoPartAsset (assetType: IMAGE)
+            Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
+            LocalAI-->>Worker: Return Script
+            Worker->>LocalAI: LLM: Generate video chapters using persona video prompt guidelines
+            LocalAI-->>Worker: Return Chapter JSON Array
+            Worker->>DB: Save split chapter parts to VideoPart table & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON)
             Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
         else Missing Asset Prompt Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
@@ -198,8 +200,8 @@ Represents each split section/sentence of the script with its corresponding audi
 Represents visual/media assets attached to a `VideoPart`.
 - **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
 - **`videoPartId`** (Int, Foreign Key): Reference to the parent `VideoPart`.
-- **`assetType`** (Enum / String): Type of asset (`IMAGE`, with future support for `VIDEO`, `REMOTION_VIDEO`).
-- **`prompt`** (String, Optional): LLM-generated 16:9 cinematic visual prompt for generating the asset.
+- **`assetType`** (Enum / String): Type of asset (`IMAGE`, `VIDEO`, with future support for `REMOTION_VIDEO`).
+- **`prompt`** (String, Optional): LLM-generated visual prompt (or JSON video animation prompt for `VIDEO` assetType) for generating the asset.
 - **`path`** (String, Optional): Local file path to the generated asset file.
 - **`status`** (Enum / String): Asset status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`genSec`** (Float, Optional): Time in seconds taken to generate the asset.
@@ -215,7 +217,7 @@ To ensure robustness against model timeouts, API limits, or process crashes on s
    - **TTS Phase**: Unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
    - **ImageGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
-   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) and `prompt` generation for all `VideoPartAsset` entries.
+   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting via video prompt guidelines, and `prompt` generation for all `VideoPartAsset` entries.
    - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning.
    - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
