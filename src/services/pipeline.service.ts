@@ -99,17 +99,24 @@ export class PipelineService {
         throw new Error("Generated script could not be split into any video chapters");
       }
 
+      // Rewrite full script for TTS with 1 LLM request, then align with chapters
+      const ttsScript = await llmClient.rewriteTextForTts(generatedScript);
+      const chaptersWithTts = llmClient.alignTtsToChapters(chapters, ttsScript);
+
       // Insert parts along with initial video asset containing chapter JSON
       await prisma.$transaction(
-        chapters.map((chapterObj, index) => {
+        chaptersWithTts.map((chapterObj, index) => {
           const partText = chapterObj.script_lines_covered || generatedScript;
+          const ttsText: string = typeof chapterObj.tts_script_lines === "string" && chapterObj.tts_script_lines
+            ? chapterObj.tts_script_lines
+            : partText;
           return prisma.videoPart.create({
             data: {
               projectId: projectId,
               personaId: persona.id,
               sequenceNumber: index + 1,
               partText,
-              ttsText: partText,
+              ttsText,
               audioStatus: PartAssetStatus.PENDING,
               assets: {
                 create: [

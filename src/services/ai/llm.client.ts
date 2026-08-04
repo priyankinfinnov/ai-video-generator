@@ -202,6 +202,98 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
   }
 
   /**
+   * Aligns a full rewritten TTS script back to chapter objects based on target word counts in script_lines_covered.
+   */
+  alignTtsToChapters(chapters: VideoChapter[], fullTtsScript: string): VideoChapter[] {
+    if (!chapters || chapters.length === 0) return [];
+    if (!fullTtsScript || fullTtsScript.trim() === "") {
+      return chapters.map((c) => ({ ...c, tts_script_lines: c.script_lines_covered }));
+    }
+
+    const getWords = (str: string): string[] => {
+      const stripped = str.replace(/\[.*?\]/g, " ");
+      return stripped.toLowerCase().match(/[a-z0-9]+/g) || [];
+    };
+
+    interface WordToken {
+      word: string;
+      start: number;
+      end: number;
+    }
+
+    const ttsWords: WordToken[] = [];
+    let pos = 0;
+    while (pos < fullTtsScript.length) {
+      if (fullTtsScript[pos] === "[") {
+        const closingIdx = fullTtsScript.indexOf("]", pos);
+        if (closingIdx !== -1) {
+          pos = closingIdx + 1;
+          continue;
+        }
+      }
+
+      const char = fullTtsScript[pos];
+      if (/[a-zA-Z0-9]/.test(char)) {
+        const start = pos;
+        while (pos < fullTtsScript.length && /[a-zA-Z0-9]/.test(fullTtsScript[pos])) {
+          pos++;
+        }
+        const word = fullTtsScript.slice(start, pos).toLowerCase();
+        ttsWords.push({ word, start, end: pos });
+      } else {
+        pos++;
+      }
+    }
+
+    let currentWordIdx = 0;
+    let ttsCharCursor = 0;
+
+    return chapters.map((chapter, index) => {
+      const isLast = index === chapters.length - 1;
+      const targetWords = getWords(chapter.script_lines_covered || "");
+
+      if (targetWords.length === 0) {
+        return {
+          ...chapter,
+          tts_script_lines: "",
+        };
+      }
+
+      if (isLast) {
+        const ttsChunk = fullTtsScript.slice(ttsCharCursor).trim();
+        return {
+          ...chapter,
+          tts_script_lines: ttsChunk || chapter.script_lines_covered,
+        };
+      }
+
+      let matchedCount = 0;
+      let endCharPos = ttsCharCursor;
+
+      while (currentWordIdx < ttsWords.length && matchedCount < targetWords.length) {
+        endCharPos = ttsWords[currentWordIdx].end;
+        currentWordIdx++;
+        matchedCount++;
+      }
+
+      let sliceEnd = endCharPos;
+      if (currentWordIdx < ttsWords.length) {
+        sliceEnd = ttsWords[currentWordIdx].start;
+      } else {
+        sliceEnd = fullTtsScript.length;
+      }
+
+      const ttsChunk = fullTtsScript.slice(ttsCharCursor, sliceEnd).trim();
+      ttsCharCursor = sliceEnd;
+
+      return {
+        ...chapter,
+        tts_script_lines: ttsChunk || chapter.script_lines_covered,
+      };
+    });
+  }
+
+  /**
    * Generates a descriptive image prompt based on the spoken text.
    */
   async generateImagePrompt(text: string): Promise<string> {

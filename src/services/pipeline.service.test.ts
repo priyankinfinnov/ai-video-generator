@@ -1,6 +1,6 @@
 import { pipelineService } from "./pipeline.service";
 import { prisma } from "../config/db";
-import { llmClient } from "./ai/llm.client";
+import { llmClient, VideoChapter } from "./ai/llm.client";
 import { VideoProjectStatus, PartAssetStatus, AssetType } from "@prisma/client";
 import fs from "fs";
 
@@ -58,7 +58,13 @@ jest.mock("./ai/llm.client", () => ({
   llmClient: {
     generateScript: jest.fn(),
     refineScript: jest.fn(),
-    rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(text)),
+    rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`)),
+    alignTtsToChapters: jest.fn().mockImplementation((chapters: VideoChapter[]) =>
+      chapters.map((c, i) => ({
+        ...c,
+        tts_script_lines: i === chapters.length - 1 ? `${c.script_lines_covered} [S2 Pro Formatted]` : c.script_lines_covered,
+      }))
+    ),
     generateVideoChapters: jest.fn(),
   },
 }));
@@ -66,7 +72,13 @@ jest.mock("./ai/llm.client", () => ({
 describe("PipelineService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(text));
+    (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`));
+    (llmClient.alignTtsToChapters as jest.Mock).mockImplementation((chapters: VideoChapter[]) =>
+      chapters.map((c, i) => ({
+        ...c,
+        tts_script_lines: i === chapters.length - 1 ? `${c.script_lines_covered} [S2 Pro Formatted]` : c.script_lines_covered,
+      }))
+    );
     (llmClient.generateVideoChapters as jest.Mock).mockImplementation((script: string) => Promise.resolve([
       {
         chapter: 1,
@@ -205,6 +217,23 @@ describe("PipelineService", () => {
         "Video prompt guidelines content"
       );
 
+      const chapter1WithTts = {
+        ...chapter1,
+        tts_script_lines: "Sentence one. Sentence two.",
+      };
+      const chapter2WithTts = {
+        ...chapter2,
+        tts_script_lines: "Sentence three. Sentence four. [S2 Pro Formatted]",
+      };
+
+      expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith(
+        "Sentence one. Sentence two. Sentence three. Sentence four."
+      );
+      expect(llmClient.alignTtsToChapters).toHaveBeenCalledWith(
+        [chapter1, chapter2],
+        "Sentence one. Sentence two. Sentence three. Sentence four. [S2 Pro Formatted]"
+      );
+
       // Check status update during splitting
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
         where: { id: 42 },
@@ -227,7 +256,7 @@ describe("PipelineService", () => {
             create: [
               {
                 assetType: AssetType.VIDEO,
-                prompt: JSON.stringify(chapter1),
+                prompt: JSON.stringify(chapter1WithTts),
                 status: PartAssetStatus.PENDING,
               },
             ],
@@ -241,13 +270,13 @@ describe("PipelineService", () => {
           personaId: 1,
           sequenceNumber: 2,
           partText: "Sentence three. Sentence four.",
-          ttsText: "Sentence three. Sentence four.",
+          ttsText: "Sentence three. Sentence four. [S2 Pro Formatted]",
           audioStatus: PartAssetStatus.PENDING,
           assets: {
             create: [
               {
                 assetType: AssetType.VIDEO,
-                prompt: JSON.stringify(chapter2),
+                prompt: JSON.stringify(chapter2WithTts),
                 status: PartAssetStatus.PENDING,
               },
             ],

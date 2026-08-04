@@ -40,7 +40,10 @@ sequenceDiagram
             LocalAI-->>Worker: Return Script
             Worker->>LocalAI: LLM: Generate video chapters using persona video prompt guidelines
             LocalAI-->>Worker: Return Chapter JSON Array
-            Worker->>DB: Save split chapter parts to VideoPart table & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON)
+            Worker->>LocalAI: LLM: Rewrite entire script for TTS in 1 request (Fish Speech S2 Pro tags)
+            LocalAI-->>Worker: Return Full TTS Script
+            Worker->>Worker: Align TTS script with chapters via word matching (alignTtsToChapters)
+            Worker->>DB: Save split chapter parts (partText & ttsText) to VideoPart table & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON with tts_script_lines)
             Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
         else Missing Asset Prompt Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
@@ -188,7 +191,7 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`personaId`** (Int, Foreign Key): Reference to the [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table) (copied from project for direct querying/consistency).
 - **`sequenceNumber`** (Int): Order of the part in the video (e.g., 1, 2, 3) for numbered sequencing.
 - **`partText`** (String): The specific subsection or sentence of the script.
-- **`ttsText`** (String, Optional): LLM-refined text optimized for speech synthesis.
+- **`ttsText`** (String, Optional): LLM-refined text optimized for speech synthesis with Fish Speech S2 Pro inline tags, generated via a single LLM request (`rewriteTextForTts`) and aligned with chapter script lines (`alignTtsToChapters`).
 - **`audioPath`** (String, Optional): Local file path to the generated audio file.
 - **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
