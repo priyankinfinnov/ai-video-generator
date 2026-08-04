@@ -2,6 +2,7 @@ import { pipelineService } from "./pipeline.service";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProjectStatus, PartAssetStatus, AssetType } from "@prisma/client";
+import fs from "fs";
 
 // Mock the DB and LLM client
 jest.mock("../config/db", () => ({
@@ -280,7 +281,6 @@ describe("PipelineService", () => {
     });
 
     it("should load writing DNA and script prompt files when paths exist in persona", async () => {
-      const fs = require("fs");
       jest.spyOn(fs, "existsSync").mockReturnValue(true);
       jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown) => {
         if (path === "storage/personas/1/writing_dna.md") return "Writing DNA text content.";

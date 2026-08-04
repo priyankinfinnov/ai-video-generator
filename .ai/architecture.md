@@ -99,6 +99,7 @@ erDiagram
         String writingDnaPath
         String visualDnaPath
         String scriptPromptPath
+        String videoPromptPath
         DateTime createdAt
         DateTime updatedAt
     }
@@ -154,6 +155,7 @@ Stores details of the content creator personas.
 - **`writingDnaPath`** (String, Optional): Local file path / URL to the persona writing DNA file.
 - **`visualDnaPath`** (String, Optional): Local file path / URL to the persona visual DNA file.
 - **`scriptPromptPath`** (String, Optional): Local file path / URL to the persona script prompt file.
+- **`videoPromptPath`** (String, Optional): Local file path / URL to the persona video prompt file.
 - **`createdAt`** (DateTime): Timestamp of creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 

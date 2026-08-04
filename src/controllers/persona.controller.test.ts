@@ -22,7 +22,7 @@ describe("PersonaController", () => {
   });
 
   describe("createPersona", () => {
-    it("should successfully create persona with writingDnaPath, visualDnaPath, and scriptPromptPath", async () => {
+    it("should successfully create persona with writingDnaPath, visualDnaPath, scriptPromptPath, and videoPromptPath", async () => {
       mockRequest.body = {
         name: " Test Creator ",
         topics: ["AI", "Tech"],
@@ -31,6 +31,7 @@ describe("PersonaController", () => {
         writingDnaPath: " /writing_dna.md ",
         visualDnaPath: " /visual_dna.md ",
         scriptPromptPath: " /script_prompt.md ",
+        videoPromptPath: " /video_prompt.md ",
       };
 
       const mockPersona = {
@@ -42,6 +43,7 @@ describe("PersonaController", () => {
         writingDnaPath: "/writing_dna.md",
         visualDnaPath: "/visual_dna.md",
         scriptPromptPath: "/script_prompt.md",
+        videoPromptPath: "/video_prompt.md",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -57,7 +59,8 @@ describe("PersonaController", () => {
         "/aud.mp3",
         "/writing_dna.md",
         "/visual_dna.md",
-        "/script_prompt.md"
+        "/script_prompt.md",
+        "/video_prompt.md"
       );
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
@@ -108,6 +111,22 @@ describe("PersonaController", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
         error: "Invalid field: scriptPromptPath must be a string if provided",
+      });
+    });
+
+    it("should return 400 if videoPromptPath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        referenceImages: [],
+        videoPromptPath: 888,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: videoPromptPath must be a string if provided",
       });
     });
   });
