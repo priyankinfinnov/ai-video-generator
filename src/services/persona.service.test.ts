@@ -17,7 +17,7 @@ describe("PersonaService", () => {
   });
 
   describe("createPersona", () => {
-    it("should create a persona with writingDnaPath and visualDnaPath", async () => {
+    it("should create a persona with writingDnaPath, visualDnaPath, and scriptPromptPath", async () => {
       const mockCreatedPersona = {
         id: 1,
         name: "Creator One",
@@ -26,6 +26,7 @@ describe("PersonaService", () => {
         referenceAudioPath: "/path/audio.mp3",
         writingDnaPath: "/path/writing_dna.md",
         visualDnaPath: "/path/visual_dna.md",
+        scriptPromptPath: "/path/script_prompt.md",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -38,7 +39,8 @@ describe("PersonaService", () => {
         ["/path/img1.png"],
         "/path/audio.mp3",
         "/path/writing_dna.md",
-        "/path/visual_dna.md"
+        "/path/visual_dna.md",
+        "/path/script_prompt.md"
       );
 
       expect(prisma.persona.create).toHaveBeenCalledWith({
@@ -49,13 +51,14 @@ describe("PersonaService", () => {
           referenceAudioPath: "/path/audio.mp3",
           writingDnaPath: "/path/writing_dna.md",
           visualDnaPath: "/path/visual_dna.md",
+          scriptPromptPath: "/path/script_prompt.md",
         },
       });
 
       expect(result).toEqual(mockCreatedPersona);
     });
 
-    it("should default writingDnaPath and visualDnaPath to null when omitted", async () => {
+    it("should default writingDnaPath, visualDnaPath, and scriptPromptPath to null when omitted", async () => {
       const mockCreatedPersona = {
         id: 2,
         name: "Creator Two",
@@ -64,6 +67,7 @@ describe("PersonaService", () => {
         referenceAudioPath: null,
         writingDnaPath: null,
         visualDnaPath: null,
+        scriptPromptPath: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -84,6 +88,7 @@ describe("PersonaService", () => {
           referenceAudioPath: null,
           writingDnaPath: null,
           visualDnaPath: null,
+          scriptPromptPath: null,
         },
       });
 

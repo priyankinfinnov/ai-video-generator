@@ -4,13 +4,14 @@ import { personaService } from "../services/persona.service";
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
     try {
-      const { name, topics, referenceImages, referenceAudioPath, writingDnaPath, visualDnaPath } = req.body as {
+      const { name, topics, referenceImages, referenceAudioPath, writingDnaPath, visualDnaPath, scriptPromptPath } = req.body as {
         name?: string;
         topics?: string[];
         referenceImages?: string[];
         referenceAudioPath?: string;
         writingDnaPath?: string;
         visualDnaPath?: string;
+        scriptPromptPath?: string;
       };
 
       if (!name || typeof name !== "string" || name.trim() === "") {
@@ -43,13 +44,19 @@ export class PersonaController {
         return;
       }
 
+      if (scriptPromptPath !== undefined && typeof scriptPromptPath !== "string") {
+        res.status(400).json({ error: "Invalid field: scriptPromptPath must be a string if provided" });
+        return;
+      }
+
       const persona = await personaService.createPersona(
         name.trim(),
         topics,
         referenceImages,
         referenceAudioPath ? referenceAudioPath.trim() : undefined,
         writingDnaPath ? writingDnaPath.trim() : undefined,
-        visualDnaPath ? visualDnaPath.trim() : undefined
+        visualDnaPath ? visualDnaPath.trim() : undefined,
+        scriptPromptPath ? scriptPromptPath.trim() : undefined
       );
       res.status(201).json(persona);
     } catch (error) {

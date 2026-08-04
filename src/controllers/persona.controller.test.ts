@@ -22,7 +22,7 @@ describe("PersonaController", () => {
   });
 
   describe("createPersona", () => {
-    it("should successfully create persona with writingDnaPath and visualDnaPath", async () => {
+    it("should successfully create persona with writingDnaPath, visualDnaPath, and scriptPromptPath", async () => {
       mockRequest.body = {
         name: " Test Creator ",
         topics: ["AI", "Tech"],
@@ -30,6 +30,7 @@ describe("PersonaController", () => {
         referenceAudioPath: " /aud.mp3 ",
         writingDnaPath: " /writing_dna.md ",
         visualDnaPath: " /visual_dna.md ",
+        scriptPromptPath: " /script_prompt.md ",
       };
 
       const mockPersona = {
@@ -40,6 +41,7 @@ describe("PersonaController", () => {
         referenceAudioPath: "/aud.mp3",
         writingDnaPath: "/writing_dna.md",
         visualDnaPath: "/visual_dna.md",
+        scriptPromptPath: "/script_prompt.md",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -54,7 +56,8 @@ describe("PersonaController", () => {
         ["/img.png"],
         "/aud.mp3",
         "/writing_dna.md",
-        "/visual_dna.md"
+        "/visual_dna.md",
+        "/script_prompt.md"
       );
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
@@ -89,6 +92,22 @@ describe("PersonaController", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
         error: "Invalid field: visualDnaPath must be a string if provided",
+      });
+    });
+
+    it("should return 400 if scriptPromptPath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        referenceImages: [],
+        scriptPromptPath: 999,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: scriptPromptPath must be a string if provided",
       });
     });
   });

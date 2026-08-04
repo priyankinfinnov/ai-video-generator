@@ -98,6 +98,7 @@ erDiagram
         String referenceAudioPath
         String writingDnaPath
         String visualDnaPath
+        String scriptPromptPath
         DateTime createdAt
         DateTime updatedAt
     }
@@ -152,6 +153,7 @@ Stores details of the content creator personas.
 - **`referenceAudioPath`** (String, Optional): Local file path to the reference audio file used for persona voice cloning in TTS synthesis.
 - **`writingDnaPath`** (String, Optional): Local file path / URL to the persona writing DNA file.
 - **`visualDnaPath`** (String, Optional): Local file path / URL to the persona visual DNA file.
+- **`scriptPromptPath`** (String, Optional): Local file path / URL to the persona script prompt file.
 - **`createdAt`** (DateTime): Timestamp of creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 
