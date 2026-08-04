@@ -1,0 +1,120 @@
+import { Request, Response } from "express";
+import { personaController } from "./persona.controller";
+import { personaService } from "../services/persona.service";
+
+jest.mock("../services/persona.service");
+
+describe("PersonaController", () => {
+  let mockRequest: Partial<Request>;
+  let mockResponse: Partial<Response>;
+  let responseJson: jest.Mock;
+  let responseStatus: jest.Mock;
+
+  beforeEach(() => {
+    responseJson = jest.fn();
+    responseStatus = jest.fn().mockReturnValue({ json: responseJson });
+    mockRequest = {};
+    mockResponse = {
+      status: responseStatus,
+      json: responseJson,
+    };
+    jest.clearAllMocks();
+  });
+
+  describe("createPersona", () => {
+    it("should successfully create persona with writingDnaPath and visualDnaPath", async () => {
+      mockRequest.body = {
+        name: " Test Creator ",
+        topics: ["AI", "Tech"],
+        referenceImages: ["/img.png"],
+        referenceAudioPath: " /aud.mp3 ",
+        writingDnaPath: " /writing_dna.md ",
+        visualDnaPath: " /visual_dna.md ",
+      };
+
+      const mockPersona = {
+        id: 1,
+        name: "Test Creator",
+        topics: ["AI", "Tech"],
+        referenceImages: ["/img.png"],
+        referenceAudioPath: "/aud.mp3",
+        writingDnaPath: "/writing_dna.md",
+        visualDnaPath: "/visual_dna.md",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (personaService.createPersona as jest.Mock).mockResolvedValue(mockPersona);
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(personaService.createPersona).toHaveBeenCalledWith(
+        "Test Creator",
+        ["AI", "Tech"],
+        ["/img.png"],
+        "/aud.mp3",
+        "/writing_dna.md",
+        "/visual_dna.md"
+      );
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith(mockPersona);
+    });
+
+    it("should return 400 if writingDnaPath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        referenceImages: [],
+        writingDnaPath: 12345,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: writingDnaPath must be a string if provided",
+      });
+    });
+
+    it("should return 400 if visualDnaPath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        referenceImages: [],
+        visualDnaPath: true,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: visualDnaPath must be a string if provided",
+      });
+    });
+  });
+
+  describe("getPersonaById", () => {
+    it("should return 200 with persona when found", async () => {
+      mockRequest.params = { id: "1" };
+      const mockPersona = { id: 1, name: "Test Creator", topics: [], referenceImages: [] };
+      (personaService.getPersonaById as jest.Mock).mockResolvedValue(mockPersona);
+
+      await personaController.getPersonaById(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockPersona);
+    });
+  });
+
+  describe("listPersonas", () => {
+    it("should return 200 with persona list", async () => {
+      const mockPersonas = [{ id: 1, name: "Test Creator" }];
+      (personaService.listPersonas as jest.Mock).mockResolvedValue(mockPersonas);
+
+      await personaController.listPersonas(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockPersonas);
+    });
+  });
+});

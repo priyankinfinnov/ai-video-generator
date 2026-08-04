@@ -9,7 +9,9 @@ export class PersonaService {
     name: string,
     topics: string[],
     referenceImages: string[],
-    referenceAudioPath?: string
+    referenceAudioPath?: string,
+    writingDnaPath?: string,
+    visualDnaPath?: string
   ): Promise<Persona> {
     return prisma.persona.create({
       data: {
@@ -17,6 +19,8 @@ export class PersonaService {
         topics,
         referenceImages,
         referenceAudioPath: referenceAudioPath ?? null,
+        writingDnaPath: writingDnaPath ?? null,
+        visualDnaPath: visualDnaPath ?? null,
       },
     });
   }
