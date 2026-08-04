@@ -7,9 +7,11 @@ The codebase follows a modular structure separated by concern:
 *   **`src/controllers/`**: Express route handlers, validating inputs and invoking services.
 *   **`src/routes/`**: Express route definitions.
 *   **`src/services/`**: Core business logic (script generation, splitting, local AI model clients).
-*   **`src/cron/`**: Background worker polling `PENDING` parts, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
-*   **`prisma/`**: Database configuration and schema definitions.
+*   **`src/cron/`**: Background worker polling `PENDING` parts and assets, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
+*   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
 *   **`storage/`**: Local filesystem storage containing generated assets and final exports.
+*   **`setup-comfyui-steps.md`**: Guide and setup steps for local ComfyUI video generation.
+*   **`comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
 
 ## Data Flow
 
@@ -29,20 +31,20 @@ sequenceDiagram
 
     loop Worker Daemon Single-GPU Phased Cycle
         Note over Worker,GPU: Phase 1: LLM Tasks (Script generation & Image Prompt generation)
-        Worker->>DB: Check for PENDING VideoProjects or VideoParts lacking imagePrompt
+        Worker->>DB: Check for PENDING VideoProjects or VideoPartAssets lacking prompt
         alt LLM Task Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
             Worker->>LocalAI: LLM: Generate, Refine Script & Rewrite with TTS expressiveness tags
             LocalAI-->>Worker: Return Tagged Script
-            Worker->>DB: Save split parts to VideoPart table (status: PENDING)
+            Worker->>DB: Save split parts to VideoPart table & create VideoPartAsset (assetType: IMAGE)
             Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
-        else Missing Image Prompt Found
+        else Missing Asset Prompt Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
-            Worker->>LocalAI: LLM: Generate imagePrompt from partText
-            LocalAI-->>Worker: Return imagePrompt
-            Worker->>DB: Update VideoPart with generated imagePrompt
+            Worker->>LocalAI: LLM: Generate 16:9 cinematic prompt from partText
+            LocalAI-->>Worker: Return prompt
+            Worker->>DB: Update VideoPartAsset with generated prompt
         end
 
         Note over Worker,GPU: Phase 2: TTS Tasks (Runs only when ALL LLM tasks complete)
@@ -51,27 +53,27 @@ sequenceDiagram
             Worker->>GPU: ensurePhaseEnvironment('TTS')
             GPU->>LocalAI: Unload Lemonade models & start Fish Speech Docker (poll 10s health check)
             Worker->>DB: Update audioStatus to GENERATING
-            Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText
+            Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText & persona referenceAudioPath
             LocalAI-->>Worker: Return audio file
             Worker->>Worker: Save audio file (aud_00X.mp3) & record audioGenSec
             Worker->>DB: Set audioStatus COMPLETED
         end
 
         Note over Worker,GPU: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
-        Worker->>DB: Poll for 1 VideoPart with imageStatus PENDING/FAILED
-        alt Image Task Found
+        Worker->>DB: Poll for 1 VideoPartAsset with status PENDING/FAILED and assetType = IMAGE
+        alt Image Asset Task Found
             Worker->>GPU: ensurePhaseEnvironment('IMAGEGEN')
             GPU->>LocalAI: Stop Fish Speech Docker, unload non-ImageGen models & load ImageGen model (poll 10s)
-            Worker->>DB: Update imageStatus to GENERATING
-            Worker->>LocalAI: Call ImageGen API (Lemonade Server) with imagePrompt & reference images
+            Worker->>DB: Update VideoPartAsset status to GENERATING
+            Worker->>LocalAI: Call ImageGen API with prompt (16:9 ratio) & reference images
             LocalAI-->>Worker: Return image file
-            Worker->>Worker: Save image file (img_00X.png) & record imageGenSec
-            Worker->>DB: Set imageStatus COMPLETED
+            Worker->>Worker: Save image file (img_00X.png) & record genSec
+            Worker->>DB: Set VideoPartAsset status COMPLETED
         end
 
         alt Project Completed
-            Worker->>DB: Check if all parts for Project are COMPLETED
-            DB-->>Worker: Yes, all parts completed
+            Worker->>DB: Check if all parts audio & assets for Project are COMPLETED
+            DB-->>Worker: Yes, all completed
             Worker->>DB: Update Project status to COMPLETED and set exportDirectory
         end
     end
@@ -79,7 +81,7 @@ sequenceDiagram
 
 ## Database Schema & Tables
 
-Below is the proposed Prisma-compatible database schema design for Postgres.
+Below is the Prisma-compatible database schema design for Postgres.
 
 ```mermaid
 erDiagram
@@ -93,6 +95,7 @@ erDiagram
         String name
         String[] topics
         String[] referenceImages
+        String referenceAudioPath
         DateTime createdAt
         DateTime updatedAt
     }
@@ -144,6 +147,7 @@ Stores details of the content creator personas.
 - **`name`** (String): Name of the persona.
 - **`topics`** (String[] / JSON): List of topics or niches the persona writes about.
 - **`referenceImages`** (String[] / JSON): Local file paths or URLs to reference images used to maintain visual consistency.
+- **`referenceAudioPath`** (String, Optional): Local file path to the reference audio file used for persona voice cloning in TTS synthesis.
 - **`createdAt`** (DateTime): Timestamp of creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 
@@ -186,8 +190,8 @@ Represents each split section/sentence of the script with its corresponding audi
 Represents visual/media assets attached to a `VideoPart`.
 - **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
 - **`videoPartId`** (Int, Foreign Key): Reference to the parent `VideoPart`.
-- **`assetType`** (Enum / String): Type of asset (e.g., `IMAGE`, with future support for `VIDEO`, `REMOTION_VIDEO`).
-- **`prompt`** (String, Optional): LLM-generated visual prompt for generating the asset.
+- **`assetType`** (Enum / String): Type of asset (`IMAGE`, with future support for `VIDEO`, `REMOTION_VIDEO`).
+- **`prompt`** (String, Optional): LLM-generated 16:9 cinematic visual prompt for generating the asset.
 - **`path`** (String, Optional): Local file path to the generated asset file.
 - **`status`** (Enum / String): Asset status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`genSec`** (Float, Optional): Time in seconds taken to generate the asset.
@@ -203,10 +207,10 @@ To ensure robustness against model timeouts, API limits, or process crashes on s
    - **TTS Phase**: Unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
    - **ImageGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
-   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) and `imagePrompt` generation for all parts.
-   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`).
-   - **Phase 3 (ImageGen)**: Image synthesis for all pending image parts (`img_00X.png`).
+   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) and `prompt` generation for all `VideoPartAsset` entries.
+   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning.
+   - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
 4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
-5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts remain saved, while failed parts enter retry backoff.
-6. **Project Completion**: When all parts of a `VideoProject` reach `COMPLETED` for both audio and image statuses, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
+5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts and assets remain saved, while failed parts/assets enter retry backoff.
+6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker updates project status to `COMPLETED` and sets `exportDirectory`.

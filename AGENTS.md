@@ -1,23 +1,24 @@
 # Project Overview
 This is a backend-only automation pipeline for generating video assets (audio & images) from creator personas and script ideas. The core workflow leverages locally hosted AI models to execute the pipeline step-by-step, updating execution statuses in the database to ensure progress is persistent and recoverable:
 
-1. **Persona Configuration**: Retrieve a pre-configured persona from the database (containing targeted topics, reference images, and stylistic guidelines).
+1. **Persona Configuration**: Retrieve a pre-configured persona from the database (containing targeted topics, reference images, reference audio for voice cloning via `referenceAudioPath`, and stylistic guidelines).
 2. **Project Creation (Detached API)**: Accept a raw input topic and optional duration via API (`POST /api/projects`), validate the persona, create a `VideoProject` record in `PENDING` state, and return immediately.
 3. **Script Generation, TTS Tagging & Splitting (Worker Mode - Phase 1 LLM)**: The background worker daemon picks up `PENDING` projects, generates the script via local LLM, refines it with persona style guidelines, rewrites it with expressive inline TTS control tags (`[inhale]`, `[gasp]`, `[pause]`, etc.), splits it into logical parts (`VideoPart`) in a `PENDING` state, creates associated `VideoPartAsset` entries (`assetType = IMAGE`), and pre-generates image prompts (`prompt`) via LLM for all pending assets across the database.
 4. **Phased Asset Generation & GPU Coordination (Worker Mode - Single-GPU)**: To optimize single-GPU hardware resources, `WorkerDaemon` delegates GPU state management to `GpuCoordinator` (`src/cron/gpuCoordinator.ts`), which dynamically coordinates Docker containers and Lemonade Server model lifecycle with recursive 10-second health and load verification polling:
-   - **Phase 1 (LLM)**: Stops `fish-speech-s2pro` container, unloads non-LLM models from Lemonade Server, ensures `LLM_MODEL` is loaded, and completes script generation and all asset `prompt` tasks.
-   - **Phase 2 (TTS)**: Unloads all models from Lemonade Server to free VRAM, starts `fish-speech-s2pro` Docker container, verifies HTTP health, and invokes TTS sequentially for all pending audio parts (`aud_001.mp3`, `aud_002.mp3`).
-   - **Phase 3 (ImageGen)**: Stops `fish-speech-s2pro` container, unloads non-ImageGen models from Lemonade Server, ensures `IMAGEGEN_MODEL` is loaded, and invokes ImageGen sequentially for all pending image assets (`img_001.png`, `img_002.png`).
+   - **Phase 1 (LLM)**: Stops `fish-speech-s2pro` container, unloads non-LLM models from Lemonade Server, ensures `LLM_MODEL` is loaded, and completes script generation and all asset `prompt` tasks (`VideoPartAsset.prompt`).
+   - **Phase 2 (TTS)**: Unloads all models from Lemonade Server to free VRAM, starts `fish-speech-s2pro` Docker container, verifies HTTP health, and invokes TTS sequentially for all pending audio parts (`aud_001.mp3`, `aud_002.mp3`) using persona-level voice cloning (`Persona.referenceAudioPath`) when available.
+   - **Phase 3 (ImageGen)**: Stops `fish-speech-s2pro` container, unloads non-ImageGen models from Lemonade Server, ensures `IMAGEGEN_MODEL` is loaded, and invokes ImageGen sequentially for all pending image assets (`img_001.png`, `img_002.png`) with 16:9 widescreen aspect ratio (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
    - **Immediate Recurrence**: When work exists in the database, tasks execute back-to-back immediately (`0ms` delay). When all tasks complete, the worker sleeps until the next cron interval.
    - Tracks asset generation times (`audioGenSec`, `genSec`) and failure recovery via `retryCount`. If the process is killed or a model fails, the background worker resume-polls remaining pending parts and assets to auto-recover without losing progress.
 
-The API endpoint handles persona validation and `PENDING` project creation. All downstream steps (script generation, splitting, audio/image synthesis, auto-recovery) are executed asynchronously via the background worker daemon to guarantee reliability and transition to COMPLETED when all parts of a project are done.
+The API endpoint handles persona validation and `PENDING` project creation. All downstream steps (script generation, splitting, audio/image synthesis, auto-recovery) are executed asynchronously via the background worker daemon to guarantee reliability and transition to COMPLETED when all parts and assets of a project are done.
 
 ## Tech stack 
 - **Runtime**: Node.js (Express framework) & TypeScript (with `strict: true`)
 - **Database**: PostgreSQL with Prisma ORM
 - **Storage**: Local directory for file storage (audios, videos, images)
 - **Models**: Locally hosted Lemonade server (OpenAI-compatible APIs for LLM and Image Gen) & Fish Speech S2 Pro server for TTS (configured via `FISH_SPEECH_URL`)
+- **Video Workflow**: ComfyUI integration for video generation workflows (`setup-comfyui-steps.md` & `comfy_ltx2.3_workflow.json`)
 - **Frontend**: None (this project will run locally only, user will check everything in DB)
 - **Authentication**: None (this project will run locally only)
 
@@ -29,10 +30,11 @@ The API endpoint handles persona validation and `PENDING` project creation. All 
 ## Quick Rules & Guardrails
 - **Language**: TypeScript with `strict: true`. No `any` types allowed.
 - **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever the Prisma schema (`schema.prisma`) or database structure is altered.
-- **Environment Variables & Configuration**: Always pull AI service endpoints, API keys, and model identifiers dynamically from environment variables (`config` in `src/config/env.ts`). Never hardcode variables such as `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, or `IMAGEGEN_MODEL` in clients, services, or background workers.
+- **Environment Variables & Configuration**: Always pull AI service endpoints, API keys, and model identifiers dynamically from environment variables (`config` in `src/config/env.ts`). Never hardcode variables such as `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, or `IMAGEGEN_QUALITY` in clients, services, or background workers. Voice cloning reference audio paths are configured per persona in the database (`Persona.referenceAudioPath`), not as global environment variables.
 
 ## Deep Context References
 For specific implementation tasks, refer to:
 - `.ai/requirements.md` — Feature specs & acceptance criteria
 - `.ai/architecture.md` — Folder responsibility & database models
 - `.ai/dos-and-donts.md` — Detailed safety rules & architectural patterns
+- `setup-comfyui-steps.md` — ComfyUI setup guide and workflow execution steps
