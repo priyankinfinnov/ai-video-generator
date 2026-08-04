@@ -1,0 +1,24 @@
+services:
+  comfyui-ltx:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: comfyui_ltx_api
+    restart: unless-stopped
+    ports:
+      - "8188:8188"
+    volumes:
+      # Mount existing models from host E: drive into container
+      - E:/Comfy_Data/models:/app/ComfyUI/models
+      # Preserve generated outputs and input uploads on host
+      - E:/Comfy_Data/output:/app/ComfyUI/output
+      - E:/Comfy_Data/input:/app/ComfyUI/input
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --highvram

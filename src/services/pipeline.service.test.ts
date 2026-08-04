@@ -354,11 +354,12 @@ describe("PipelineService", () => {
       jest.restoreAllMocks();
     });
 
-    it("should load writing DNA, script prompt, and video prompt files when paths exist in persona", async () => {
+    it("should load writing DNA, script prompt, visual DNA, and video prompt files when paths exist in persona", async () => {
       jest.spyOn(fs, "existsSync").mockReturnValue(true);
       jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown) => {
         if (path === "storage/personas/1/writing_dna.md") return "Writing DNA text content.";
         if (path === "storage/personas/1/script_prompt.md") return "Script prompt text content.";
+        if (path === "storage/personas/1/visual_dna.md") return "Visual DNA text content.";
         if (path === "storage/personas/1/video_prompt.md") return "Video prompt text content.";
         return "";
       });
@@ -370,6 +371,7 @@ describe("PipelineService", () => {
         referenceImages: ["ref1.png"],
         writingDnaPath: "storage/personas/1/writing_dna.md",
         scriptPromptPath: "storage/personas/1/script_prompt.md",
+        visualDnaPath: "storage/personas/1/visual_dna.md",
         videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
@@ -409,9 +411,13 @@ describe("PipelineService", () => {
         undefined
       );
 
+      const expectedVideoPromptGuidelines =
+        "Visual DNA Guidelines:\nVisual DNA text content.\n\n" +
+        "Video Prompt Guidelines:\nVideo prompt text content.";
+
       expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
         "AI script sentence one. AI script sentence two.",
-        "Video prompt text content."
+        expectedVideoPromptGuidelines
       );
 
       jest.restoreAllMocks();

@@ -88,11 +88,23 @@ export class PipelineService {
         },
       });
 
-      // Load persona video prompt guidelines and generate chapters via LLM
+      // Load persona visual DNA and video prompt guidelines and generate chapters via LLM
       if (!persona.videoPromptPath || !fs.existsSync(persona.videoPromptPath)) {
         throw new Error(`Persona video prompt path "${persona.videoPromptPath}" does not exist or is missing`);
       }
-      const videoPromptGuidelines = fs.readFileSync(persona.videoPromptPath, "utf-8");
+
+      let videoPromptGuidelines = "";
+      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+        const visualDna = fs.readFileSync(persona.visualDnaPath, "utf-8");
+        videoPromptGuidelines += `Visual DNA Guidelines:\n${visualDna}\n\n`;
+      }
+
+      const videoPrompt = fs.readFileSync(persona.videoPromptPath, "utf-8");
+      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+        videoPromptGuidelines += `Video Prompt Guidelines:\n${videoPrompt}`;
+      } else {
+        videoPromptGuidelines += videoPrompt;
+      }
 
       const chapters = await llmClient.generateVideoChapters(generatedScript, videoPromptGuidelines);
       if (!chapters || chapters.length === 0) {
