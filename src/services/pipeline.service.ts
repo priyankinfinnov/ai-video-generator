@@ -1,3 +1,4 @@
+import fs from "fs";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
@@ -54,29 +55,41 @@ export class PipelineService {
       });
 
       // Generate initial script draft
-      const topicsText = persona.topics.length > 0 ? persona.topics.join(", ") : "general content";
       const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
-      const prompt = `Write a video script about: ${rawInputText}. Focus area/niche: ${topicsText}.${lengthPrompt}`;
+      let prompt = `Write a video script about: ${rawInputText}.${lengthPrompt}`;
+
+      if (persona.writingDnaPath && fs.existsSync(persona.writingDnaPath)) {
+        const writingDna = fs.readFileSync(persona.writingDnaPath, "utf-8");
+        prompt += `\n\nWriting DNA Guidelines:\n${writingDna}`;
+      }
+
+      if (persona.scriptPromptPath && fs.existsSync(persona.scriptPromptPath)) {
+        const scriptPrompt = fs.readFileSync(persona.scriptPromptPath, "utf-8");
+        prompt += `\n\nScript Prompt Guidelines:\n${scriptPrompt}`;
+      }
+
       const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
 
-      // Refine script draft with persona styling guidelines
-      const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
-      const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
+      // Refine script draft with persona styling guidelines (commented out)
+      // const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
+      // const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
 
-      // Rewrite text for TTS with inline tags and intonation before splitting
-      const ttsScript = await llmClient.rewriteTextForTts(refinedScript);
+      // Rewrite text for TTS with inline tags and intonation before splitting (commented out)
+      // const ttsScript = await llmClient.rewriteTextForTts(refinedScript);
+
+      const generatedScript = draftScript;
 
       // Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
       await prisma.videoProject.update({
         where: { id: projectId },
         data: {
-          generatedScript: ttsScript,
+          generatedScript,
           status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
         },
       });
 
       // Split script into sentences/parts
-      const parts = this.splitIntoSentences(ttsScript);
+      const parts = this.splitIntoSentences(generatedScript);
       if (parts.length === 0) {
         throw new Error("Generated script could not be split into any parts");
       }

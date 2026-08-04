@@ -143,9 +143,7 @@ describe("PipelineService", () => {
           ...data,
         });
       });
-      (llmClient.generateScript as jest.Mock).mockResolvedValue("Mock Draft Script");
-      (llmClient.refineScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two. Sentence three. Sentence four.");
-      (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(text));
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two. Sentence three. Sentence four.");
 
       const result = await pipelineService.initiateProject(1, "Why AI is the future");
 
@@ -166,12 +164,12 @@ describe("PipelineService", () => {
       });
 
       expect(llmClient.generateScript).toHaveBeenCalledWith(
-        "Write a video script about: Why AI is the future. Focus area/niche: AI, Tech.",
+        "Write a video script about: Why AI is the future.",
         ["AI", "Tech"],
         undefined
       );
-      expect(llmClient.refineScript).toHaveBeenCalled();
-      expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith("Sentence one. Sentence two. Sentence three. Sentence four.");
+      expect(llmClient.refineScript).not.toHaveBeenCalled();
+      expect(llmClient.rewriteTextForTts).not.toHaveBeenCalled();
 
       // Check status update during splitting
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
@@ -261,8 +259,7 @@ describe("PipelineService", () => {
           ...data,
         });
       });
-      (llmClient.generateScript as jest.Mock).mockResolvedValue("Mock Draft Script");
-      (llmClient.refineScript as jest.Mock).mockResolvedValue("Quantum sentence.");
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("Quantum sentence.");
 
       await pipelineService.initiateProject(1, "Quantum computing intro", 2.5);
 
@@ -276,10 +273,67 @@ describe("PipelineService", () => {
       });
 
       expect(llmClient.generateScript).toHaveBeenCalledWith(
-        "Write a video script about: Quantum computing intro. Focus area/niche: AI. Target length: approximately 2.5 minute(s).",
+        "Write a video script about: Quantum computing intro. Target length: approximately 2.5 minute(s).",
         ["AI"],
         2.5
       );
+    });
+
+    it("should load writing DNA and script prompt files when paths exist in persona", async () => {
+      const fs = require("fs");
+      jest.spyOn(fs, "existsSync").mockReturnValue(true);
+      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown) => {
+        if (path === "storage/personas/1/writing_dna.md") return "Writing DNA text content.";
+        if (path === "storage/personas/1/script_prompt.md") return "Script prompt text content.";
+        return "";
+      });
+
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI"],
+        referenceImages: ["ref1.png"],
+        writingDnaPath: "storage/personas/1/writing_dna.md",
+        scriptPromptPath: "storage/personas/1/script_prompt.md",
+      };
+
+      const mockProject = {
+        id: 44,
+        personaId: 1,
+        rawInputText: "AI revolution",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      const mockProjectWithPersona = {
+        ...mockProject,
+        persona: mockPersona,
+      };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({
+          ...mockProjectWithPersona,
+          ...data,
+        });
+      });
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("AI script sentence one. AI script sentence two.");
+
+      await pipelineService.initiateProject(1, "AI revolution");
+
+      const expectedPrompt =
+        "Write a video script about: AI revolution.\n\n" +
+        "Writing DNA Guidelines:\nWriting DNA text content.\n\n" +
+        "Script Prompt Guidelines:\nScript prompt text content.";
+
+      expect(llmClient.generateScript).toHaveBeenCalledWith(
+        expectedPrompt,
+        ["AI"],
+        undefined
+      );
+
+      jest.restoreAllMocks();
     });
   });
 });
