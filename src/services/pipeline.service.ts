@@ -88,16 +88,22 @@ export class PipelineService {
         },
       });
 
-      // Split script into sentences/parts
-      const parts = this.splitIntoSentences(generatedScript);
-      if (parts.length === 0) {
-        throw new Error("Generated script could not be split into any parts");
+      // Load persona video prompt guidelines and generate chapters via LLM
+      if (!persona.videoPromptPath || !fs.existsSync(persona.videoPromptPath)) {
+        throw new Error(`Persona video prompt path "${persona.videoPromptPath}" does not exist or is missing`);
+      }
+      const videoPromptGuidelines = fs.readFileSync(persona.videoPromptPath, "utf-8");
+
+      const chapters = await llmClient.generateVideoChapters(generatedScript, videoPromptGuidelines);
+      if (!chapters || chapters.length === 0) {
+        throw new Error("Generated script could not be split into any video chapters");
       }
 
-      // Insert parts along with initial image asset
+      // Insert parts along with initial video asset containing chapter JSON
       await prisma.$transaction(
-        parts.map((partText, index) =>
-          prisma.videoPart.create({
+        chapters.map((chapterObj, index) => {
+          const partText = chapterObj.script_lines_covered || generatedScript;
+          return prisma.videoPart.create({
             data: {
               projectId: projectId,
               personaId: persona.id,
@@ -108,14 +114,15 @@ export class PipelineService {
               assets: {
                 create: [
                   {
-                    assetType: AssetType.IMAGE,
+                    assetType: AssetType.VIDEO,
+                    prompt: JSON.stringify(chapterObj),
                     status: PartAssetStatus.PENDING,
                   },
                 ],
               },
             },
-          })
-        )
+          });
+        })
       );
 
       // Update Project status: PARTS_SPLITTING_COMPLETED
@@ -126,7 +133,7 @@ export class PipelineService {
         },
       });
 
-      return { project: finalProject, partsCount: parts.length };
+      return { project: finalProject, partsCount: chapters.length };
     } catch (error) {
       console.error(`Pipeline failure for project ${projectId}:`, error);
 

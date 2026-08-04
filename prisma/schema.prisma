@@ -73,6 +73,7 @@ model VideoPartAsset {
 
 enum AssetType {
   IMAGE
+  VIDEO
 }
 
 

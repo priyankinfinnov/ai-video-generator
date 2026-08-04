@@ -251,6 +251,120 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
       throw error;
     }
   }
+
+  /**
+   * Generates video chapter prompts (as an array of JSON objects) for a script based on persona video prompt guidelines.
+   */
+  async generateVideoChapters(script: string, videoPromptGuidelines: string): Promise<VideoChapter[]> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return [
+        {
+          chapter: 1,
+          target_duration: "~14s",
+          script_lines_covered: script,
+          character_lock: "Mock character lock prose",
+          style_anchor: "Mock style anchor",
+          environment_lock: "Mock environment lock",
+          beats: [
+            {
+              timestamp: "00:00–00:05",
+              category: "DAILY",
+              tag: "SCROLLING",
+              visual_description: "Mock visual beat description",
+              sfx: "[keyboard tap]",
+              ambient: "[room tone]",
+              music: "[warm lo-fi]"
+            }
+          ],
+          negative_prompt: "photorealistic, 3D render",
+          handoff: {
+            pattern_name: "pose_match",
+            match_frame: "character in standing pose",
+            transition: "Cross-dissolve 0.5s in editor"
+          }
+        }
+      ];
+    }
+
+    try {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are an expert video animator and prompt engineer. Your job is to take a video script and break it down into chapter video animation prompts strictly matching the guidelines and schema provided. Return ONLY a valid JSON array of chapter objects. Do not include markdown formatting or commentary.`,
+            },
+            {
+              role: "user",
+              content: `Script:\n${script}\n\nGuidelines and JSON Schema:\n${videoPromptGuidelines}`,
+            },
+          ],
+          temperature: 0.5,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM generateVideoChapters API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const rawContent = data.choices?.[0]?.message?.content;
+      if (!rawContent) {
+        throw new Error("Invalid response structure from Lemonade LLM API");
+      }
+
+      const cleanedContent = rawContent
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
+      const parsed = JSON.parse(cleanedContent) as VideoChapter[];
+      if (!Array.isArray(parsed)) {
+        throw new Error("LLM generateVideoChapters response is not a JSON array");
+      }
+
+      return parsed;
+    } catch (error) {
+      console.error("[LlmClient generateVideoChapters error]:", error);
+      throw error;
+    }
+  }
+}
+
+export interface VideoChapter {
+  chapter: number;
+  target_duration?: string;
+  script_lines_covered: string;
+  character_lock?: string;
+  style_anchor?: string;
+  environment_lock?: string;
+  beats?: Array<{
+    timestamp?: string;
+    category?: string;
+    tag?: string;
+    visual_description?: string;
+    sfx?: string;
+    ambient?: string;
+    music?: string;
+    [key: string]: unknown;
+  }>;
+  negative_prompt?: string;
+  handoff?: {
+    pattern_name?: string;
+    match_frame?: string;
+    transition?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
 }
 
 export const llmClient = new LlmClient();

@@ -59,6 +59,7 @@ jest.mock("./ai/llm.client", () => ({
     generateScript: jest.fn(),
     refineScript: jest.fn(),
     rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(text)),
+    generateVideoChapters: jest.fn(),
   },
 }));
 
@@ -66,6 +67,19 @@ describe("PipelineService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(text));
+    (llmClient.generateVideoChapters as jest.Mock).mockImplementation((script: string) => Promise.resolve([
+      {
+        chapter: 1,
+        target_duration: "~14s",
+        script_lines_covered: script,
+        character_lock: "Mock character lock",
+        style_anchor: "Mock style anchor",
+        environment_lock: "Mock environment lock",
+        beats: [],
+        negative_prompt: "Mock negative prompt",
+        handoff: { pattern_name: "Mock pattern" }
+      }
+    ]));
     process.env.MOCK_AI = "true";
   });
 
@@ -116,11 +130,15 @@ describe("PipelineService", () => {
     });
 
     it("should execute the script pipeline and write parts to the database", async () => {
+      jest.spyOn(fs, "existsSync").mockReturnValue(true);
+      jest.spyOn(fs, "readFileSync").mockReturnValue("Video prompt guidelines content");
+
       const mockPersona = {
         id: 1,
         name: "Tech Guru",
         topics: ["AI", "Tech"],
         referenceImages: ["ref1.png"],
+        videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
       const mockProject = {
@@ -135,6 +153,17 @@ describe("PipelineService", () => {
         persona: mockPersona,
       };
 
+      const chapter1 = {
+        chapter: 1,
+        script_lines_covered: "Sentence one. Sentence two.",
+        character_lock: "Char lock 1",
+      };
+      const chapter2 = {
+        chapter: 2,
+        script_lines_covered: "Sentence three. Sentence four.",
+        character_lock: "Char lock 2",
+      };
+
       (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
       (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
       (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
@@ -145,6 +174,7 @@ describe("PipelineService", () => {
         });
       });
       (llmClient.generateScript as jest.Mock).mockResolvedValue("Sentence one. Sentence two. Sentence three. Sentence four.");
+      (llmClient.generateVideoChapters as jest.Mock).mockResolvedValue([chapter1, chapter2]);
 
       const result = await pipelineService.initiateProject(1, "Why AI is the future");
 
@@ -169,8 +199,11 @@ describe("PipelineService", () => {
         ["AI", "Tech"],
         undefined
       );
-      expect(llmClient.refineScript).not.toHaveBeenCalled();
-      expect(llmClient.rewriteTextForTts).not.toHaveBeenCalled();
+
+      expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
+        "Sentence one. Sentence two. Sentence three. Sentence four.",
+        "Video prompt guidelines content"
+      );
 
       // Check status update during splitting
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
@@ -181,7 +214,7 @@ describe("PipelineService", () => {
         },
       });
 
-      // Check parts creation
+      // Check parts creation with VIDEO assets containing chapter JSON
       expect(prisma.videoPart.create).toHaveBeenNthCalledWith(1, {
         data: {
           projectId: 42,
@@ -193,7 +226,8 @@ describe("PipelineService", () => {
           assets: {
             create: [
               {
-                assetType: AssetType.IMAGE,
+                assetType: AssetType.VIDEO,
+                prompt: JSON.stringify(chapter1),
                 status: PartAssetStatus.PENDING,
               },
             ],
@@ -212,7 +246,8 @@ describe("PipelineService", () => {
           assets: {
             create: [
               {
-                assetType: AssetType.IMAGE,
+                assetType: AssetType.VIDEO,
+                prompt: JSON.stringify(chapter2),
                 status: PartAssetStatus.PENDING,
               },
             ],
@@ -228,14 +263,20 @@ describe("PipelineService", () => {
 
       expect(result.partsCount).toBe(2);
       expect(result.project.status).toBe(VideoProjectStatus.PARTS_SPLITTING_COMPLETED);
+
+      jest.restoreAllMocks();
     });
 
     it("should pass roughLengthInMins to database creation and llmClient.generateScript", async () => {
+      jest.spyOn(fs, "existsSync").mockReturnValue(true);
+      jest.spyOn(fs, "readFileSync").mockReturnValue("Video prompt guidelines content");
+
       const mockPersona = {
         id: 1,
         name: "Tech Guru",
         topics: ["AI"],
         referenceImages: ["ref1.png"],
+        videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
       const mockProject = {
@@ -278,13 +319,16 @@ describe("PipelineService", () => {
         ["AI"],
         2.5
       );
+
+      jest.restoreAllMocks();
     });
 
-    it("should load writing DNA and script prompt files when paths exist in persona", async () => {
+    it("should load writing DNA, script prompt, and video prompt files when paths exist in persona", async () => {
       jest.spyOn(fs, "existsSync").mockReturnValue(true);
       jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown) => {
         if (path === "storage/personas/1/writing_dna.md") return "Writing DNA text content.";
         if (path === "storage/personas/1/script_prompt.md") return "Script prompt text content.";
+        if (path === "storage/personas/1/video_prompt.md") return "Video prompt text content.";
         return "";
       });
 
@@ -295,6 +339,7 @@ describe("PipelineService", () => {
         referenceImages: ["ref1.png"],
         writingDnaPath: "storage/personas/1/writing_dna.md",
         scriptPromptPath: "storage/personas/1/script_prompt.md",
+        videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
       const mockProject = {
@@ -331,6 +376,52 @@ describe("PipelineService", () => {
         expectedPrompt,
         ["AI"],
         undefined
+      );
+
+      expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
+        "AI script sentence one. AI script sentence two.",
+        "Video prompt text content."
+      );
+
+      jest.restoreAllMocks();
+    });
+
+    it("should throw an error if persona has no videoPromptPath or file missing", async () => {
+      jest.spyOn(fs, "existsSync").mockReturnValue(false);
+
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI"],
+        referenceImages: ["ref1.png"],
+        videoPromptPath: "storage/personas/1/missing_video_prompt.md",
+      };
+
+      const mockProject = {
+        id: 45,
+        personaId: 1,
+        rawInputText: "Missing prompt test",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      const mockProjectWithPersona = {
+        ...mockProject,
+        persona: mockPersona,
+      };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({
+          ...mockProjectWithPersona,
+          ...data,
+        });
+      });
+      (llmClient.generateScript as jest.Mock).mockResolvedValue("Draft script text.");
+
+      await expect(pipelineService.initiateProject(1, "Missing prompt test")).rejects.toThrow(
+        'Persona video prompt path "storage/personas/1/missing_video_prompt.md" does not exist or is missing'
       );
 
       jest.restoreAllMocks();

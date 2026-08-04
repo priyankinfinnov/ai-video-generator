@@ -1,0 +1,87 @@
+# The writing DNA (very critical)
+
+## Cold open (first 2–4 sentences, ~25–45 words)
+
+Self-help channels in this register use one of these signature opening patterns:
+
+### Pattern A — Personal empathy
+"Have you ever felt like…?" + "I used to feel the same way."
+
+**Example:** "Have you ever felt like your day disappears before you even get a chance to start? I used to feel the same way. Like I was always chasing time, trying to catch up, and somehow still falling behind."
+
+### Pattern B — Direct challenge
+"Raise your hand if you've ever…" + "Yeah, same."
+
+**Example:** "Raise your hand if you've ever said, 'I don't have enough time.' Yeah, same."
+
+### Pattern C — Counterintuitive claim
+"What if I told you [common belief] is actually wrong?"
+
+**Example:** "What if I told you discipline isn't the answer? Stick with me here."
+
+### Pattern D — Direct observation
+"[Common problem] is really easy to [do]. But really hard to [undo]."
+
+**Example:** "Procrastination is really easy to start. Almost impossible to interrupt once it's running."
+
+> The character is YOUR FRIEND, not a guru. Never lecture. Never moralize. Never act like you have it figured out — admit you've struggled too. That admission IS the credibility move.
+
+---
+
+## Sentence rhythm
+
+- Conversational, second-person ("you," "your") relentless
+- Short punchy sentences (5–12 words) chained, with occasional longer expository ones (15–25 words)
+- Frequent rhetorical questions to pivot ("So what actually works?" / "Here's where it gets weird.")
+- Sentence fragments and one-line impact beats: "It's that simple." / "No, really." / "And then it clicks."
+- Direct comparisons and everyday metaphors — not gym-bro, not tech-bro, just observational
+
+---
+
+## Tone
+
+- Supportive friend who's been there
+- Dry humor permitted, never sarcasm at the viewer
+- Self-aware admissions ("I used to do this too" / "I still mess this up sometimes")
+- No clinical language, no jargon, no "studies have shown" filler
+- Light enough to feel conversational, weighted enough to land
+- NEVER preachy, NEVER moralizing
+
+---
+
+## Structural moves
+
+- Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close
+- "Here's the thing." / "And that's the part nobody tells you." / "So what do you do instead?" pivots
+- Lists of three when listing examples or steps
+- Sponsor sections get STRIPPED in clones
+
+---
+
+## Closing pattern — MOTIVATIONAL LANDING (no cliffhanger required)
+
+Self-help channels in this register typically resolve cleanly with a motivational identity-flip close. The structure:
+
+- Three short imperatives — restate the core actions, one short sentence each
+- Identity-flip declarative — one final line reframing what the viewer just did from action language to identity language
+
+### Examples:
+- "So start your morning right. Plan with intention. And face the hard thing early. That's how your productivity begins."
+- "Cut the noise. Pick the one thing. Do it before lunch. You didn't waste the day. You actually owned it."
+- "Stop scrolling. Start moving. Repeat tomorrow. That's not motivation — that's momentum."
+
+The final line lands on an identity claim, not a cliffhanger. The viewer leaves feeling capable, not curious.
+
+Optional next-video tease: If the user explicitly requests one, a 1-sentence next-video link can follow the identity-flip declarative. Default is no tease — clean resolution.
+
+---
+
+## What to never do
+
+- Never open with "In this video…" / "Today we're going to talk about…"
+- Never use clickbait language ("INSANE," "you won't believe," "shocking truth")
+- Never moralize or lecture the viewer
+- Never include sponsor copy, subscribe prompts, or sign-offs
+- Never break the second-person frame
+- Never give actual medical or psychiatric advice — keep it about behavior, habits, mindset
+- Never use guru language ("manifest," "vibration," "alpha," "high-value")
