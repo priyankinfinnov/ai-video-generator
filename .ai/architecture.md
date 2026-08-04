@@ -96,6 +96,8 @@ erDiagram
         String[] topics
         String[] referenceImages
         String referenceAudioPath
+        String writingDnaPath
+        String visualDnaPath
         DateTime createdAt
         DateTime updatedAt
     }
@@ -148,6 +150,8 @@ Stores details of the content creator personas.
 - **`topics`** (String[] / JSON): List of topics or niches the persona writes about.
 - **`referenceImages`** (String[] / JSON): Local file paths or URLs to reference images used to maintain visual consistency.
 - **`referenceAudioPath`** (String, Optional): Local file path to the reference audio file used for persona voice cloning in TTS synthesis.
+- **`writingDnaPath`** (String, Optional): Local file path / URL to the persona writing DNA file.
+- **`visualDnaPath`** (String, Optional): Local file path / URL to the persona visual DNA file.
 - **`createdAt`** (DateTime): Timestamp of creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
 
