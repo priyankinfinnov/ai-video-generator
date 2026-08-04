@@ -4,10 +4,11 @@ import { personaService } from "../services/persona.service";
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
     try {
-      const { name, topics, referenceImages } = req.body as {
+      const { name, topics, referenceImages, referenceAudioPath } = req.body as {
         name?: string;
         topics?: string[];
         referenceImages?: string[];
+        referenceAudioPath?: string;
       };
 
       if (!name || typeof name !== "string" || name.trim() === "") {
@@ -25,7 +26,17 @@ export class PersonaController {
         return;
       }
 
-      const persona = await personaService.createPersona(name.trim(), topics, referenceImages);
+      if (referenceAudioPath !== undefined && typeof referenceAudioPath !== "string") {
+        res.status(400).json({ error: "Invalid field: referenceAudioPath must be a string if provided" });
+        return;
+      }
+
+      const persona = await personaService.createPersona(
+        name.trim(),
+        topics,
+        referenceImages,
+        referenceAudioPath ? referenceAudioPath.trim() : undefined
+      );
       res.status(201).json(persona);
     } catch (error) {
       console.error("[PersonaController.createPersona error]:", error);

@@ -230,6 +230,9 @@ export class WorkerDaemon {
           }
         ]
       },
+      include: {
+        persona: true
+      },
       orderBy: { sequenceNumber: "asc" }
     });
 
@@ -271,7 +274,8 @@ export class WorkerDaemon {
 
     const startTime = Date.now();
     try {
-      await ttsClient.generateAudio(textForTts, audioPath);
+      const refAudioPath = partForTts.persona?.referenceAudioPath || undefined;
+      await ttsClient.generateAudio(textForTts, audioPath, refAudioPath);
       const durationSec = (Date.now() - startTime) / 1000;
 
       await prisma.videoPart.update({

@@ -8,13 +8,15 @@ export class PersonaService {
   async createPersona(
     name: string,
     topics: string[],
-    referenceImages: string[]
+    referenceImages: string[],
+    referenceAudioPath?: string
   ): Promise<Persona> {
     return prisma.persona.create({
       data: {
         name,
         topics,
         referenceImages,
+        referenceAudioPath: referenceAudioPath ?? null,
       },
     });
   }

@@ -31,7 +31,6 @@ export interface Config {
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
-  REFERENCE_AUDIO_PATH: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -62,7 +61,6 @@ export const config: Config = {
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),
-  REFERENCE_AUDIO_PATH: getEnvFallback("REFERENCE_AUDIO_PATH", "./storage/ref-aud-male.mp3"),
 };
 
 // Ensure storage directories exist

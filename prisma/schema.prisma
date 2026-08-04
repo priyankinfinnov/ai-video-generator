@@ -8,14 +8,15 @@ generator client {
 }
 
 model Persona {
-  id              Int            @id @default(autoincrement())
-  name            String
-  topics          String[]
-  referenceImages String[]
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  projects        VideoProject[]
-  parts           VideoPart[]
+  id                 Int            @id @default(autoincrement())
+  name               String
+  topics             String[]
+  referenceImages    String[]
+  referenceAudioPath String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  projects           VideoProject[]
+  parts              VideoPart[]
 }
 
 model VideoProject {

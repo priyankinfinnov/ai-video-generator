@@ -112,6 +112,13 @@ describe("WorkerDaemon Phased Execution", () => {
       id: 201,
       projectId: 5,
       personaId: 1,
+      persona: {
+        id: 1,
+        name: "Test Creator",
+        topics: ["tech"],
+        referenceImages: [],
+        referenceAudioPath: "custom-audio.mp3",
+      },
       sequenceNumber: 1,
       partText: "Testing worker TTS phase.",
       ttsText: "Testing worker TTS phase.",
@@ -140,7 +147,7 @@ describe("WorkerDaemon Phased Execution", () => {
     const didWork = await workerDaemon.processTick();
 
     expect(didWork).toBe(true);
-    expect(ttsClient.generateAudio).toHaveBeenCalledWith("Testing worker TTS phase.", expect.stringContaining("aud_001.mp3"));
+    expect(ttsClient.generateAudio).toHaveBeenCalledWith("Testing worker TTS phase.", expect.stringContaining("aud_001.mp3"), "custom-audio.mp3");
     expect(prisma.videoPart.update).toHaveBeenNthCalledWith(2, {
       where: { id: 201 },
       data: {

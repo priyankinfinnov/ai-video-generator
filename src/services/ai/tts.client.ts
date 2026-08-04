@@ -45,8 +45,8 @@ export class TtsClient {
     }
 
     try {
-      // Read reference audio for voice cloning if available
-      const refPath = referenceAudioPath || config.REFERENCE_AUDIO_PATH;
+      // Read reference audio for voice cloning if provided for persona
+      const refPath = referenceAudioPath;
       let references: Array<{ audio: string; text: string }> = [];
 
       if (refPath && fs.existsSync(refPath)) {
