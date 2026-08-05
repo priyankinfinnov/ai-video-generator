@@ -24,18 +24,22 @@ model Persona {
 }
 
 model VideoProject {
-  id              Int            @id @default(autoincrement())
-  personaId       Int
-  persona         Persona        @relation(fields: [personaId], references: [id])
-  rawInputText    String
+  id                Int                @id @default(autoincrement())
+  personaId         Int
+  persona           Persona            @relation(fields: [personaId], references: [id])
+  rawInputText      String
   roughLengthInMins Float?
-  generatedScript String?
-  status          VideoProjectStatus @default(PENDING)
-  exportDirectory String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  parts           VideoPart[]
-  assets          VideoPartAsset[]
+  generatedScript   String?
+  status            VideoProjectStatus @default(PENDING)
+  scriptGenSec      Float?
+  partsSplittingSec Float?
+  ttsRewriteSec     Float?
+  partsCreationSec  Float?
+  exportDirectory   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  parts             VideoPart[]
+  assets            VideoPartAsset[]
 }
 
 model VideoPart {
@@ -86,6 +90,10 @@ enum VideoProjectStatus {
   SCRIPT_GENERATION_COMPLETED
   PARTS_SPLITTING_IN_PROGRESS
   PARTS_SPLITTING_COMPLETED
+  TTS_SCRIPT_REWRITING_IN_PROGRESS
+  TTS_SCRIPT_REWRITING_COMPLETED
+  PARTS_CREATION_IN_PROGRESS
+  PARTS_CREATION_COMPLETED
   ASSET_GENERATION_IN_PROGRESS
   COMPLETED
   FAILED

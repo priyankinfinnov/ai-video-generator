@@ -48,13 +48,12 @@ export class PipelineService {
     const roughLengthInMins = existingProject.roughLengthInMins;
 
     try {
-      // Update status: SCRIPT_GENERATION_IN_PROGRESS
+      // Step 1: Script Generation
       await prisma.videoProject.update({
         where: { id: projectId },
         data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
       });
 
-      // Generate initial script draft
       const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
       let prompt = `Write a video script about: ${rawInputText}.${lengthPrompt}`;
 
@@ -68,27 +67,26 @@ export class PipelineService {
         prompt += `\n\nScript Prompt Guidelines:\n${scriptPrompt}`;
       }
 
+      const scriptGenStart = Date.now();
       const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
-
-      // Refine script draft with persona styling guidelines (commented out)
-      // const stylingGuidelines = `Tone: engaging and informative. Custom styling: styled for creator ${persona.name}.`;
-      // const refinedScript = await llmClient.refineScript(draftScript, stylingGuidelines);
-
-      // Rewrite text for TTS with inline tags and intonation before splitting (commented out)
-      // const ttsScript = await llmClient.rewriteTextForTts(refinedScript);
-
+      const scriptGenSec = (Date.now() - scriptGenStart) / 1000;
       const generatedScript = draftScript;
 
-      // Update Project with generatedScript & status: PARTS_SPLITTING_IN_PROGRESS
       await prisma.videoProject.update({
         where: { id: projectId },
         data: {
           generatedScript,
-          status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
+          scriptGenSec,
+          status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
         },
       });
 
-      // Load persona visual DNA and video prompt guidelines and generate chapters via LLM
+      // Step 2: Parts / Chapter Splitting
+      await prisma.videoProject.update({
+        where: { id: projectId },
+        data: { status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS },
+      });
+
       if (!persona.videoPromptPath || !fs.existsSync(persona.videoPromptPath)) {
         throw new Error(`Persona video prompt path "${persona.videoPromptPath}" does not exist or is missing`);
       }
@@ -106,16 +104,47 @@ export class PipelineService {
         videoPromptGuidelines += videoPrompt;
       }
 
+      const partsSplittingStart = Date.now();
       const chapters = await llmClient.generateVideoChapters(generatedScript, videoPromptGuidelines);
       if (!chapters || chapters.length === 0) {
         throw new Error("Generated script could not be split into any video chapters");
       }
+      const partsSplittingSec = (Date.now() - partsSplittingStart) / 1000;
 
-      // Rewrite full script for TTS with 1 LLM request, then align with chapters
+      await prisma.videoProject.update({
+        where: { id: projectId },
+        data: {
+          partsSplittingSec,
+          status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED,
+        },
+      });
+
+      // Step 3: TTS Script Rewriting & Alignment
+      await prisma.videoProject.update({
+        where: { id: projectId },
+        data: { status: VideoProjectStatus.TTS_SCRIPT_REWRITING_IN_PROGRESS },
+      });
+
+      const ttsRewriteStart = Date.now();
       const ttsScript = await llmClient.rewriteTextForTts(generatedScript);
       const chaptersWithTts = llmClient.alignTtsToChapters(chapters, ttsScript);
+      const ttsRewriteSec = (Date.now() - ttsRewriteStart) / 1000;
 
-      // Insert parts along with initial video asset containing chapter JSON
+      await prisma.videoProject.update({
+        where: { id: projectId },
+        data: {
+          ttsRewriteSec,
+          status: VideoProjectStatus.TTS_SCRIPT_REWRITING_COMPLETED,
+        },
+      });
+
+      // Step 4: Parts & Assets DB Creation
+      await prisma.videoProject.update({
+        where: { id: projectId },
+        data: { status: VideoProjectStatus.PARTS_CREATION_IN_PROGRESS },
+      });
+
+      const partsCreationStart = Date.now();
       await prisma.$transaction(
         chaptersWithTts.map((chapterObj, index) => {
           const partText = chapterObj.script_lines_covered || generatedScript;
@@ -144,12 +173,13 @@ export class PipelineService {
           });
         })
       );
+      const partsCreationSec = (Date.now() - partsCreationStart) / 1000;
 
-      // Update Project status: PARTS_SPLITTING_COMPLETED
       const finalProject = await prisma.videoProject.update({
         where: { id: projectId },
         data: {
-          status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED,
+          partsCreationSec,
+          status: VideoProjectStatus.PARTS_CREATION_COMPLETED,
         },
       });
 

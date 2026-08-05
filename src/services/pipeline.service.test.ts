@@ -212,10 +212,37 @@ describe("PipelineService", () => {
         undefined
       );
 
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: {
+          generatedScript: "Sentence one. Sentence two. Sentence three. Sentence four.",
+          scriptGenSec: expect.any(Number),
+          status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
+        },
+      });
+
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: { status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS },
+      });
+
       expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
         "Sentence one. Sentence two. Sentence three. Sentence four.",
         "Video prompt guidelines content"
       );
+
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: {
+          partsSplittingSec: expect.any(Number),
+          status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED,
+        },
+      });
+
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: { status: VideoProjectStatus.TTS_SCRIPT_REWRITING_IN_PROGRESS },
+      });
 
       const chapter1WithTts = {
         ...chapter1,
@@ -234,13 +261,17 @@ describe("PipelineService", () => {
         "Sentence one. Sentence two. Sentence three. Sentence four. [S2 Pro Formatted]"
       );
 
-      // Check status update during splitting
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
         where: { id: 42 },
         data: {
-          generatedScript: "Sentence one. Sentence two. Sentence three. Sentence four.",
-          status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS,
+          ttsRewriteSec: expect.any(Number),
+          status: VideoProjectStatus.TTS_SCRIPT_REWRITING_COMPLETED,
         },
+      });
+
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 42 },
+        data: { status: VideoProjectStatus.PARTS_CREATION_IN_PROGRESS },
       });
 
       // Check parts creation with VIDEO assets containing chapter JSON
@@ -289,11 +320,14 @@ describe("PipelineService", () => {
       // Check completion status
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
         where: { id: 42 },
-        data: { status: VideoProjectStatus.PARTS_SPLITTING_COMPLETED },
+        data: {
+          partsCreationSec: expect.any(Number),
+          status: VideoProjectStatus.PARTS_CREATION_COMPLETED,
+        },
       });
 
       expect(result.partsCount).toBe(2);
-      expect(result.project.status).toBe(VideoProjectStatus.PARTS_SPLITTING_COMPLETED);
+      expect(result.project.status).toBe(VideoProjectStatus.PARTS_CREATION_COMPLETED);
 
       jest.restoreAllMocks();
     });
