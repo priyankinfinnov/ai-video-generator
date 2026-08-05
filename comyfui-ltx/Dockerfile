@@ -1,5 +1,5 @@
-# Step 1: Base image with PyTorch 2.4 + CUDA 12.1 + cuDNN 9
-FROM pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime
+# Step 1: Base image with PyTorch 2.5.1 + CUDA 12.4 + cuDNN 9
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
 
 # Prevent interactive prompts during installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -22,9 +22,10 @@ WORKDIR /app
 # Step 4: Clone ComfyUI core
 RUN git clone https://github.com/comfyanonymous/ComfyUI.git /app/ComfyUI
 
-# Step 5: Install ComfyUI dependencies
+# Step 5: Install ComfyUI & custom node core dependencies
 WORKDIR /app/ComfyUI
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir gguf transformers accelerate sentencepiece protobuf imageio imageio-ffmpeg opencv-python-headless scipy einops huggingface-hub
 
 # Step 6: Install Required Custom Nodes
 # 6a. ComfyUI-GGUF (Required for loading .gguf diffusion models)
