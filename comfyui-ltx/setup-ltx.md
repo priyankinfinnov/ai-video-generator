@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Status Disclaimer**: The ComfyUI Docker container initializes and loads up successfully at `http://localhost:8188`, but the LTX-2.3 workflows are currently erroring during execution and are under active debugging.
+
 > [!NOTE]
 > This is a one-time copy of steps and commands used to setup local ComfyUI.
 > AI agents should mostly ignore this file unless there is an issue with ComfyUI not working.
@@ -161,14 +164,14 @@ graph TD
 
 #### 3. Workflow Diagram
 
-![workflow graph screenshot](comfy_ltx2.3_workflow.png)
+![workflow graph screenshot](workflows/comfy_ltx2.3_workflow.png)
 
 ---
 
 ## Part 7: Export JSON
 
 1. Open Settings ⚙️ -> Enable **"Enable Dev mode Options"**.
-2. Click **"Save (API Format)"** and place the downloaded `comfy_ltx2.3_workflow.json` file in your Node.js project root folder.
+2. Click **"Save (API Format)"** and place the downloaded `comfy_ltx2.3_workflow.json` file in `comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`.
 
 ---
 

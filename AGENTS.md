@@ -18,7 +18,7 @@ The API endpoint handles persona validation and `PENDING` project creation. All 
 - **Database**: PostgreSQL with Prisma ORM
 - **Storage**: Local directory for file storage (audios, videos, images)
 - **Models**: Locally hosted Lemonade server (OpenAI-compatible APIs for LLM and Image Gen) & Fish Speech S2 Pro server for TTS (configured via `FISH_SPEECH_URL`)
-- **Video Workflow**: ComfyUI integration for video generation workflows (`setup-comfyui-steps.md` & `comfy_ltx2.3_workflow.json`)
+- **Video Workflow**: ComfyUI integration for video generation workflows (`comfyui-ltx/setup-ltx.md` & `comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`)
 - **Frontend**: None (this project will run locally only, user will check everything in DB)
 - **Authentication**: None (this project will run locally only)
 
@@ -37,4 +37,4 @@ For specific implementation tasks, refer to:
 - `.ai/requirements.md` — Feature specs & acceptance criteria
 - `.ai/architecture.md` — Folder responsibility & database models
 - `.ai/dos-and-donts.md` — Detailed safety rules & architectural patterns
-- `setup-comfyui-steps.md` — ComfyUI setup guide and workflow execution steps
+- `comfyui-ltx/setup-ltx.md` — ComfyUI setup guide and workflow execution steps

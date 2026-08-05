@@ -10,8 +10,8 @@ The codebase follows a modular structure separated by concern:
 *   **`src/cron/`**: Background worker polling `PENDING` parts and assets, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
 *   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
 *   **`storage/`**: Local filesystem storage containing generated assets and final exports.
-*   **`setup-comfyui-steps.md`**: Guide and setup steps for local ComfyUI video generation.
-*   **`comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
+*   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
+*   **`comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
 
 ## Data Flow
 

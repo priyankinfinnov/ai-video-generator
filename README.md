@@ -24,7 +24,7 @@ docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40
 ```
 
 #### ComfyUI LTX-2.3 Server
-For detailed one-time setup instructions, GGUF model downloads, Docker container execution, custom node installation, and workflow API exports, refer to [setup-comfyui-steps.md](setup-comfyui-steps.md).
+For detailed one-time setup instructions, GGUF model downloads, Docker container execution, custom node installation, and workflow API exports, refer to [setup-ltx.md](comfyui-ltx/setup-ltx.md).
 
 
 ### Installation
