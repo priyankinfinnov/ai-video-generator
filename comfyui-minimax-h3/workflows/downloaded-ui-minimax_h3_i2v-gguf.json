@@ -578,7 +578,6 @@
           "type": "INT",
           "links": [
             246,
-            257,
             260
           ]
         },
@@ -587,7 +586,6 @@
           "type": "INT",
           "links": [
             247,
-            258,
             261
           ]
         }
@@ -672,7 +670,7 @@
           "name": "last_frame",
           "shape": 7,
           "type": "IMAGE",
-          "link": 264
+          "link": null
         },
         {
           "name": "width",
@@ -726,65 +724,6 @@
       ],
       "color": "#432",
       "bgcolor": "#653"
-    },
-    {
-      "id": 142,
-      "type": "ResizeImageMaskNode",
-      "pos": [
-        -59.039312201001934,
-        5238.886169328033
-      ],
-      "size": [
-        270,
-        117
-      ],
-      "flags": {
-        "collapsed": true
-      },
-      "order": 16,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "input",
-          "type": "IMAGE,MASK",
-          "link": 255
-        },
-        {
-          "name": "resize_type.width",
-          "type": "INT",
-          "widget": {
-            "name": "resize_type.width"
-          },
-          "link": 257
-        },
-        {
-          "name": "resize_type.height",
-          "type": "INT",
-          "widget": {
-            "name": "resize_type.height"
-          },
-          "link": 258
-        }
-      ],
-      "outputs": [
-        {
-          "name": "resized",
-          "type": "IMAGE",
-          "links": [
-            264
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ResizeImageMaskNode"
-      },
-      "widgets_values": [
-        "scale dimensions",
-        512,
-        512,
-        "center",
-        "nearest-exact"
-      ]
     },
     {
       "id": 144,
@@ -978,46 +917,6 @@
       ],
       "color": "#322",
       "bgcolor": "#533"
-    },
-    {
-      "id": 141,
-      "type": "LoadImage",
-      "pos": [
-        -314.36613710564006,
-        5218.850739362215
-      ],
-      "size": [
-        443.231446130073,
-        344.0959416540245
-      ],
-      "flags": {},
-      "order": 12,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            255
-          ]
-        },
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": null
-        }
-      ],
-      "title": "Last Frame",
-      "properties": {
-        "Node name for S&R": "LoadImage"
-      },
-      "widgets_values": [
-        "bg-cerritos-exterior-01.jpg",
-        "image"
-      ],
-      "color": "#432",
-      "bgcolor": "#653"
     }
   ],
   "links": [
@@ -1190,30 +1089,6 @@
       "CLIP"
     ],
     [
-      255,
-      141,
-      0,
-      142,
-      0,
-      "IMAGE"
-    ],
-    [
-      257,
-      115,
-      0,
-      142,
-      1,
-      "INT"
-    ],
-    [
-      258,
-      115,
-      1,
-      142,
-      2,
-      "INT"
-    ],
-    [
       260,
       115,
       0,
@@ -1243,14 +1118,6 @@
       0,
       133,
       2,
-      "IMAGE"
-    ],
-    [
-      264,
-      142,
-      0,
-      133,
-      3,
       "IMAGE"
     ]
   ],
