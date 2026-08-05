@@ -2,6 +2,7 @@ import { prisma } from "../config/db";
 import { config } from "../config/env";
 import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
+import { videoGenClient } from "../services/ai/videogen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
 
@@ -94,7 +95,10 @@ export class WorkerDaemon {
       const activePhase = gpuCoordinator.getCurrentPhase();
 
       // Stick to active phase first to finish pending batch and avoid model thrashing
-      if (activePhase === "IMAGEGEN") {
+      if (activePhase === "VIDEOGEN") {
+        const handledVideoGen = await this.processNextVideoGenTask();
+        if (handledVideoGen) return true;
+      } else if (activePhase === "IMAGEGEN") {
         const handledImageGen = await this.processNextImageGenTask();
         if (handledImageGen) return true;
       } else if (activePhase === "TTS") {
@@ -113,6 +117,10 @@ export class WorkerDaemon {
       // --- PHASE 3: ImageGen Tasks (Only if zero LLM & zero TTS tasks remaining across DB) ---
       const handledImageGen = await this.processNextImageGenTask();
       if (handledImageGen) return true; // Dedicated ImageGen task processed; exit tick to preserve GPU focus
+
+      // --- PHASE 4: VideoGen Tasks (Only if zero LLM, TTS & ImageGen tasks remaining) ---
+      const handledVideoGen = await this.processNextVideoGenTask();
+      if (handledVideoGen) return true; // Dedicated VideoGen task processed; exit tick to preserve GPU focus
 
       return false; // No tasks were found/processed
     } finally {
@@ -411,6 +419,148 @@ export class WorkerDaemon {
         data: {
           status: PartAssetStatus.FAILED,
           retryCount: assetForImage.retryCount + 1
+        }
+      });
+    }
+
+    await this.checkProjectCompletion(videoPart.projectId);
+    return true;
+  }
+
+  /**
+   * PHASE 4: VideoGen Tasks Handler
+   * Generates video for exactly 1 VideoPartAsset (assetType: VIDEO) whose status is PENDING or retryable FAILED.
+   */
+  private async processNextVideoGenTask(): Promise<boolean> {
+    const now = Date.now();
+    const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
+    const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
+
+    const assetForVideo = await prisma.videoPartAsset.findFirst({
+      where: {
+        assetType: AssetType.VIDEO,
+        OR: [
+          { status: PartAssetStatus.PENDING },
+          {
+            AND: [
+              { status: PartAssetStatus.FAILED },
+              { retryCount: { lt: MAX_RETRIES } },
+              { updatedAt: { lt: failedRetryCutoff } }
+            ]
+          },
+          {
+            AND: [
+              { status: PartAssetStatus.GENERATING },
+              { updatedAt: { lt: stuckCutoff } }
+            ]
+          }
+        ]
+      },
+      include: {
+        videoPart: {
+          include: {
+            assets: true,
+            project: {
+              include: {
+                persona: true
+              }
+            }
+          }
+        }
+      },
+      orderBy: { createdAt: "asc" }
+    });
+
+    if (!assetForVideo) return false;
+
+    const videoPart = assetForVideo.videoPart;
+    console.log(`[WorkerDaemon]: 🎬 [VIDEOGEN PHASE] Processing Asset ${assetForVideo.id} (Part ${videoPart.id}, Seq ${videoPart.sequenceNumber}) of Project ${videoPart.projectId}`);
+
+    try {
+      await gpuCoordinator.ensurePhaseEnvironment("VIDEOGEN");
+    } catch (gpuErr) {
+      console.error(`[WorkerDaemon]: ❌ [GPU COORDINATOR ERROR] Failed to prepare VIDEOGEN phase environment:`, gpuErr);
+      return false;
+    }
+
+    // Update parent project status
+    await prisma.videoProject.updateMany({
+      where: {
+        id: videoPart.projectId,
+        status: { notIn: [VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS, VideoProjectStatus.COMPLETED, VideoProjectStatus.FAILED] }
+      },
+      data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+    });
+
+    // File path setup
+    const projectAssetDir = path.join(config.ASSET_STORE_DIR, `project_${videoPart.projectId}`);
+    const seqStr = String(videoPart.sequenceNumber).padStart(3, "0");
+    const videoPath = path.join(projectAssetDir, `vid_${seqStr}_${assetForVideo.id}.mp4`);
+
+    // Update DB status to GENERATING
+    await prisma.videoPartAsset.update({
+      where: { id: assetForVideo.id },
+      data: { status: PartAssetStatus.GENERATING }
+    });
+
+    // Extract text prompt directly from videoPartAsset.prompt
+    let promptText = assetForVideo.prompt || videoPart.partText;
+    if (assetForVideo.prompt && assetForVideo.prompt.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(assetForVideo.prompt);
+        if (parsed.prompt) {
+          promptText = parsed.prompt;
+        } else if (parsed.script_lines_covered) {
+          promptText = parsed.script_lines_covered;
+        }
+      } catch {
+        // Fallback to raw prompt string if JSON parsing fails
+      }
+    }
+
+    const promptPreview = promptText.length > 50 ? `${promptText.substring(0, 50)}...` : promptText;
+
+    // Resolve reference image from persona referenceImages or image asset path
+    let refImage: string | null = null;
+    const personaRefs = videoPart.project.persona.referenceImages;
+    if (personaRefs && personaRefs.length > 0) {
+      refImage = personaRefs[0];
+    } else {
+      const completedImageAsset = videoPart.assets.find(
+        (a) => a.assetType === AssetType.IMAGE && a.status === PartAssetStatus.COMPLETED && a.path
+      );
+      if (completedImageAsset?.path) {
+        refImage = completedImageAsset.path;
+      }
+    }
+
+    console.log(`[WorkerDaemon]: 🎬 [VIDEOGEN START] Requesting video generation for Asset ${assetForVideo.id} | Prompt: "${promptPreview}"`);
+
+    const startTime = Date.now();
+    try {
+      await videoGenClient.generateVideo(
+        promptText,
+        refImage,
+        videoPath
+      );
+      const durationSec = (Date.now() - startTime) / 1000;
+
+      await prisma.videoPartAsset.update({
+        where: { id: assetForVideo.id },
+        data: {
+          status: PartAssetStatus.COMPLETED,
+          path: videoPath,
+          genSec: durationSec
+        }
+      });
+      console.log(`[WorkerDaemon]: ✅ [VIDEOGEN COMPLETED] Video generated for Asset ${assetForVideo.id} in ${durationSec.toFixed(2)}s | Output: ${videoPath}`);
+    } catch (err) {
+      console.error(`[WorkerDaemon]: ❌ [VIDEOGEN ERROR] Video generation failed for Asset ${assetForVideo.id}:`, err);
+      await prisma.videoPartAsset.update({
+        where: { id: assetForVideo.id },
+        data: {
+          status: PartAssetStatus.FAILED,
+          retryCount: assetForVideo.retryCount + 1
         }
       });
     }

@@ -72,6 +72,12 @@ jest.mock("../services/ai/imagegen.client", () => ({
   },
 }));
 
+jest.mock("../services/ai/videogen.client", () => ({
+  videoGenClient: {
+    generateVideo: jest.fn(),
+  },
+}));
+
 jest.mock("../services/pipeline.service", () => ({
   pipelineService: {
     processPendingProject: jest.fn(),
@@ -260,6 +266,65 @@ describe("WorkerDaemon Phased Execution", () => {
 
     expect(didWork).toBe(true);
     expect(imageGenClient.generateImage).toHaveBeenCalledWith("Active phase image prompt", ["ref.png"], expect.stringContaining("img_001.png"));
+  });
+
+  it("should process VideoGen task in VIDEOGEN phase when no LLM, TTS, or ImageGen tasks are remaining", async () => {
+    const { videoGenClient } = jest.requireMock("../services/ai/videogen.client");
+
+    const mockVideoAsset = {
+      id: 601,
+      projectId: 8,
+      videoPartId: 401,
+      assetType: AssetType.VIDEO,
+      prompt: "Cinematic camera pan across landscape",
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      videoPart: {
+        id: 401,
+        projectId: 8,
+        sequenceNumber: 1,
+        partText: "Testing worker VideoGen phase.",
+        assets: [],
+        project: {
+          id: 8,
+          persona: {
+            referenceImages: ["ref_video.png"],
+          },
+        },
+      },
+    };
+
+    // First LLM check returns null, TTS check returns null, ImageGen check returns null
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)         // imagePrompt check in processNextLlmTask
+      .mockResolvedValueOnce(null)         // processNextImageGenTask
+      .mockResolvedValueOnce(mockVideoAsset); // processNextVideoGenTask
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null); // processNextTtsTask
+
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockVideoAsset);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
+    (prisma.videoPartAsset.count as jest.Mock)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
+
+    (videoGenClient.generateVideo as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 8, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(videoGenClient.generateVideo).toHaveBeenCalledWith(
+      "Cinematic camera pan across landscape",
+      "ref_video.png",
+      expect.stringContaining("vid_001_601.mp4")
+    );
   });
 });
 

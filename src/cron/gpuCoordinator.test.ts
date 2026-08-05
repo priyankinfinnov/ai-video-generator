@@ -10,9 +10,11 @@ describe("GpuCoordinator", () => {
     expect(running).toBe(true);
   });
 
-  it("should return true for checkTtsHealth in mock test mode", async () => {
-    const healthy = await gpuCoordinator.checkTtsHealth();
-    expect(healthy).toBe(true);
+  it("should return true for checkTtsHealth and checkComfyUiHealth in mock test mode", async () => {
+    const ttsHealthy = await gpuCoordinator.checkTtsHealth();
+    expect(ttsHealthy).toBe(true);
+    const comfyHealthy = await gpuCoordinator.checkComfyUiHealth();
+    expect(comfyHealthy).toBe(true);
   });
 
   it("should successfully start and stop containers in mock test mode", async () => {
@@ -31,7 +33,7 @@ describe("GpuCoordinator", () => {
     await expect(gpuCoordinator.unloadModel()).resolves.not.toThrow();
   });
 
-  it("should coordinate environment for LLM, TTS, and IMAGEGEN phases", async () => {
+  it("should coordinate environment for LLM, TTS, IMAGEGEN, and VIDEOGEN phases", async () => {
     await gpuCoordinator.ensurePhaseEnvironment("LLM");
     expect(gpuCoordinator.getCurrentPhase()).toBe("LLM");
 
@@ -40,5 +42,8 @@ describe("GpuCoordinator", () => {
 
     await gpuCoordinator.ensurePhaseEnvironment("IMAGEGEN");
     expect(gpuCoordinator.getCurrentPhase()).toBe("IMAGEGEN");
+
+    await gpuCoordinator.ensurePhaseEnvironment("VIDEOGEN");
+    expect(gpuCoordinator.getCurrentPhase()).toBe("VIDEOGEN");
   });
 });

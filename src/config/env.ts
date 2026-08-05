@@ -28,6 +28,7 @@ export interface Config {
   IMAGEGEN_SIZE: string;
   IMAGEGEN_ASPECT_RATIO: string;
   IMAGEGEN_QUALITY: string;
+  COMFYUI_API_URL: string;
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
@@ -58,6 +59,7 @@ export const config: Config = {
   IMAGEGEN_SIZE: getEnvFallback("IMAGEGEN_SIZE", "1024x576"),
   IMAGEGEN_ASPECT_RATIO: getEnvFallback("IMAGEGEN_ASPECT_RATIO", "16:9"),
   IMAGEGEN_QUALITY: getEnvFallback("IMAGEGEN_QUALITY", "standard"),
+  COMFYUI_API_URL: getEnvFallback("COMFYUI_API_URL", "http://127.0.0.1:8188"),
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),

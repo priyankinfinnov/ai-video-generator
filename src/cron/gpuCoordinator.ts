@@ -4,18 +4,20 @@ import { config } from "../config/env";
 
 const execAsync = promisify(exec);
 
-export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN";
+export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN" | "VIDEOGEN";
 
 const POLL_INTERVAL_MS = 10000; // 10 seconds polling interval
 
 export class GpuCoordinator {
   private currentPhase: PipelinePhase | null = null;
   private containerName: string;
+  private comfyUiContainerName: string;
   private llmModelName: string;
   private imageGenModelName: string;
 
   constructor() {
     this.containerName = process.env.FISH_SPEECH_CONTAINER || "fish-speech-s2pro";
+    this.comfyUiContainerName = process.env.COMFYUI_CONTAINER || "comfyui-minimax-h3";
     this.llmModelName = config.LLM_MODEL;
     this.imageGenModelName = config.IMAGEGEN_MODEL;
   }
@@ -59,6 +61,22 @@ export class GpuCoordinator {
     try {
       const response = await fetch(config.TTS_API_URL);
       // Status 200 or 404/405 means the HTTP server is listening and healthy
+      return response.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Performs an HTTP health check against the ComfyUI server.
+   */
+  async checkComfyUiHealth(): Promise<boolean> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return true;
+    }
+
+    try {
+      const response = await fetch(config.COMFYUI_API_URL);
       return response.status < 500;
     } catch {
       return false;
@@ -295,8 +313,9 @@ export class GpuCoordinator {
     console.log(`[GpuCoordinator]: 🔄 Coordinating GPU environment for phase '${phase}'...`);
 
     if (phase === "LLM") {
-      // 1. Stop Fish Speech docker container if running
+      // 1. Stop Fish Speech and ComfyUI docker containers if running
       await this.stopContainer(this.containerName);
+      await this.stopContainer(this.comfyUiContainerName);
 
       // 2. Unload any loaded models that are NOT the LLM model
       const loadedModels = await this.getLoadedModels();
@@ -312,7 +331,10 @@ export class GpuCoordinator {
         await this.loadModel(this.llmModelName);
       }
     } else if (phase === "TTS") {
-      // 1. Unload all models on Lemonade Server to free VRAM
+      // 1. Stop ComfyUI container
+      await this.stopContainer(this.comfyUiContainerName);
+
+      // 2. Unload all models on Lemonade Server to free VRAM
       const loadedModels = await this.getLoadedModels();
       if (loadedModels.length > 0) {
         console.log(`[GpuCoordinator]: Unloading all Lemonade models for TTS phase...`);
@@ -323,11 +345,12 @@ export class GpuCoordinator {
         await this.unloadModel();
       }
 
-      // 2. Start Fish Speech docker container if not running (with 10s recursive health check polling)
+      // 3. Start Fish Speech docker container if not running (with 10s recursive health check polling)
       await this.startContainer(this.containerName);
     } else if (phase === "IMAGEGEN") {
-      // 1. Stop Fish Speech docker container if running
+      // 1. Stop Fish Speech and ComfyUI docker containers if running
       await this.stopContainer(this.containerName);
+      await this.stopContainer(this.comfyUiContainerName);
 
       // 2. Unload any loaded models that are NOT the ImageGen model
       const loadedModels = await this.getLoadedModels();
@@ -342,6 +365,23 @@ export class GpuCoordinator {
       if (!loadedModels.includes(this.imageGenModelName)) {
         await this.loadModel(this.imageGenModelName);
       }
+    } else if (phase === "VIDEOGEN") {
+      // 1. Stop Fish Speech docker container if running
+      await this.stopContainer(this.containerName);
+
+      // 2. Unload all models on Lemonade Server to free VRAM
+      const loadedModels = await this.getLoadedModels();
+      if (loadedModels.length > 0) {
+        console.log(`[GpuCoordinator]: Unloading all Lemonade models for VIDEOGEN phase...`);
+        for (const loaded of loadedModels) {
+          await this.unloadModel(loaded);
+        }
+      } else {
+        await this.unloadModel();
+      }
+
+      // 3. Start ComfyUI docker container if not running
+      await this.startContainer(this.comfyUiContainerName);
     }
 
     this.currentPhase = phase;
