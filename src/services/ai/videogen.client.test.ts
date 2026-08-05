@@ -30,4 +30,28 @@ describe("VideoGenClient", () => {
     const resolvedNull = instance.resolveReferencePath("non_existent_file_12345.png");
     expect(resolvedNull).toBeNull();
   });
+
+  it("should set duration on PrimitiveFloat node in workflow via updateWorkflowNodes", () => {
+    const instance = new VideoGenClient();
+    const mockWorkflow = {
+      "129": {
+        class_type: "MiniMaxH3ImageToVideo",
+        inputs: { prompt: "old prompt" }
+      },
+      "127": {
+        class_type: "RandomNoise",
+        inputs: { noise_seed: 123 }
+      },
+      "134": {
+        class_type: "PrimitiveFloat",
+        inputs: { value: 5 }
+      }
+    };
+
+    instance.updateWorkflowNodes(mockWorkflow, "New test prompt", 9999, "ref.png", 14);
+
+    expect(mockWorkflow["129"].inputs.prompt).toBe("New test prompt");
+    expect(mockWorkflow["127"].inputs.noise_seed).toBe(9999);
+    expect(mockWorkflow["134"].inputs.value).toBe(14);
+  });
 });

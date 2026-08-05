@@ -12,7 +12,7 @@ export class VideoGenClient {
       process.cwd(),
       "comfyui-minimax-h3",
       "workflows",
-      "fin-api-in-ti-minimax_h3_i2v-gguf.json"
+      "fin-api-in-ti-minimax_h3_t2v-gguf.json"
     );
   }
 
@@ -77,7 +77,8 @@ export class VideoGenClient {
     prompt: string,
     referenceImage: string | null | undefined,
     outputPath: string,
-    workflowPath?: string
+    workflowPath?: string,
+    duration?: number
   ): Promise<void> {
     // Ensure output directory exists
     await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
@@ -113,23 +114,9 @@ export class VideoGenClient {
         uploadedImageName = path.basename(referenceImage);
       }
 
-      // Inject variables into workflow JSON nodes
-      // Node 133: MiniMaxH3ImageToVideo (prompt)
-      if (workflow["133"] && workflow["133"].inputs) {
-        workflow["133"].inputs.prompt = prompt;
-      }
-      // Node 114: LoadImage (First Frame)
-      if (workflow["114"] && workflow["114"].inputs) {
-        workflow["114"].inputs.image = uploadedImageName;
-      }
-      // Node 141: LoadImage (Last Frame if present in workflow)
-      if (workflow["141"] && workflow["141"].inputs) {
-        workflow["141"].inputs.image = uploadedImageName;
-      }
-      // Node 131: RandomNoise (seed)
-      if (workflow["131"] && workflow["131"].inputs) {
-        workflow["131"].inputs.noise_seed = Math.floor(Math.random() * 1e15);
-      }
+      // Scan loaded workflow JSON to update prompt, seed, optional image parameters, and duration
+      const noiseSeed = Math.floor(Math.random() * 1e15);
+      this.updateWorkflowNodes(workflow, prompt, noiseSeed, uploadedImageName, duration);
 
       const clientId = `videogen_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
       const promptUrl = `${this.apiUrl.replace(/\/+$/, "")}/prompt`;
@@ -229,6 +216,46 @@ export class VideoGenClient {
     } catch (error) {
       console.error("[VideoGenClient generateVideo error]:", error);
       throw error;
+    }
+  }
+
+  /**
+   * Scans loaded workflow JSON to update prompt, seed, reference image, and duration parameters.
+   */
+  updateWorkflowNodes(
+    workflow: Record<string, { class_type?: string; _meta?: { title?: string }; inputs?: Record<string, unknown> }>,
+    prompt: string,
+    noiseSeed: number,
+    uploadedImageName: string,
+    duration?: number
+  ): void {
+    for (const nodeId of Object.keys(workflow)) {
+      const node = workflow[nodeId];
+      if (!node || !node.inputs) continue;
+
+      // Prompt parameter on MiniMaxH3 node (Node "129" in T2V, Node "133" in I2V)
+      if (node.class_type === "MiniMaxH3ImageToVideo" || typeof node.inputs.prompt === "string") {
+        node.inputs.prompt = prompt;
+      }
+
+      // Noise seed parameter on RandomNoise node (Node "127" in T2V, Node "131" in I2V)
+      if (node.class_type === "RandomNoise" || typeof node.inputs.noise_seed === "number") {
+        node.inputs.noise_seed = noiseSeed;
+      }
+
+      // Reference image parameter on LoadImage node (Node "114" / "141" in I2V)
+      if (node.class_type === "LoadImage" && typeof node.inputs.image === "string") {
+        node.inputs.image = uploadedImageName;
+      }
+
+      // Duration parameter on PrimitiveFloat node (Node "134" in MiniMax H3 workflow)
+      if (
+        (node.class_type === "PrimitiveFloat" || typeof node.inputs.value === "number") &&
+        duration !== undefined &&
+        duration !== null
+      ) {
+        node.inputs.value = duration;
+      }
     }
   }
 }

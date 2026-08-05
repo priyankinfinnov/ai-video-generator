@@ -17,7 +17,7 @@ export class GpuCoordinator {
 
   constructor() {
     this.containerName = process.env.FISH_SPEECH_CONTAINER || "fish-speech-s2pro";
-    this.comfyUiContainerName = process.env.COMFYUI_CONTAINER || "comfyui-minimax-h3";
+    this.comfyUiContainerName = process.env.COMFYUI_CONTAINER || "comfyui_minimax_h3_api";
     this.llmModelName = config.LLM_MODEL;
     this.imageGenModelName = config.IMAGEGEN_MODEL;
   }
@@ -93,8 +93,14 @@ export class GpuCoordinator {
       return;
     }
 
+    const checkHealth = async () => {
+      return containerName === this.comfyUiContainerName
+        ? await this.checkComfyUiHealth()
+        : await this.checkTtsHealth();
+    };
+
     let isRunning = await this.isContainerRunning(containerName);
-    let isHealthy = await this.checkTtsHealth();
+    let isHealthy = await checkHealth();
 
     if (!isRunning) {
       console.log(`[GpuCoordinator]: 🚀 Dispatching docker start for '${containerName}'...`);
@@ -112,7 +118,7 @@ export class GpuCoordinator {
       console.log(`[GpuCoordinator]: ⏳ Waiting 10s for container '${containerName}' to become healthy (Attempt ${attempts}/${maxAttempts})...`);
       await this.sleep(POLL_INTERVAL_MS);
       isRunning = await this.isContainerRunning(containerName);
-      isHealthy = await this.checkTtsHealth();
+      isHealthy = await checkHealth();
     }
 
     if (!isRunning || !isHealthy) {

@@ -503,15 +503,87 @@ export class WorkerDaemon {
       data: { status: PartAssetStatus.GENERATING }
     });
 
-    // Extract text prompt directly from videoPartAsset.prompt
+    // Extract text prompt & duration directly from videoPartAsset.prompt
+    let targetDuration: number | undefined = undefined;
     let promptText = assetForVideo.prompt || videoPart.partText;
     if (assetForVideo.prompt && assetForVideo.prompt.trim().startsWith("{")) {
       try {
         const parsed = JSON.parse(assetForVideo.prompt);
-        if (parsed.prompt) {
-          promptText = parsed.prompt;
-        } else if (parsed.script_lines_covered) {
-          promptText = parsed.script_lines_covered;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          if (parsed.target_duration !== undefined && parsed.target_duration !== null) {
+            if (typeof parsed.target_duration === "number") {
+              targetDuration = parsed.target_duration;
+            } else if (typeof parsed.target_duration === "string") {
+              const match = parsed.target_duration.match(/(\d+(?:\.\d+)?)/);
+              if (match) {
+                const parsedNum = parseFloat(match[1]);
+                if (!isNaN(parsedNum)) {
+                  targetDuration = parsedNum;
+                }
+              }
+            }
+          }
+
+          const keysToRemove = new Set([
+            "chapter",
+            "target_duration",
+            "script_lines_covered",
+            "handoff",
+            "tts_script_lines"
+          ]);
+
+          const remainingKeys = Object.keys(parsed).filter((k) => !keysToRemove.has(k));
+
+          if (remainingKeys.length === 1 && remainingKeys[0] === "prompt" && typeof parsed.prompt === "string") {
+            promptText = parsed.prompt;
+          } else {
+            const sections: string[] = [];
+            for (const [key, value] of Object.entries(parsed)) {
+              if (keysToRemove.has(key) || value === undefined || value === null) {
+                continue;
+              }
+
+              const title = key.replace(/_/g, " ").toUpperCase();
+              let contentStr = "";
+
+              if (typeof value === "string") {
+                contentStr = value;
+              } else if (Array.isArray(value)) {
+                contentStr = value
+                  .map((item) => {
+                    if (typeof item === "string") return item;
+                    if (typeof item === "object" && item !== null) {
+                      if (item.visual_description) {
+                        const timeStr = item.timestamp ? `[${item.timestamp}] ` : "";
+                        const tagStr = item.tag ? `${item.tag} ` : "";
+                        const catStr = item.category ? `(${item.category})` : "";
+                        const header = `${timeStr}${tagStr}${catStr}`.trim();
+                        const desc = item.visual_description;
+                        const sfx = item.sfx ? `. SFX: ${item.sfx}` : "";
+                        const amb = item.ambient ? `. Ambient: ${item.ambient}` : "";
+                        const mus = item.music ? `. Music: ${item.music}` : "";
+                        return `${header ? header + ": " : ""}${desc}${sfx}${amb}${mus}`;
+                      }
+                      return JSON.stringify(item);
+                    }
+                    return String(item);
+                  })
+                  .join("\n");
+              } else if (typeof value === "object") {
+                contentStr = JSON.stringify(value, null, 2);
+              } else {
+                contentStr = String(value);
+              }
+
+              if (contentStr.trim()) {
+                sections.push(`${title}:\n${contentStr}`);
+              }
+            }
+
+            if (sections.length > 0) {
+              promptText = sections.join("\n\n");
+            }
+          }
         }
       } catch {
         // Fallback to raw prompt string if JSON parsing fails
@@ -541,7 +613,9 @@ export class WorkerDaemon {
       await videoGenClient.generateVideo(
         promptText,
         refImage,
-        videoPath
+        videoPath,
+        undefined,
+        targetDuration
       );
       const durationSec = (Date.now() - startTime) / 1000;
 

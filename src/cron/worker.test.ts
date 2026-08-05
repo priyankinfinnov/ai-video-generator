@@ -323,7 +323,75 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(videoGenClient.generateVideo).toHaveBeenCalledWith(
       "Cinematic camera pan across landscape",
       "ref_video.png",
-      expect.stringContaining("vid_001_601.mp4")
+      expect.stringContaining("vid_001_601.mp4"),
+      undefined,
+      undefined
+    );
+  });
+
+  it("should strip unwanted JSON properties and convert remaining fields to multi-line text prompt for VideoGen task", async () => {
+    const { videoGenClient } = jest.requireMock("../services/ai/videogen.client");
+
+    const jsonPrompt = JSON.stringify({
+      chapter: 1,
+      target_duration: "~14s",
+      script_lines_covered: "Remove this line",
+      character_lock: "Character DNA description",
+      style_anchor: "Cartoon 16:9",
+      handoff: { match_frame: "test" },
+      tts_script_lines: "[pause] line",
+      negative_prompt: "photorealistic"
+    });
+
+    const mockVideoAsset = {
+      id: 602,
+      projectId: 9,
+      videoPartId: 402,
+      assetType: AssetType.VIDEO,
+      prompt: jsonPrompt,
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      videoPart: {
+        id: 402,
+        projectId: 9,
+        sequenceNumber: 1,
+        partText: "Testing worker JSON video prompt.",
+        assets: [],
+        project: {
+          id: 9,
+          persona: {
+            referenceImages: ["ref_video.png"],
+          },
+        },
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(mockVideoAsset);
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null);
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockVideoAsset);
+    (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
+    (prisma.videoPartAsset.count as jest.Mock).mockResolvedValue(1);
+
+    (videoGenClient.generateVideo as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 9, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(videoGenClient.generateVideo).toHaveBeenCalledWith(
+      "CHARACTER LOCK:\nCharacter DNA description\n\nSTYLE ANCHOR:\nCartoon 16:9\n\nNEGATIVE PROMPT:\nphotorealistic",
+      "ref_video.png",
+      expect.stringContaining("vid_001_602.mp4"),
+      undefined,
+      14
     );
   });
 });

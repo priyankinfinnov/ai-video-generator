@@ -10,6 +10,8 @@ The codebase follows a modular structure separated by concern:
 *   **`src/cron/`**: Background worker polling `PENDING` parts and assets, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
 *   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
 *   **`storage/`**: Local filesystem storage containing generated assets and final exports.
+*   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
+*   **`comfyui-minimax-h3/workflows/fin-api-in-t-minimax_h3_t2v-gguf.json`**: ComfyUI MiniMax H3 Text-to-Video API workflow configuration file.
 *   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
 *   **`comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
 
@@ -68,11 +70,23 @@ sequenceDiagram
         Worker->>DB: Poll for 1 VideoPartAsset with status PENDING/FAILED and assetType = IMAGE
         alt Image Asset Task Found
             Worker->>GPU: ensurePhaseEnvironment('IMAGEGEN')
-            GPU->>LocalAI: Stop Fish Speech Docker, unload non-ImageGen models & load ImageGen model (poll 10s)
+            GPU->>LocalAI: Stop Fish Speech & ComfyUI Docker, unload non-ImageGen models & load ImageGen model (poll 10s)
             Worker->>DB: Update VideoPartAsset status to GENERATING
             Worker->>LocalAI: Call ImageGen API with prompt (16:9 ratio) & reference images
             LocalAI-->>Worker: Return image file
             Worker->>Worker: Save image file (img_00X.png) & record genSec
+            Worker->>DB: Set VideoPartAsset status COMPLETED
+        end
+
+        Note over Worker,GPU: Phase 4: VideoGen Tasks (Runs only when ALL LLM, TTS & ImageGen tasks complete)
+        Worker->>DB: Poll for 1 VideoPartAsset with status PENDING/FAILED and assetType = VIDEO
+        alt Video Asset Task Found
+            Worker->>GPU: ensurePhaseEnvironment('VIDEOGEN')
+            GPU->>LocalAI: Stop Fish Speech Docker, unload Lemonade models & start ComfyUI Docker (poll 10s health check)
+            Worker->>DB: Update VideoPartAsset status to GENERATING
+            Worker->>LocalAI: Call ComfyUI API (MiniMax H3 T2V) with prompt from VideoPartAsset
+            LocalAI-->>Worker: Return video file
+            Worker->>Worker: Save video file (vid_00X_X.mp4) & record genSec
             Worker->>DB: Set VideoPartAsset status COMPLETED
         end
 
@@ -216,14 +230,16 @@ Represents visual/media assets attached to a `VideoPart`.
 
 To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
 1. **GPU Environment Coordination**: Prior to processing task workloads, `WorkerDaemon` calls `gpuCoordinator.ensurePhaseEnvironment(phase)` to dynamically allocate GPU VRAM:
-   - **LLM Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-LLM models on Lemonade Server, and loads `LLM_MODEL` with 10-second recursive verification.
-   - **TTS Phase**: Unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
-   - **ImageGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
+   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-LLM models on Lemonade Server, and loads `LLM_MODEL` with 10-second recursive verification.
+   - **TTS Phase**: Stops `comfyui-minimax-h3` Docker container, unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
+   - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
+   - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
    - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting via video prompt guidelines, and `prompt` generation for all `VideoPartAsset` entries.
    - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning.
    - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
+   - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API.
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
 4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
 5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts and assets remain saved, while failed parts/assets enter retry backoff.
-6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
+6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
