@@ -1,0 +1,144 @@
+# ComfyUI MiniMax H3 GGUF Model Management & Setup Guide
+
+This document details the exact PowerShell commands to organize your existing downloaded GGUF models, download missing VAEs & text encoders into `E:\Comfy_Data\models`, build/run the Docker container, and use the pre-configured MiniMax H3 workflows.
+
+---
+
+## Reference Repositories & Documentation
+
+- **GGUF Model Download Repo**: [molbal/MiniMax-H3-GGUF](https://huggingface.co/molbal/MiniMax-H3-GGUF)
+- **Main Model Repository**: [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)
+- **Official Prompting Guide**: [MiniMax-H3 Prompting Guide & Documentation](https://huggingface.co/MiniMaxAI/MiniMax-H3/tree/main/docs)
+
+---
+
+## Folder Structure Overview (`E:\Comfy_Data\models`)
+
+```text
+📂 E:\Comfy_Data\models\
+├── 📂 vae/
+│   ├── minimax_h3_video_vae_fp16.safetensors          (~320 MB)
+│   └── minimax_h3_audio_vae_fp32.safetensors          (~2.7 GB)
+├── 📂 diffusion_models/
+│   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB)
+│   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB)
+├── 📂 unet/
+│   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB, hard-linked)
+│   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB, hard-linked)
+└── 📂 text_encoders/
+    └── qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors   (~18 GB)
+```
+
+---
+
+## Step 1: Download or Link GGUF Models
+
+GGUF models should be present in both `diffusion_models/` and `unet/` directories so custom node loaders can discover them regardless of configuration.
+
+### Option A: Download GGUF Models via Hugging Face Hub
+
+If downloading directly from Hugging Face, use `huggingface-cli` or the `huggingface_hub` Python package, then link them to `unet/`:
+
+**Hugging Face CLI (`huggingface-cli`):**
+```powershell
+# Ensure target folders exist
+mkdir -Force E:\Comfy_Data\models\diffusion_models
+mkdir -Force E:\Comfy_Data\models\unet
+
+# Download GGUF models directly into diffusion_models
+huggingface-cli download molbal/MiniMax-H3-GGUF minimax_h3_fl2va_pruned_fp8_Q8_0.gguf --local-dir E:\Comfy_Data\models\diffusion_models
+huggingface-cli download molbal/MiniMax-H3-GGUF minimax-h3-ref2va-Q8_0.gguf --local-dir E:\Comfy_Data\models\diffusion_models
+
+# Hardlink into unet directory (Instant & 0 Extra Disk Space)
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\unet\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf" -Value "E:\Comfy_Data\models\diffusion_models\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf"
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\unet\minimax-h3-ref2va-Q8_0.gguf" -Value "E:\Comfy_Data\models\diffusion_models\minimax-h3-ref2va-Q8_0.gguf"
+```
+
+**Python `huggingface_hub` One-Liner:**
+```powershell
+python -c "from huggingface_hub import hf_hub_download; hf_hub_download(repo_id='molbal/MiniMax-H3-GGUF', filename='minimax_h3_fl2va_pruned_fp8_Q8_0.gguf', local_dir='E:\\Comfy_Data\\models\\diffusion_models')"
+```
+
+### Option B: Hard Link Already Downloaded GGUF Models (HF Cache)
+
+If you already downloaded models via Hugging Face Hub cache (`E:\Hugging-Face-Models\hub\models--molbal--MiniMax-H3-GGUF`), run these PowerShell commands:
+
+```powershell
+# Create target folders
+mkdir -Force E:\Comfy_Data\models\diffusion_models
+mkdir -Force E:\Comfy_Data\models\unet
+
+# Hard Link to diffusion_models & unet (Instant & 0 Extra Disk Space — Recommended)
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\diffusion_models\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf" -Value "E:\Hugging-Face-Models\hub\models--molbal--MiniMax-H3-GGUF\snapshots\54aa79791c95c3e7a4ef8a973173be92f13145a9\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf"
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\diffusion_models\minimax-h3-ref2va-Q8_0.gguf" -Value "E:\Hugging-Face-Models\hub\models--molbal--MiniMax-H3-GGUF\snapshots\afff38174765f6c8e329dd8054d97a7139545907\minimax-h3-ref2va-Q8_0.gguf"
+
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\unet\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf" -Value "E:\Hugging-Face-Models\hub\models--molbal--MiniMax-H3-GGUF\snapshots\54aa79791c95c3e7a4ef8a973173be92f13145a9\minimax_h3_fl2va_pruned_fp8_Q8_0.gguf"
+New-Item -ItemType HardLink -Path "E:\Comfy_Data\models\unet\minimax-h3-ref2va-Q8_0.gguf" -Value "E:\Hugging-Face-Models\hub\models--molbal--MiniMax-H3-GGUF\snapshots\afff38174765f6c8e329dd8054d97a7139545907\minimax-h3-ref2va-Q8_0.gguf"
+```
+
+---
+
+## Step 2: Download Missing VAEs & Text Encoders
+
+Run these PowerShell commands to download the missing VAEs and Qwen3-VL text encoder:
+
+```powershell
+# 1. Ensure target folders exist
+mkdir -Force E:\Comfy_Data\models\vae
+mkdir -Force E:\Comfy_Data\models\text_encoders
+
+# 2. Download Video VAE (~320 MB)
+cd E:\Comfy_Data\models\vae
+curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors
+
+# 3. Download Audio VAE (~2.7 GB)
+cd E:\Comfy_Data\models\vae
+curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors
+
+# 4. Download Qwen3-VL 32B Text Encoder (~18 GB)
+cd E:\Comfy_Data\models\text_encoders
+curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors
+```
+
+---
+
+## Step 3: Build & Launch Docker Container
+
+Build and start the container with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`):
+
+```powershell
+cd "E:\Video creation\comfyui-minimax-h3"
+
+# First time build & launch
+docker compose up -d --build
+
+# To restart an existing container:
+docker compose restart
+```
+
+---
+
+## Pre-installed Custom Nodes
+
+The Docker container environment (`Dockerfile`) comes pre-packaged with all custom nodes required for MiniMax H3:
+
+1. **[ComfyUI-GGUF](https://github.com/molbal/ComfyUI-GGUF)** (by `molbal`): Provides `UnetLoaderGGUFDynamicVRAM` and GGUF quantization loading.
+2. **[ComfyUI-VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite)** (by `Kosinkadink`): Provides video output nodes (`CreateVideo`, `SaveVideo`, `GetVideoComponents`).
+3. **[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes)** (by `kijai`): Provides `ResolutionSelector` and image manipulation nodes.
+4. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
+
+---
+
+## Pre-configured Workflows (`workflows/` directory)
+
+The following ready-to-use workflows are included in `E:\Video creation\comfyui-minimax-h3\workflows`:
+
+| Workflow File | Description | Target Model |
+| :--- | :--- | :--- |
+| `minimax_h3_t2v-gguf.json` | Interactive Text-to-Video Workflow | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `minimax_h3_i2v-gguf.json` | Interactive Image-to-Video Workflow | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `minimax_h3_ref2v-gguf.json` | Interactive Reference-to-Video Workflow | `minimax-h3-ref2va-Q8_0.gguf` |
+| `fin-api-in-t-minimax_h3_t2v-gguf.json` | Text-to-Video API Format (`POST /prompt`) | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `fin-api-in-t2i-minimax_h3_i2v-gguf.json` | Image-to-Video API Format (`POST /prompt`) | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+
+---
