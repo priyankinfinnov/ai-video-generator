@@ -127,8 +127,9 @@ The Docker container environment (`Dockerfile`) comes pre-packaged with all cust
 3. **[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes)** (by `kijai`): Provides `ResolutionSelector`, `Patch Sage Attention KJ` (`PathchSageAttentionKJ`), and `EasyCache` (`nodes_easycache.py`).
 4. **[ComfyUI-SolAttn_triton](https://github.com/kijai/ComfyUI-SolAttn_triton)** (by `kijai`): Provides `Patch Sol-Attn` (`SolAttnPatch`) for Triton GPU kernel attention acceleration.
 5. **[ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager)** (by `ltdrdata`): Pre-installed and enabled with `--enable-manager` for searching, managing, and updating nodes via Web UI.
-6. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
-7. **Triton & SageAttention**: Pre-installed Python libraries (`triton 3.1.0` & `sageattention`) with persistent GPU kernel caching (`triton_cache` volume).
+6. **[ComfyUI-MiniMaxH3-Easy](https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy)** (by `nkxx188`): Provides unified input nodes and simplified workflow management for MiniMax H3 generation.
+7. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
+8. **Triton & SageAttention**: Pre-installed Python libraries (`triton 3.1.0` & `sageattention`) with persistent GPU kernel caching (`triton_cache` volume).
 
 ---
 

@@ -69,6 +69,10 @@ RUN git clone https://github.com/kijai/ComfyUI-SolAttn_triton.git /app/ComfyUI/c
 RUN git clone https://github.com/ltdrdata/ComfyUI-Manager.git /app/ComfyUI/custom_nodes/ComfyUI-Manager \
     && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt || true; fi
 
+# 6g. ComfyUI-MiniMaxH3-Easy (Unified inputs & simplified MiniMax H3 workflow nodes)
+RUN git clone https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt || true; fi
+
 # Step 7: Expose API port
 EXPOSE 8188
 
