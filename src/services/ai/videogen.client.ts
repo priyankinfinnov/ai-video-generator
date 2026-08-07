@@ -12,7 +12,7 @@ export class VideoGenClient {
       process.cwd(),
       "comfyui-minimax-h3",
       "workflows",
-      "fin-api-in-ti-minimax_h3_t2v-gguf.json"
+      "fin-api-cache-in-ti-minimax_h3_t2v-gguf.json"
     );
   }
 

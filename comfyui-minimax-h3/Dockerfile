@@ -40,7 +40,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
     timm \
     diffusers \
     torchaudio \
-    torchvision
+    torchvision \
+    triton \
+    sageattention
 
 # Step 6: Install Required Custom Nodes for MiniMax-H3-GGUF Workflows
 
@@ -55,12 +57,20 @@ RUN git clone https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git /app/C
 # 6c. ComfyUI-Custom-Scripts (Provides ComfyMathExpression and extra node helpers)
 RUN git clone https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git /app/ComfyUI/custom_nodes/ComfyUI-Custom-Scripts || true
 
-# 6d. ComfyUI-KJNodes (Provides ResolutionSelector and image processing nodes)
+# 6d. ComfyUI-KJNodes (Provides ResolutionSelector, Patch Sage Attention KJ, and EasyCache nodes)
 RUN git clone https://github.com/kijai/ComfyUI-KJNodes.git /app/ComfyUI/custom_nodes/ComfyUI-KJNodes \
     && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt || true; fi
+
+# 6e. ComfyUI-SolAttn_triton (Provides Patch Sol-Attn Triton GPU kernel attention acceleration)
+RUN git clone https://github.com/kijai/ComfyUI-SolAttn_triton.git /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt || true; fi
+
+# 6f. ComfyUI-Manager (Allows installing & updating custom nodes directly via Web UI)
+RUN git clone https://github.com/ltdrdata/ComfyUI-Manager.git /app/ComfyUI/custom_nodes/ComfyUI-Manager \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt || true; fi
 
 # Step 7: Expose API port
 EXPOSE 8188
 
-# Step 8: Entrypoint command to start ComfyUI with high VRAM optimization
-CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--highvram", "--enable-dynamic-vram"]
+# Step 8: Entrypoint command to start ComfyUI with manager enabled and high VRAM optimization
+CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--disable-pinned-memory", "--fp16-intermediates"]

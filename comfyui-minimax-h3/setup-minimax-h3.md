@@ -104,7 +104,7 @@ curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_enc
 
 ## Step 3: Build & Launch Docker Container
 
-Build and start the container with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`):
+Build and start the container with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`) and memory pinning disabled (`--disable-pinned-memory` to prevent Linux kernel OOM kills during 15s video generations):
 
 ```powershell
 cd "E:\Video creation\comfyui-minimax-h3"
@@ -118,14 +118,17 @@ docker compose restart
 
 ---
 
-## Pre-installed Custom Nodes
+## Pre-installed Custom Nodes & Acceleration Libraries
 
-The Docker container environment (`Dockerfile`) comes pre-packaged with all custom nodes required for MiniMax H3:
+The Docker container environment (`Dockerfile`) comes pre-packaged with all custom nodes and GPU kernel acceleration libraries required for MiniMax H3:
 
 1. **[ComfyUI-GGUF](https://github.com/molbal/ComfyUI-GGUF)** (by `molbal`): Provides `UnetLoaderGGUFDynamicVRAM` and GGUF quantization loading.
 2. **[ComfyUI-VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite)** (by `Kosinkadink`): Provides video output nodes (`CreateVideo`, `SaveVideo`, `GetVideoComponents`).
-3. **[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes)** (by `kijai`): Provides `ResolutionSelector` and image manipulation nodes.
-4. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
+3. **[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes)** (by `kijai`): Provides `ResolutionSelector`, `Patch Sage Attention KJ` (`PathchSageAttentionKJ`), and `EasyCache` (`nodes_easycache.py`).
+4. **[ComfyUI-SolAttn_triton](https://github.com/kijai/ComfyUI-SolAttn_triton)** (by `kijai`): Provides `Patch Sol-Attn` (`SolAttnPatch`) for Triton GPU kernel attention acceleration.
+5. **[ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager)** (by `ltdrdata`): Pre-installed and enabled with `--enable-manager` for searching, managing, and updating nodes via Web UI.
+6. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
+7. **Triton & SageAttention**: Pre-installed Python libraries (`triton 3.1.0` & `sageattention`) with persistent GPU kernel caching (`triton_cache` volume).
 
 ---
 
@@ -133,12 +136,14 @@ The Docker container environment (`Dockerfile`) comes pre-packaged with all cust
 
 The following ready-to-use workflows are included in `E:\Video creation\comfyui-minimax-h3\workflows`:
 
-| Workflow File | Description | Target Model |
-| :--- | :--- | :--- |
-| `minimax_h3_t2v-gguf.json` | Interactive Text-to-Video Workflow | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
-| `minimax_h3_i2v-gguf.json` | Interactive Image-to-Video Workflow | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
-| `minimax_h3_ref2v-gguf.json` | Interactive Reference-to-Video Workflow | `minimax-h3-ref2va-Q8_0.gguf` |
-| `fin-api-in-t-minimax_h3_t2v-gguf.json` | Text-to-Video API Format (`POST /prompt`) | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
-| `fin-api-in-t2i-minimax_h3_i2v-gguf.json` | Image-to-Video API Format (`POST /prompt`) | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| Workflow File | Description | Optimization Chain | Target Model |
+| :--- | :--- | :--- | :--- |
+| `fin-api-cache-in-ti-minimax_h3_t2v-gguf.json` | Optimized Image-to-Video API Format (`POST /prompt`) | **SageAttention ➔ SolAttn ➔ EasyCache (~3x Speedup)** | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `fin-api-in-ti-minimax_h3_t2v-gguf.json` | Standard Image-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `fin-api-in-t-minimax_h3_t2v-gguf.json` | Text-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `fin-api-in-t2i-minimax_h3_i2v-gguf.json` | Image-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `minimax_h3_t2v-gguf.json` | Interactive Text-to-Video Workflow | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `minimax_h3_i2v-gguf.json` | Interactive Image-to-Video Workflow | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
+| `minimax_h3_ref2v-gguf.json` | Interactive Reference-to-Video Workflow | Standard | `minimax-h3-ref2va-Q8_0.gguf` |
 
 ---

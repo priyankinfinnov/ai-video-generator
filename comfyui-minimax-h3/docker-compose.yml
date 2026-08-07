@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     container_name: comfyui_minimax_h3_api
     restart: unless-stopped
+    shm_size: '8g'
+    ipc: host
     ports:
       - "8188:8188"
     volumes:
@@ -13,14 +15,31 @@ services:
       # Preserve generated output and input assets on host
       - E:/Comfy_Data/output:/app/ComfyUI/output
       - E:/Comfy_Data/input:/app/ComfyUI/input
+      # Caching for HuggingFace, PyTorch, CUDA, & Triton kernel compilations
+      - huggingface_cache:/root/.cache/huggingface
+      - torch_cache:/root/.cache/torch
+      - nv_cache:/root/.nv
+      - triton_cache:/root/.triton
+    tmpfs:
+      # Intermediate ComfyUI generation frames written directly to RAM disk (0 disk latency)
+      - /app/ComfyUI/temp:exec,mode=777,size=4G
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
               count: all
-              capabilities: [ gpu ]
-    command: python main.py --listen 0.0.0.0 --port 8188 --highvram --enable-dynamic-vram
+              capabilities: [ gpu, utility, compute ]
+    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --disable-pinned-memory --fp16-intermediates
     environment:
-      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --highvram --enable-dynamic-vram
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --disable-pinned-memory --fp16-intermediates
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - CUDA_MODULE_LOADING=LAZY
+      - PYTHONUNBUFFERED=1
+
+volumes:
+  huggingface_cache:
+  torch_cache:
+  nv_cache:
+  triton_cache:
 
