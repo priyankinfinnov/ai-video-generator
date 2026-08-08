@@ -283,7 +283,6 @@ describe("PipelineService", () => {
           sequenceNumber: 1,
           partText: "Sentence one. Sentence two.",
           ttsText: "Sentence one. Sentence two.",
-          chapterPrompt: null,
           audioStatus: PartAssetStatus.PENDING,
         },
       });
@@ -295,7 +294,6 @@ describe("PipelineService", () => {
           sequenceNumber: 2,
           partText: "Sentence three. Sentence four.",
           ttsText: "Sentence three. Sentence four. [S2 Pro Formatted]",
-          chapterPrompt: null,
           audioStatus: PartAssetStatus.PENDING,
         },
       });
@@ -372,13 +370,18 @@ describe("PipelineService", () => {
     });
 
     it("should load writing DNA, script prompt, visual DNA, and video prompt files when paths exist in persona", async () => {
-      jest.spyOn(fs, "existsSync").mockReturnValue(true);
-      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown) => {
+      const originalExistsSync1 = fs.existsSync;
+      const originalReadFileSync1 = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (typeof p === "string" && p.includes("storage/personas/1/")) return true;
+        return originalExistsSync1(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown, options?: unknown) => {
         if (path === "storage/personas/1/writing_dna.md") return "Writing DNA text content.";
         if (path === "storage/personas/1/script_prompt.md") return "Script prompt text content.";
         if (path === "storage/personas/1/visual_dna.md") return "Visual DNA text content.";
         if (path === "storage/personas/1/video_prompt.md") return "Video prompt text content.";
-        return "";
+        return originalReadFileSync1(path as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
       });
 
       const mockPersona = {
@@ -437,14 +440,19 @@ describe("PipelineService", () => {
   });
 
   describe("planVideoAssetsForProject", () => {
-    it("should plan and create video assets for all parts of a project using chapterPrompt and audioDuration", async () => {
+    it("should plan and create video assets for all parts of a project using LLM generated video chapters and audioDuration", async () => {
+      const mockPersona = {
+        id: 1,
+        videoPromptPath: "mock_video_prompt.txt",
+        visualDnaPath: null,
+      };
+
       const mockParts = [
         {
           id: 101,
           projectId: 50,
           sequenceNumber: 1,
           partText: "Part 1 text",
-          chapterPrompt: JSON.stringify({ prompt: "Scene 1 visual" }),
           audioDuration: 6.5,
           assets: [],
         },
@@ -452,9 +460,22 @@ describe("PipelineService", () => {
 
       const mockProject = {
         id: 50,
-        persona: null,
+        persona: mockPersona,
         parts: mockParts,
+        generatedScript: "Part 1 text",
       };
+
+      const originalExistsSync2 = fs.existsSync;
+      const originalReadFileSync2 = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (p === "mock_video_prompt.txt") return true;
+        return originalExistsSync2(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((p: unknown, options?: unknown) => {
+        if (p === "mock_video_prompt.txt") return "Mock prompt guidelines";
+        return originalReadFileSync2(p as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+      (llmClient.generateVideoChapters as jest.Mock).mockResolvedValue([{ prompt: "Scene 1 visual" }]);
 
       (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
       (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({
@@ -478,6 +499,8 @@ describe("PipelineService", () => {
           status: PartAssetStatus.PENDING,
         },
       });
+
+      jest.restoreAllMocks();
     });
   });
 });

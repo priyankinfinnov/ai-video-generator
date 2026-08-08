@@ -141,7 +141,6 @@ export class PipelineService {
               sequenceNumber: index + 1,
               partText,
               ttsText,
-              chapterPrompt: null,
               audioStatus: PartAssetStatus.PENDING,
             },
           });
@@ -265,15 +264,11 @@ export class PipelineService {
     let createdCount = 0;
     for (let i = 0; i < project.parts.length; i++) {
       const part = project.parts[i];
-      let chapterPromptStr = part.chapterPrompt;
+      let chapterPromptStr: string | null = null;
 
       if (generatedVideoChapters && generatedVideoChapters.length > i) {
         const chapterObj = generatedVideoChapters[i];
         chapterPromptStr = JSON.stringify(chapterObj);
-        await prisma.videoPart.update({
-          where: { id: part.id },
-          data: { chapterPrompt: chapterPromptStr },
-        });
       }
 
       const hasVideoAsset = part.assets.some((a) => a.assetType === AssetType.VIDEO);
