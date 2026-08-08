@@ -504,11 +504,11 @@ Rules:
           messages: [
             {
               role: "system",
-              content: `You are an expert video animator and prompt engineer. Your job is to take a video script and break it down into chapter video animation prompts strictly matching the guidelines and schema provided. Return ONLY a valid JSON array of chapter objects. Do not include markdown formatting or commentary.`,
+              content: `You are an expert video animator and prompt engineer. Your job is to take pre-split script chapters with defined durations and generate chapter video animation prompts strictly matching the guidelines and schema provided. Return ONLY a valid JSON array of chapter objects. Do not include markdown formatting or commentary.`,
             },
             {
               role: "user",
-              content: `Script:\n${script}\n\nGuidelines and JSON Schema:\n${videoPromptGuidelines}`,
+              content: `Pre-Split Script Chapters:\n${script}\n\nGuidelines and JSON Schema:\n${videoPromptGuidelines}`,
             },
           ],
           temperature: 0.5,

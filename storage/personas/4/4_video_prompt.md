@@ -4,28 +4,20 @@ Build the flow from scratch using the locked character as the only on-screen fig
 
 ---
 
-## Chapter splitting
+## Pre-Split Script Chapters & Defined Durations
 
-The video model generates up to 15 seconds per clip. Working ceiling is 14 seconds per chapter.
+Chapter splitting is handled prior to this step. The input passed to this prompt run consists of already pre-split script chapters, each with an assigned chapter sequence number, script text, and defined duration (in seconds, e.g. based on generated audio).
 
-| Script duration | Total chapters | Per-chapter target |
-| :--- | :--- | :--- |
-| **30s** | 2 | ~14s + ~16s (or 2 × ~15s) |
-| **60s** | 4 | ~14s each |
-| **90s** | 6 | ~14s each |
-| **2 min** | 9 | ~13–14s each |
-| **3 min** | 14 | ~14s each |
-| **5 min** | 23 | ~14s each |
-| **7 min** | 32 | ~14s each |
-| **10 min** | 46 | ~14s each |
-
-> **Note:** 15s is the absolute model ceiling — never exceed.
+**Rules:**
+- Do **not** split or combine chapters. Maintain a strict 1-to-1 mapping with the input pre-split chapters provided.
+- Do **not** dictate or alter the duration of each chapter. Respect and use the exact defined duration provided for each chapter when rendering the JSON output (setting `"target_duration"` to the defined duration provided).
+- Ensure all visual beat timestamps within a chapter fit within that chapter's defined duration (working clip ceiling is up to 15s per video model generation).
 
 ---
 
 ## Beat density and rhythm WITHIN a chapter
 
-Each ~14s chapter contains 4–6 beats with mixed durations:
+Each chapter contains beats with mixed durations proportional to its defined duration (e.g. 4–6 beats for a ~14s chapter):
 
 - **DAILY ACTION beats (~3–5s):** Character doing relatable everyday things (scrolling phone, sitting at desk, walking down street, lying in bed, drinking coffee)
 - **HERO beats (~2–3s):** Character facing camera in confident standing pose, slight smile, addressing viewer directly
@@ -84,8 +76,8 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
 [
   {
     "chapter": 1,
-    "target_duration": "~14s",
-    "script_lines_covered": "[exact script text this chapter visualizes (REFERENCE ONLY — DO NOT include in video model submission)]",
+    "target_duration": "[exact defined duration provided for this chapter, e.g. '12.5s' or '~14s']",
+    "script_lines_covered": "[exact pre-split script text passed for this chapter (REFERENCE ONLY — DO NOT include in video model submission)]",
     "character_lock": "[Full creation-prompt prose from STATE 1, pasted word-for-word, including the locked face DNA, hair, neck, body, outfit, pose. End with: Reference image: STICKMAN_ref.png — attached to this video model submission.]",
     "style_anchor": "Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.",
     "environment_lock": "Pure white #FFFFFF background throughout — completely empty, no environment, no scenery, no shadows on the ground. Only props the character is actively interacting with appear in frame, rendered in the same cell-shaded cartoon style as the body.",

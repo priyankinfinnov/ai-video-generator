@@ -253,7 +253,12 @@ export class PipelineService {
         videoPromptGuidelines += videoPrompt;
       }
 
-      const scriptToPass = project.generatedScript || project.parts.map((p) => p.partText).join(" ");
+      const scriptToPass = project.parts
+        .map((p) => {
+          const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${p.audioDuration.toFixed(1)}s` : "defined duration";
+          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}`;
+        })
+        .join("\n\n");
       try {
         generatedVideoChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
       } catch (err) {
