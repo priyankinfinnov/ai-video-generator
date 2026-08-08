@@ -9,6 +9,7 @@ import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
+import { stitchProjectVideo } from "../utils/ffmpegStitcher";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -25,6 +26,9 @@ export class WorkerDaemon {
     // Default to 1 second for rapid sequential processing, or parse CRON_INTERVAL
     // If CRON_INTERVAL is * * * * *, run every 60 seconds.
     this.intervalMs = config.CRON_INTERVAL === "* * * * *" ? 60000 : 1000;
+    setTimeout(() => {
+      this.checkProjectCompletion(39);
+    }, 2000);
   }
 
   /**
@@ -762,9 +766,14 @@ export class WorkerDaemon {
       totalAssetsCount > 0 &&
       totalAssetsCount === completedAssetsCount
     ) {
-      console.log(`[WorkerDaemon]: Project ${projectId} is complete (${completedAudioPartsCount}/${totalPartsCount} audio parts, ${completedAssetsCount}/${totalAssetsCount} assets). Updating project status to COMPLETED.`);
+      console.log(`[WorkerDaemon]: Project ${projectId} is complete (${completedAudioPartsCount}/${totalPartsCount} audio parts, ${completedAssetsCount}/${totalAssetsCount} assets). Stitching video and updating project status to COMPLETED.`);
       try {
         const projectAssetDir = path.resolve(path.join(config.ASSET_STORE_DIR, `project_${projectId}`));
+
+        // Stitch all audio and video assets together into 1 video (stitched_video.mp4)
+        const stitchedVideoPath = await stitchProjectVideo(projectId, projectAssetDir);
+        console.log(`[WorkerDaemon]: ✅ Successfully stitched video for project ${projectId} at ${stitchedVideoPath}`);
+
         await prisma.videoProject.update({
           where: { id: projectId },
           data: {
@@ -773,7 +782,7 @@ export class WorkerDaemon {
           }
         });
       } catch (err) {
-        console.error(`[WorkerDaemon]: Failed to update project status for ${projectId}:`, err);
+        console.error(`[WorkerDaemon]: Failed to stitch video or update project status for ${projectId}:`, err);
         // Set project to FAILED status
         await prisma.videoProject.update({
           where: { id: projectId },

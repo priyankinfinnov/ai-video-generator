@@ -32,6 +32,7 @@ export interface Config {
   ASSET_STORE_DIR: string;
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
+  FFMPEG_PATH: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -63,6 +64,7 @@ export const config: Config = {
   ASSET_STORE_DIR: getEnvFallback("ASSET_STORE_DIR", "./storage/assets"),
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),
+  FFMPEG_PATH: getEnvFallback("FFMPEG_PATH", "ffmpeg"),
 };
 
 // Ensure storage directories exist
