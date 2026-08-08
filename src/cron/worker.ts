@@ -26,6 +26,9 @@ export class WorkerDaemon {
     // Default to 1 second for rapid sequential processing, or parse CRON_INTERVAL
     // If CRON_INTERVAL is * * * * *, run every 60 seconds.
     this.intervalMs = config.CRON_INTERVAL === "* * * * *" ? 60000 : 1000;
+    // setTimeout(() => {
+    //   this.checkProjectCompletion(39);
+    // }, 2000);
   }
 
   /**
@@ -771,11 +774,26 @@ export class WorkerDaemon {
         const stitchedVideoPath = await stitchProjectVideo(projectId, projectAssetDir);
         console.log(`[WorkerDaemon]: ✅ Successfully stitched video for project ${projectId} at ${stitchedVideoPath}`);
 
+        const audioAggregation = await prisma.videoPart.aggregate({
+          where: { projectId },
+          _sum: { audioGenSec: true }
+        });
+
+        const assetAggregation = await prisma.videoPartAsset.aggregate({
+          where: { projectId },
+          _sum: { genSec: true }
+        });
+
+        const totalAudioGenSec = audioAggregation?._sum?.audioGenSec ?? 0;
+        const totalVideoGenSec = assetAggregation?._sum?.genSec ?? 0;
+
         await prisma.videoProject.update({
           where: { id: projectId },
           data: {
             status: VideoProjectStatus.COMPLETED,
-            exportDirectory: projectAssetDir
+            exportDirectory: projectAssetDir,
+            totalAudioGenSec,
+            totalVideoGenSec
           }
         });
       } catch (err) {

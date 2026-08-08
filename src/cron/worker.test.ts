@@ -13,12 +13,14 @@ jest.mock("../config/db", () => ({
       findMany: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
+      aggregate: jest.fn().mockResolvedValue({ _sum: { audioGenSec: 10.5 } }),
     },
     videoPartAsset: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
+      aggregate: jest.fn().mockResolvedValue({ _sum: { genSec: 25.0 } }),
     },
     videoProject: {
       findFirst: jest.fn(),
@@ -91,6 +93,8 @@ describe("WorkerDaemon Phased Execution", () => {
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPart.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPart.aggregate as jest.Mock).mockResolvedValue({ _sum: { audioGenSec: 10.5 } });
+    (prisma.videoPartAsset.aggregate as jest.Mock).mockResolvedValue({ _sum: { genSec: 25.0 } });
     process.env.MOCK_AI = "true";
   });
 
@@ -239,6 +243,8 @@ describe("WorkerDaemon Phased Execution", () => {
       data: {
         status: VideoProjectStatus.COMPLETED,
         exportDirectory: expect.stringContaining("project_6"),
+        totalAudioGenSec: 10.5,
+        totalVideoGenSec: 25.0,
       },
     });
   });
