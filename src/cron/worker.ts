@@ -152,6 +152,36 @@ export class WorkerDaemon {
       return true;
     }
 
+    // 1b. Check for projects in VIDEO_PLANNING_PENDING status requiring LLM video planning
+    const pendingPlanningProject = await prisma.videoProject.findFirst({
+      where: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING },
+      orderBy: { createdAt: "asc" }
+    });
+
+    if (pendingPlanningProject) {
+      console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Planning video assets for Project ${pendingPlanningProject.id}.`);
+      try {
+        await gpuCoordinator.ensurePhaseEnvironment("LLM");
+        await prisma.videoProject.update({
+          where: { id: pendingPlanningProject.id },
+          data: { status: VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS }
+        });
+        await pipelineService.planVideoAssetsForProject(pendingPlanningProject.id);
+        await prisma.videoProject.update({
+          where: { id: pendingPlanningProject.id },
+          data: { status: VideoProjectStatus.VIDEO_PLANNING_COMPLETED }
+        });
+        await prisma.videoProject.update({
+          where: { id: pendingPlanningProject.id },
+          data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+        });
+        console.log(`[WorkerDaemon]: ✅ [LLM COMPLETED] Video assets planned for Project ${pendingPlanningProject.id}.`);
+      } catch (err) {
+        console.error(`[WorkerDaemon]: ❌ [LLM ERROR] Failed to plan video assets for project ${pendingPlanningProject.id}:`, err);
+      }
+      return true;
+    }
+
     // 1b. Check for VideoPartAssets missing a prompt (prompt is null/empty and asset generation is pending/failed)
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
@@ -260,7 +290,16 @@ export class WorkerDaemon {
     await prisma.videoProject.updateMany({
       where: {
         id: partForTts.projectId,
-        status: { notIn: [VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS, VideoProjectStatus.COMPLETED, VideoProjectStatus.FAILED] }
+        status: {
+          notIn: [
+            VideoProjectStatus.VIDEO_PLANNING_PENDING,
+            VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
+            VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
+            VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.COMPLETED,
+            VideoProjectStatus.FAILED
+          ]
+        }
       },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
     });
@@ -317,8 +356,11 @@ export class WorkerDaemon {
       });
 
       if (totalPartsCount > 0 && totalPartsCount === completedAudioPartsCount) {
-        console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for Project ${partForTts.projectId}. Planning video assets...`);
-        await pipelineService.planVideoAssetsForProject(partForTts.projectId);
+        console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for Project ${partForTts.projectId}. Setting project status to VIDEO_PLANNING_PENDING...`);
+        await prisma.videoProject.update({
+          where: { id: partForTts.projectId },
+          data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
+        });
       }
     } catch (err) {
       console.error(`[WorkerDaemon]: ❌ [TTS ERROR] Audio generation failed for Part ${partForTts.id}:`, err);
@@ -398,7 +440,16 @@ export class WorkerDaemon {
     await prisma.videoProject.updateMany({
       where: {
         id: videoPart.projectId,
-        status: { notIn: [VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS, VideoProjectStatus.COMPLETED, VideoProjectStatus.FAILED] }
+        status: {
+          notIn: [
+            VideoProjectStatus.VIDEO_PLANNING_PENDING,
+            VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
+            VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
+            VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.COMPLETED,
+            VideoProjectStatus.FAILED
+          ]
+        }
       },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
     });
@@ -512,7 +563,16 @@ export class WorkerDaemon {
     await prisma.videoProject.updateMany({
       where: {
         id: videoPart.projectId,
-        status: { notIn: [VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS, VideoProjectStatus.COMPLETED, VideoProjectStatus.FAILED] }
+        status: {
+          notIn: [
+            VideoProjectStatus.VIDEO_PLANNING_PENDING,
+            VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
+            VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
+            VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.COMPLETED,
+            VideoProjectStatus.FAILED
+          ]
+        }
       },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
     });

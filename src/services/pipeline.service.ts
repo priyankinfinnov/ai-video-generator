@@ -87,26 +87,9 @@ export class PipelineService {
         data: { status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS },
       });
 
-      if (!persona.videoPromptPath || !fs.existsSync(persona.videoPromptPath)) {
-        throw new Error(`Persona video prompt path "${persona.videoPromptPath}" does not exist or is missing`);
-      }
-
-      let videoPromptGuidelines = "";
-      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
-        const visualDna = fs.readFileSync(persona.visualDnaPath, "utf-8");
-        videoPromptGuidelines += `Visual DNA Guidelines:\n${visualDna}\n\n`;
-      }
-
-      const videoPrompt = fs.readFileSync(persona.videoPromptPath, "utf-8");
-      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
-        videoPromptGuidelines += `Video Prompt Guidelines:\n${videoPrompt}`;
-      } else {
-        videoPromptGuidelines += videoPrompt;
-      }
-
       const partsSplittingStart = Date.now();
-      const chapters = await llmClient.generateVideoChapters(generatedScript, videoPromptGuidelines);
-      if (!chapters || chapters.length === 0) {
+      const splitChapters = await llmClient.splitScriptIntoChapters(generatedScript);
+      if (!splitChapters || splitChapters.length === 0) {
         throw new Error("Generated script could not be split into any video chapters");
       }
       const partsSplittingSec = (Date.now() - partsSplittingStart) / 1000;
@@ -127,7 +110,7 @@ export class PipelineService {
 
       const ttsRewriteStart = Date.now();
       const ttsScript = await llmClient.rewriteTextForTts(generatedScript);
-      const chaptersWithTts = llmClient.alignTtsToChapters(chapters, ttsScript);
+      const chaptersWithTts = llmClient.alignTtsToChapters(splitChapters, ttsScript);
       const ttsRewriteSec = (Date.now() - ttsRewriteStart) / 1000;
 
       await prisma.videoProject.update({
@@ -138,7 +121,7 @@ export class PipelineService {
         },
       });
 
-      // Step 4: Parts & Assets DB Creation
+      // Step 4: Parts DB Creation
       await prisma.videoProject.update({
         where: { id: projectId },
         data: { status: VideoProjectStatus.PARTS_CREATION_IN_PROGRESS },
@@ -147,7 +130,7 @@ export class PipelineService {
       const partsCreationStart = Date.now();
       await prisma.$transaction(
         chaptersWithTts.map((chapterObj, index) => {
-          const partText = chapterObj.script_lines_covered || generatedScript;
+          const partText = chapterObj.text || generatedScript;
           const ttsText: string = typeof chapterObj.tts_script_lines === "string" && chapterObj.tts_script_lines
             ? chapterObj.tts_script_lines
             : partText;
@@ -158,7 +141,7 @@ export class PipelineService {
               sequenceNumber: index + 1,
               partText,
               ttsText,
-              chapterPrompt: JSON.stringify(chapterObj),
+              chapterPrompt: null,
               audioStatus: PartAssetStatus.PENDING,
             },
           });
@@ -174,7 +157,7 @@ export class PipelineService {
         },
       });
 
-      return { project: finalProject, partsCount: chapters.length };
+      return { project: finalProject, partsCount: splitChapters.length };
     } catch (error) {
       console.error(`Pipeline failure for project ${projectId}:`, error);
 
@@ -241,16 +224,58 @@ export class PipelineService {
    * Plans and inserts video generation assets (VideoPartAsset) for all completed audio parts of a project.
    */
   async planVideoAssetsForProject(projectId: number): Promise<number> {
-    const parts = await prisma.videoPart.findMany({
-      where: { projectId },
-      include: { assets: true },
-      orderBy: { sequenceNumber: "asc" },
+    const project = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+      include: {
+        persona: true,
+        parts: {
+          include: { assets: true },
+          orderBy: { sequenceNumber: "asc" },
+        },
+      },
     });
 
-    if (parts.length === 0) return 0;
+    if (!project || !project.parts || project.parts.length === 0) return 0;
+
+    const persona = project.persona;
+    let generatedVideoChapters: Array<Record<string, unknown>> = [];
+
+    if (persona && persona.videoPromptPath && fs.existsSync(persona.videoPromptPath)) {
+      let videoPromptGuidelines = "";
+      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+        const visualDna = fs.readFileSync(persona.visualDnaPath, "utf-8");
+        videoPromptGuidelines += `Visual DNA Guidelines:\n${visualDna}\n\n`;
+      }
+
+      const videoPrompt = fs.readFileSync(persona.videoPromptPath, "utf-8");
+      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+        videoPromptGuidelines += `Video Prompt Guidelines:\n${videoPrompt}`;
+      } else {
+        videoPromptGuidelines += videoPrompt;
+      }
+
+      const scriptToPass = project.generatedScript || project.parts.map((p) => p.partText).join(" ");
+      try {
+        generatedVideoChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
+      } catch (err) {
+        console.error(`[PipelineService]: Warning: generateVideoChapters failed for project ${projectId}:`, err);
+      }
+    }
 
     let createdCount = 0;
-    for (const part of parts) {
+    for (let i = 0; i < project.parts.length; i++) {
+      const part = project.parts[i];
+      let chapterPromptStr = part.chapterPrompt;
+
+      if (generatedVideoChapters && generatedVideoChapters.length > i) {
+        const chapterObj = generatedVideoChapters[i];
+        chapterPromptStr = JSON.stringify(chapterObj);
+        await prisma.videoPart.update({
+          where: { id: part.id },
+          data: { chapterPrompt: chapterPromptStr },
+        });
+      }
+
       const hasVideoAsset = part.assets.some((a) => a.assetType === AssetType.VIDEO);
       if (!hasVideoAsset) {
         await prisma.videoPartAsset.create({
@@ -258,7 +283,7 @@ export class PipelineService {
             projectId: projectId,
             videoPartId: part.id,
             assetType: AssetType.VIDEO,
-            prompt: part.chapterPrompt || part.partText,
+            prompt: chapterPromptStr || part.partText,
             desiredDuration: part.audioDuration ?? null,
             status: PartAssetStatus.PENDING,
           },

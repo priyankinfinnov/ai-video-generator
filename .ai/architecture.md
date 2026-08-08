@@ -32,21 +32,28 @@ sequenceDiagram
     Router-->>User: Return Created Project (status: PENDING)
 
     loop Worker Daemon Single-GPU Phased Cycle
-        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation, Chapter Splitting & Asset Prompt generation)
-        Worker->>DB: Check for PENDING VideoProjects or VideoPartAssets lacking prompt
-        alt LLM Task Found
+        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation, Chapter Splitting, Video Planning & Asset Prompt generation)
+        Worker->>DB: Check for PENDING VideoProjects, VIDEO_PLANNING_PENDING projects, or VideoPartAssets lacking prompt
+        alt PENDING Project Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
             Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
             LocalAI-->>Worker: Return Script
-            Worker->>LocalAI: LLM: Generate video chapters using persona video prompt guidelines
-            LocalAI-->>Worker: Return Chapter JSON Array
+            Worker->>LocalAI: LLM: Split script into ~20-25 word complete statements (splitScriptIntoChapters)
+            LocalAI-->>Worker: Return Split Chapters Array
             Worker->>LocalAI: LLM: Rewrite entire script for TTS in 1 request (Fish Speech S2 Pro tags)
             LocalAI-->>Worker: Return Full TTS Script
             Worker->>Worker: Align TTS script with chapters via word matching (alignTtsToChapters)
-            Worker->>DB: Save split chapter parts (partText & ttsText) to VideoPart table & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON with tts_script_lines)
-            Worker->>DB: Update Project status to PARTS_SPLITTING_COMPLETED
+            Worker->>DB: Save split chapter parts (partText & ttsText) to VideoPart table (chapterPrompt: null, audioStatus: PENDING)
+            Worker->>DB: Update Project status to PARTS_CREATION_COMPLETED
+        else VIDEO_PLANNING_PENDING Project Found
+            Worker->>GPU: ensurePhaseEnvironment('LLM')
+            Worker->>DB: Update status to VIDEO_PLANNING_IN_PROGRESS
+            Worker->>LocalAI: LLM: Generate video chapters (generateVideoChapters) using persona visual DNA & video prompt guidelines
+            LocalAI-->>Worker: Return Chapter JSON Array
+            Worker->>DB: Save chapter prompts to VideoPart.chapterPrompt & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON)
+            Worker->>DB: Update Project status to VIDEO_PLANNING_COMPLETED -> ASSET_GENERATION_IN_PROGRESS
         else Missing Asset Prompt Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             Worker->>LocalAI: LLM: Generate 16:9 cinematic prompt from partText
@@ -64,6 +71,9 @@ sequenceDiagram
             LocalAI-->>Worker: Return audio file
             Worker->>Worker: Save audio file (aud_00X.mp3) & record audioGenSec
             Worker->>DB: Set audioStatus COMPLETED
+            opt All Audio Parts Completed for Project
+                Worker->>DB: Update Project status to VIDEO_PLANNING_PENDING
+            end
         end
 
         Note over Worker,GPU: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
@@ -191,6 +201,13 @@ Tracks the high-level video generation tasks.
   - `SCRIPT_GENERATION_COMPLETED`
   - `PARTS_SPLITTING_IN_PROGRESS`
   - `PARTS_SPLITTING_COMPLETED`
+  - `TTS_SCRIPT_REWRITING_IN_PROGRESS`
+  - `TTS_SCRIPT_REWRITING_COMPLETED`
+  - `PARTS_CREATION_IN_PROGRESS`
+  - `PARTS_CREATION_COMPLETED`
+  - `VIDEO_PLANNING_PENDING`
+  - `VIDEO_PLANNING_IN_PROGRESS`
+  - `VIDEO_PLANNING_COMPLETED`
   - `ASSET_GENERATION_IN_PROGRESS`
   - `COMPLETED`
   - `FAILED`
@@ -235,8 +252,8 @@ To ensure robustness against model timeouts, API limits, or process crashes on s
    - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
    - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
-   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting via video prompt guidelines, and `prompt` generation for all `VideoPartAsset` entries.
-   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning.
+   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting (`splitScriptIntoChapters`), video asset planning (`planVideoAssetsForProject` / `generateVideoChapters`) for `VIDEO_PLANNING_PENDING` projects, and `prompt` generation for `VideoPartAsset` entries lacking prompt.
+   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
    - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
    - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API.
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.

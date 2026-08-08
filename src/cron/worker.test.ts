@@ -114,7 +114,31 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(pipelineService.processPendingProject).toHaveBeenCalledWith(99);
   });
 
-  it("should process TTS task in TTS phase when no LLM tasks are remaining", async () => {
+  it("should process VIDEO_PLANNING_PENDING projects via pipelineService.planVideoAssetsForProject in LLM phase", async () => {
+    const mockPlanningProject = {
+      id: 100,
+      personaId: 1,
+      rawInputText: "Planning test topic",
+      status: VideoProjectStatus.VIDEO_PLANNING_PENDING,
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)                 // for VideoProjectStatus.PENDING check
+      .mockResolvedValueOnce(mockPlanningProject); // for VideoProjectStatus.VIDEO_PLANNING_PENDING check
+
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue(mockPlanningProject);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(pipelineService.planVideoAssetsForProject).toHaveBeenCalledWith(100);
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 100 },
+      data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+    });
+  });
+
+  it("should update project status to VIDEO_PLANNING_PENDING in TTS phase when all audio parts finish", async () => {
     const mockTtsPart = {
       id: 201,
       projectId: 5,
@@ -144,7 +168,7 @@ describe("WorkerDaemon Phased Execution", () => {
     (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockTtsPart);
     (prisma.videoPart.count as jest.Mock)
       .mockResolvedValueOnce(2)  // total parts
-      .mockResolvedValueOnce(1); // completed audio parts
+      .mockResolvedValueOnce(2); // completed audio parts (2 out of 2)
     (prisma.videoPartAsset.count as jest.Mock)
       .mockResolvedValueOnce(2)  // total assets
       .mockResolvedValueOnce(1); // completed assets
@@ -155,14 +179,9 @@ describe("WorkerDaemon Phased Execution", () => {
 
     expect(didWork).toBe(true);
     expect(ttsClient.generateAudio).toHaveBeenCalledWith("Testing worker TTS phase.", expect.stringContaining("aud_001.mp3"), "custom-audio.mp3");
-    expect(prisma.videoPart.update).toHaveBeenNthCalledWith(2, {
-      where: { id: 201 },
-      data: {
-        audioStatus: PartAssetStatus.COMPLETED,
-        audioPath: expect.stringContaining("aud_001.mp3"),
-        audioGenSec: expect.any(Number),
-        audioDuration: null,
-      }
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
     });
   });
 

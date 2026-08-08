@@ -1,6 +1,6 @@
 import { pipelineService } from "./pipeline.service";
 import { prisma } from "../config/db";
-import { llmClient, VideoChapter } from "./ai/llm.client";
+import { llmClient } from "./ai/llm.client";
 import { VideoProjectStatus, PartAssetStatus, AssetType } from "@prisma/client";
 import fs from "fs";
 
@@ -59,12 +59,16 @@ jest.mock("./ai/llm.client", () => ({
     generateScript: jest.fn(),
     refineScript: jest.fn(),
     rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`)),
-    alignTtsToChapters: jest.fn().mockImplementation((chapters: VideoChapter[]) =>
+    alignTtsToChapters: jest.fn().mockImplementation((chapters: Array<Record<string, unknown>>) =>
       chapters.map((c, i) => ({
         ...c,
-        tts_script_lines: i === chapters.length - 1 ? `${c.script_lines_covered} [S2 Pro Formatted]` : c.script_lines_covered,
+        tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
       }))
     ),
+    splitScriptIntoChapters: jest.fn().mockImplementation((_script: string) => Promise.resolve([
+      { chapter: 1, text: "Sentence one. Sentence two." },
+      { chapter: 2, text: "Sentence three. Sentence four." }
+    ])),
     generateVideoChapters: jest.fn(),
   },
 }));
@@ -73,12 +77,16 @@ describe("PipelineService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`));
-    (llmClient.alignTtsToChapters as jest.Mock).mockImplementation((chapters: VideoChapter[]) =>
+    (llmClient.alignTtsToChapters as jest.Mock).mockImplementation((chapters: Array<Record<string, unknown>>) =>
       chapters.map((c, i) => ({
         ...c,
-        tts_script_lines: i === chapters.length - 1 ? `${c.script_lines_covered} [S2 Pro Formatted]` : c.script_lines_covered,
+        tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
       }))
     );
+    (llmClient.splitScriptIntoChapters as jest.Mock).mockImplementation((_script: string) => Promise.resolve([
+      { chapter: 1, text: "Sentence one. Sentence two." },
+      { chapter: 2, text: "Sentence three. Sentence four." }
+    ]));
     (llmClient.generateVideoChapters as jest.Mock).mockImplementation((script: string) => Promise.resolve([
       {
         chapter: 1,
@@ -226,9 +234,8 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.PARTS_SPLITTING_IN_PROGRESS },
       });
 
-      expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
-        "Sentence one. Sentence two. Sentence three. Sentence four.",
-        "Video prompt guidelines content"
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith(
+        "Sentence one. Sentence two. Sentence three. Sentence four."
       );
 
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
@@ -244,20 +251,14 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.TTS_SCRIPT_REWRITING_IN_PROGRESS },
       });
 
-      const chapter1WithTts = {
-        ...chapter1,
-        tts_script_lines: "Sentence one. Sentence two.",
-      };
-      const chapter2WithTts = {
-        ...chapter2,
-        tts_script_lines: "Sentence three. Sentence four. [S2 Pro Formatted]",
-      };
-
       expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith(
         "Sentence one. Sentence two. Sentence three. Sentence four."
       );
       expect(llmClient.alignTtsToChapters).toHaveBeenCalledWith(
-        [chapter1, chapter2],
+        [
+          { chapter: 1, text: "Sentence one. Sentence two." },
+          { chapter: 2, text: "Sentence three. Sentence four." }
+        ],
         "Sentence one. Sentence two. Sentence three. Sentence four. [S2 Pro Formatted]"
       );
 
@@ -274,7 +275,7 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.PARTS_CREATION_IN_PROGRESS },
       });
 
-      // Check parts creation with cached chapterPrompt
+      // Check parts creation without initial chapterPrompt
       expect(prisma.videoPart.create).toHaveBeenNthCalledWith(1, {
         data: {
           projectId: 42,
@@ -282,7 +283,7 @@ describe("PipelineService", () => {
           sequenceNumber: 1,
           partText: "Sentence one. Sentence two.",
           ttsText: "Sentence one. Sentence two.",
-          chapterPrompt: JSON.stringify(chapter1WithTts),
+          chapterPrompt: null,
           audioStatus: PartAssetStatus.PENDING,
         },
       });
@@ -294,7 +295,7 @@ describe("PipelineService", () => {
           sequenceNumber: 2,
           partText: "Sentence three. Sentence four.",
           ttsText: "Sentence three. Sentence four. [S2 Pro Formatted]",
-          chapterPrompt: JSON.stringify(chapter2WithTts),
+          chapterPrompt: null,
           audioStatus: PartAssetStatus.PENDING,
         },
       });
@@ -427,54 +428,8 @@ describe("PipelineService", () => {
         undefined
       );
 
-      const expectedVideoPromptGuidelines =
-        "Visual DNA Guidelines:\nVisual DNA text content.\n\n" +
-        "Video Prompt Guidelines:\nVideo prompt text content.";
-
-      expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
-        "AI script sentence one. AI script sentence two.",
-        expectedVideoPromptGuidelines
-      );
-
-      jest.restoreAllMocks();
-    });
-
-    it("should throw an error if persona has no videoPromptPath or file missing", async () => {
-      jest.spyOn(fs, "existsSync").mockReturnValue(false);
-
-      const mockPersona = {
-        id: 1,
-        name: "Tech Guru",
-        topics: ["AI"],
-        referenceImages: ["ref1.png"],
-        videoPromptPath: "storage/personas/1/missing_video_prompt.md",
-      };
-
-      const mockProject = {
-        id: 45,
-        personaId: 1,
-        rawInputText: "Missing prompt test",
-        status: VideoProjectStatus.PENDING,
-      };
-
-      const mockProjectWithPersona = {
-        ...mockProject,
-        persona: mockPersona,
-      };
-
-      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
-      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
-      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
-      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
-        return Promise.resolve({
-          ...mockProjectWithPersona,
-          ...data,
-        });
-      });
-      (llmClient.generateScript as jest.Mock).mockResolvedValue("Draft script text.");
-
-      await expect(pipelineService.initiateProject(1, "Missing prompt test")).rejects.toThrow(
-        'Persona video prompt path "storage/personas/1/missing_video_prompt.md" does not exist or is missing'
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith(
+        "AI script sentence one. AI script sentence two."
       );
 
       jest.restoreAllMocks();
@@ -495,7 +450,13 @@ describe("PipelineService", () => {
         },
       ];
 
-      (prisma.videoPart.findMany as jest.Mock).mockResolvedValue(mockParts);
+      const mockProject = {
+        id: 50,
+        persona: null,
+        parts: mockParts,
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
       (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({
         id: 901,
         projectId: 50,

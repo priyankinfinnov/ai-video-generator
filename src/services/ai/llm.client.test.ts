@@ -22,6 +22,14 @@ describe("LlmClient", () => {
     expect(ttsText).toBe("Sample script text. [S2 Pro Formatted]");
   });
 
+  it("should split script into chapters in test mode", async () => {
+    const chapters = await llmClient.splitScriptIntoChapters("First complete statement. Second complete statement in the script.");
+    expect(Array.isArray(chapters)).toBe(true);
+    expect(chapters.length).toBeGreaterThan(0);
+    expect(chapters[0].chapter).toBe(1);
+    expect(chapters[0].text).toBeTruthy();
+  });
+
   it("should align full TTS script with video chapters word by word", () => {
     const chapters: VideoChapter[] = [
       {

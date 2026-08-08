@@ -202,12 +202,125 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
   }
 
   /**
-   * Aligns a full rewritten TTS script back to chapter objects based on target word counts in script_lines_covered.
+   * Breaks a script into chapters of roughly 20-25 words per chapter (max 30 words), each chapter being a complete statement.
    */
-  alignTtsToChapters(chapters: VideoChapter[], fullTtsScript: string): VideoChapter[] {
+  async splitScriptIntoChapters(script: string): Promise<ScriptChapter[]> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+      const sentences = (script.match(sentenceEndRegex) || [script])
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+
+      const chapters: ScriptChapter[] = [];
+      let currentChunk: string[] = [];
+      let currentWordCount = 0;
+
+      for (const sentence of sentences) {
+        const words = sentence.split(/\s+/).filter(Boolean);
+        const sentenceWordCount = words.length;
+
+        if (currentChunk.length > 0 && currentWordCount + sentenceWordCount > 30) {
+          chapters.push({
+            chapter: chapters.length + 1,
+            text: currentChunk.join(" "),
+          });
+          currentChunk = [sentence];
+          currentWordCount = sentenceWordCount;
+        } else {
+          currentChunk.push(sentence);
+          currentWordCount += sentenceWordCount;
+          if (currentWordCount >= 20) {
+            chapters.push({
+              chapter: chapters.length + 1,
+              text: currentChunk.join(" "),
+            });
+            currentChunk = [];
+            currentWordCount = 0;
+          }
+        }
+      }
+
+      if (currentChunk.length > 0) {
+        chapters.push({
+          chapter: chapters.length + 1,
+          text: currentChunk.join(" "),
+        });
+      }
+
+      return chapters.length > 0 ? chapters : [{ chapter: 1, text: script }];
+    }
+
+    try {
+      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are an expert video script editor. Break the provided video script into sequential chapters.
+Rules:
+- Each chapter MUST be a complete statement or sentence.
+- Each chapter should contain roughly 20-25 words (maximum 30 words).
+- Preserve all original spoken words without omitting or altering text.
+- Output ONLY a valid JSON array of chapter objects with format: [{"chapter": 1, "text": "..."}, {"chapter": 2, "text": "..."}]. Do not include markdown formatting or commentary.`,
+            },
+            {
+              role: "user",
+              content: script,
+            },
+          ],
+          temperature: 0.3,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM splitScriptIntoChapters API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const rawContent = data.choices?.[0]?.message?.content;
+      if (!rawContent) {
+        throw new Error("Invalid response structure from Lemonade LLM API");
+      }
+
+      const cleanedContent = rawContent
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
+      const parsed = JSON.parse(cleanedContent) as ScriptChapter[];
+      if (!Array.isArray(parsed)) {
+        throw new Error("LLM splitScriptIntoChapters response is not a JSON array");
+      }
+
+      return parsed;
+    } catch (error) {
+      console.error("[LlmClient splitScriptIntoChapters error]:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Aligns a full rewritten TTS script back to chapter objects based on target word counts in text or script_lines_covered.
+   */
+  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string; [key: string]: unknown }>(
+    chapters: T[],
+    fullTtsScript: string
+  ): T[] {
     if (!chapters || chapters.length === 0) return [];
     if (!fullTtsScript || fullTtsScript.trim() === "") {
-      return chapters.map((c) => ({ ...c, tts_script_lines: c.script_lines_covered }));
+      return chapters.map((c) => ({
+        ...c,
+        tts_script_lines: c.text || c.script_lines_covered || "",
+      }));
     }
 
     const getWords = (str: string): string[] => {
@@ -250,7 +363,8 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
 
     return chapters.map((chapter, index) => {
       const isLast = index === chapters.length - 1;
-      const targetWords = getWords(chapter.script_lines_covered || "");
+      const originalText = chapter.text || chapter.script_lines_covered || "";
+      const targetWords = getWords(originalText);
 
       if (targetWords.length === 0) {
         return {
@@ -263,7 +377,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
         const ttsChunk = fullTtsScript.slice(ttsCharCursor).trim();
         return {
           ...chapter,
-          tts_script_lines: ttsChunk || chapter.script_lines_covered,
+          tts_script_lines: ttsChunk || originalText,
         };
       }
 
@@ -288,7 +402,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
 
       return {
         ...chapter,
-        tts_script_lines: ttsChunk || chapter.script_lines_covered,
+        tts_script_lines: ttsChunk || originalText,
       };
     });
   }
@@ -430,6 +544,12 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
       throw error;
     }
   }
+}
+
+export interface ScriptChapter {
+  chapter: number;
+  text: string;
+  [key: string]: unknown;
 }
 
 export interface VideoChapter {
