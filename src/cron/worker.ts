@@ -328,7 +328,8 @@ export class WorkerDaemon {
 
       let audioDuration: number | null = null;
       try {
-        audioDuration = await getAudioDurationInSeconds(audioPath);
+        const rawDuration = await getAudioDurationInSeconds(audioPath);
+        audioDuration = Math.round(rawDuration);
       } catch (durErr) {
         console.warn(`[WorkerDaemon]: Warning: Failed to extract audio duration for ${audioPath}:`, durErr);
       }
@@ -342,7 +343,7 @@ export class WorkerDaemon {
           audioDuration: audioDuration,
         }
       });
-      console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${partForTts.id} in ${durationSec.toFixed(2)}s (audio duration: ${audioDuration?.toFixed(2) ?? "N/A"}s) | Output: ${audioPath}`);
+      console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${partForTts.id} in ${durationSec.toFixed(2)}s (audio duration: ${audioDuration ?? "N/A"}s) | Output: ${audioPath}`);
 
       // Check if all audio parts for this project are completed, then plan video assets
       const totalPartsCount = await prisma.videoPart.count({

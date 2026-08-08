@@ -255,7 +255,7 @@ export class PipelineService {
 
       const scriptToPass = project.parts
         .map((p) => {
-          const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${p.audioDuration.toFixed(1)}s` : "defined duration";
+          const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
           return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}`;
         })
         .join("\n\n");

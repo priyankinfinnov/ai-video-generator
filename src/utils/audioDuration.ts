@@ -15,7 +15,7 @@ export async function getAudioDurationInSeconds(filePath: string): Promise<numbe
     if (mm && typeof mm.parseFile === "function") {
       const metadata = await mm.parseFile(filePath);
       if (metadata.format.duration && metadata.format.duration > 0) {
-        return metadata.format.duration;
+        return Math.round(metadata.format.duration);
       }
     }
   } catch {
@@ -35,7 +35,7 @@ export async function getAudioDurationInSeconds(filePath: string): Promise<numbe
         }
         const duration = dataSize / byteRate;
         if (duration > 0) {
-          return duration;
+          return Math.round(duration);
         }
       }
     }
@@ -43,6 +43,6 @@ export async function getAudioDurationInSeconds(filePath: string): Promise<numbe
     console.warn(`[audioDuration]: WAV fallback failed for ${filePath}:`, fallbackErr);
   }
 
-  // Fallback default: 5.0 seconds
-  return 5.0;
+  // Fallback default: 5 seconds
+  return 5;
 }
