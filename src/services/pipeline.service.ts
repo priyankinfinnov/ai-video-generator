@@ -2,6 +2,7 @@ import fs from "fs";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
+import { formatWordTimestampsPerSecond } from "../utils/whisperTranscriber";
 
 
 export class PipelineService {
@@ -256,7 +257,13 @@ export class PipelineService {
       const scriptToPass = project.parts
         .map((p) => {
           const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
-          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}`;
+          let timestampBreakdown = "";
+          if (p.wordTimestamps) {
+            timestampBreakdown = formatWordTimestampsPerSecond(p.wordTimestamps);
+          }
+          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${
+            timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
+          }`;
         })
         .join("\n\n");
       try {
