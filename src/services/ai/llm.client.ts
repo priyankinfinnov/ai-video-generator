@@ -311,7 +311,7 @@ Rules:
   /**
    * Aligns a full rewritten TTS script back to chapter objects based on target word counts in text or script_lines_covered.
    */
-  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string; [key: string]: unknown }>(
+  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string;[key: string]: unknown }>(
     chapters: T[],
     fullTtsScript: string
   ): T[] {

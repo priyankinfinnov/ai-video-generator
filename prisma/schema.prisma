@@ -57,6 +57,7 @@ model VideoPart {
   audioStatus    PartAssetStatus @default(PENDING)
   audioGenSec    Float?
   audioDuration  Float?
+  wordTimestamps String?
   retryCount     Int             @default(0)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt

@@ -33,6 +33,8 @@ export interface Config {
   EXPORT_BASE_DIR: string;
   CRON_INTERVAL: string;
   FFMPEG_PATH: string;
+  WHISPER_CLI_PATH: string;
+  WHISPER_MODEL_PATH: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -65,6 +67,8 @@ export const config: Config = {
   EXPORT_BASE_DIR: getEnvFallback("EXPORT_BASE_DIR", "./storage/exports"),
   CRON_INTERVAL: getEnvFallback("CRON_INTERVAL", "* * * * *"),
   FFMPEG_PATH: getEnvFallback("FFMPEG_PATH", "ffmpeg"),
+  WHISPER_CLI_PATH: getEnvFallback("WHISPER_CLI_PATH", "whisper-cli"),
+  WHISPER_MODEL_PATH: getEnvFallback("WHISPER_MODEL_PATH", "./models/ggml-tiny.bin"),
 };
 
 // Ensure storage directories exist

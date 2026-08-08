@@ -41,3 +41,9 @@ pnpm-lock.yaml
 
 # Optional npm cache directory
 .npm
+
+# models 
+models/*
+
+# temporary useless
+temp-useless/*

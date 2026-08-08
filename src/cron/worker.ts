@@ -9,6 +9,7 @@ import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
+import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import { stitchProjectVideo } from "../utils/ffmpegStitcher";
 import path from "path";
 
@@ -338,6 +339,14 @@ export class WorkerDaemon {
         console.warn(`[WorkerDaemon]: Warning: Failed to extract audio duration for ${audioPath}:`, durErr);
       }
 
+      let wordTimestampsJson: string | null = null;
+      try {
+        const timestampResult = await extractWordTimestamps(audioPath);
+        wordTimestampsJson = JSON.stringify(timestampResult);
+      } catch (tsErr) {
+        console.warn(`[WorkerDaemon]: Warning: Failed to extract word timestamps for ${audioPath}:`, tsErr);
+      }
+
       await prisma.videoPart.update({
         where: { id: partForTts.id },
         data: {
@@ -345,6 +354,7 @@ export class WorkerDaemon {
           audioPath: audioPath,
           audioGenSec: durationSec,
           audioDuration: audioDuration,
+          wordTimestamps: wordTimestampsJson,
         }
       });
       console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${partForTts.id} in ${durationSec.toFixed(2)}s (audio duration: ${audioDuration ?? "N/A"}s) | Output: ${audioPath}`);
