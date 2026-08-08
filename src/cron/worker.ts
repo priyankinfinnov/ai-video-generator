@@ -8,6 +8,7 @@ import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
 
 import { pipelineService } from "../services/pipeline.service";
 import { gpuCoordinator } from "./gpuCoordinator";
+import { getAudioDurationInSeconds } from "../utils/audioDuration";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -286,15 +287,39 @@ export class WorkerDaemon {
       await ttsClient.generateAudio(textForTts, audioPath, refAudioPath);
       const durationSec = (Date.now() - startTime) / 1000;
 
+      let audioDuration: number | null = null;
+      try {
+        audioDuration = await getAudioDurationInSeconds(audioPath);
+      } catch (durErr) {
+        console.warn(`[WorkerDaemon]: Warning: Failed to extract audio duration for ${audioPath}:`, durErr);
+      }
+
       await prisma.videoPart.update({
         where: { id: partForTts.id },
         data: {
           audioStatus: PartAssetStatus.COMPLETED,
           audioPath: audioPath,
-          audioGenSec: durationSec
+          audioGenSec: durationSec,
+          audioDuration: audioDuration,
         }
       });
-      console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${partForTts.id} in ${durationSec.toFixed(2)}s | Output: ${audioPath}`);
+      console.log(`[WorkerDaemon]: ✅ [TTS COMPLETED] Audio generated for Part ${partForTts.id} in ${durationSec.toFixed(2)}s (audio duration: ${audioDuration?.toFixed(2) ?? "N/A"}s) | Output: ${audioPath}`);
+
+      // Check if all audio parts for this project are completed, then plan video assets
+      const totalPartsCount = await prisma.videoPart.count({
+        where: { projectId: partForTts.projectId }
+      });
+      const completedAudioPartsCount = await prisma.videoPart.count({
+        where: {
+          projectId: partForTts.projectId,
+          audioStatus: PartAssetStatus.COMPLETED
+        }
+      });
+
+      if (totalPartsCount > 0 && totalPartsCount === completedAudioPartsCount) {
+        console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for Project ${partForTts.projectId}. Planning video assets...`);
+        await pipelineService.planVideoAssetsForProject(partForTts.projectId);
+      }
     } catch (err) {
       console.error(`[WorkerDaemon]: ❌ [TTS ERROR] Audio generation failed for Part ${partForTts.id}:`, err);
       await prisma.videoPart.update({
@@ -606,7 +631,9 @@ export class WorkerDaemon {
       }
     }
 
-    console.log(`[WorkerDaemon]: 🎬 [VIDEOGEN START] Requesting video generation for Asset ${assetForVideo.id} | Prompt: "${promptPreview}"`);
+    const effectiveDuration = assetForVideo.desiredDuration ?? targetDuration;
+
+    console.log(`[WorkerDaemon]: 🎬 [VIDEOGEN START] Requesting video generation for Asset ${assetForVideo.id} | Duration: ${effectiveDuration ?? "default"}s | Prompt: "${promptPreview}"`);
 
     const startTime = Date.now();
     try {
@@ -615,7 +642,7 @@ export class WorkerDaemon {
         refImage,
         videoPath,
         undefined,
-        targetDuration
+        effectiveDuration
       );
       const durationSec = (Date.now() - startTime) / 1000;
 

@@ -158,17 +158,8 @@ export class PipelineService {
               sequenceNumber: index + 1,
               partText,
               ttsText,
+              chapterPrompt: JSON.stringify(chapterObj),
               audioStatus: PartAssetStatus.PENDING,
-              assets: {
-                create: [
-                  {
-                    projectId: projectId,
-                    assetType: AssetType.VIDEO,
-                    prompt: JSON.stringify(chapterObj),
-                    status: PartAssetStatus.PENDING,
-                  },
-                ],
-              },
             },
           });
         })
@@ -244,6 +235,40 @@ export class PipelineService {
     }
 
     return parts;
+  }
+
+  /**
+   * Plans and inserts video generation assets (VideoPartAsset) for all completed audio parts of a project.
+   */
+  async planVideoAssetsForProject(projectId: number): Promise<number> {
+    const parts = await prisma.videoPart.findMany({
+      where: { projectId },
+      include: { assets: true },
+      orderBy: { sequenceNumber: "asc" },
+    });
+
+    if (parts.length === 0) return 0;
+
+    let createdCount = 0;
+    for (const part of parts) {
+      const hasVideoAsset = part.assets.some((a) => a.assetType === AssetType.VIDEO);
+      if (!hasVideoAsset) {
+        await prisma.videoPartAsset.create({
+          data: {
+            projectId: projectId,
+            videoPartId: part.id,
+            assetType: AssetType.VIDEO,
+            prompt: part.chapterPrompt || part.partText,
+            desiredDuration: part.audioDuration ?? null,
+            status: PartAssetStatus.PENDING,
+          },
+        });
+        createdCount++;
+      }
+    }
+
+    console.log(`[PipelineService]: Planned ${createdCount} video generation assets for Project ${projectId}.`);
+    return createdCount;
   }
 
   /**

@@ -274,7 +274,7 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.PARTS_CREATION_IN_PROGRESS },
       });
 
-      // Check parts creation with VIDEO assets containing chapter JSON
+      // Check parts creation with cached chapterPrompt
       expect(prisma.videoPart.create).toHaveBeenNthCalledWith(1, {
         data: {
           projectId: 42,
@@ -282,17 +282,8 @@ describe("PipelineService", () => {
           sequenceNumber: 1,
           partText: "Sentence one. Sentence two.",
           ttsText: "Sentence one. Sentence two.",
+          chapterPrompt: JSON.stringify(chapter1WithTts),
           audioStatus: PartAssetStatus.PENDING,
-          assets: {
-            create: [
-              {
-                projectId: 42,
-                assetType: AssetType.VIDEO,
-                prompt: JSON.stringify(chapter1WithTts),
-                status: PartAssetStatus.PENDING,
-              },
-            ],
-          },
         },
       });
 
@@ -303,17 +294,8 @@ describe("PipelineService", () => {
           sequenceNumber: 2,
           partText: "Sentence three. Sentence four.",
           ttsText: "Sentence three. Sentence four. [S2 Pro Formatted]",
+          chapterPrompt: JSON.stringify(chapter2WithTts),
           audioStatus: PartAssetStatus.PENDING,
-          assets: {
-            create: [
-              {
-                projectId: 42,
-                assetType: AssetType.VIDEO,
-                prompt: JSON.stringify(chapter2WithTts),
-                status: PartAssetStatus.PENDING,
-              },
-            ],
-          },
         },
       });
 
@@ -496,6 +478,45 @@ describe("PipelineService", () => {
       );
 
       jest.restoreAllMocks();
+    });
+  });
+
+  describe("planVideoAssetsForProject", () => {
+    it("should plan and create video assets for all parts of a project using chapterPrompt and audioDuration", async () => {
+      const mockParts = [
+        {
+          id: 101,
+          projectId: 50,
+          sequenceNumber: 1,
+          partText: "Part 1 text",
+          chapterPrompt: JSON.stringify({ prompt: "Scene 1 visual" }),
+          audioDuration: 6.5,
+          assets: [],
+        },
+      ];
+
+      (prisma.videoPart.findMany as jest.Mock).mockResolvedValue(mockParts);
+      (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({
+        id: 901,
+        projectId: 50,
+        videoPartId: 101,
+        assetType: AssetType.VIDEO,
+        desiredDuration: 6.5,
+      });
+
+      const count = await pipelineService.planVideoAssetsForProject(50);
+
+      expect(count).toBe(1);
+      expect(prisma.videoPartAsset.create).toHaveBeenCalledWith({
+        data: {
+          projectId: 50,
+          videoPartId: 101,
+          assetType: AssetType.VIDEO,
+          prompt: JSON.stringify({ prompt: "Scene 1 visual" }),
+          desiredDuration: 6.5,
+          status: PartAssetStatus.PENDING,
+        },
+      });
     });
   });
 });

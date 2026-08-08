@@ -81,6 +81,7 @@ jest.mock("../services/ai/videogen.client", () => ({
 jest.mock("../services/pipeline.service", () => ({
   pipelineService: {
     processPendingProject: jest.fn(),
+    planVideoAssetsForProject: jest.fn().mockResolvedValue(1),
   },
 }));
 
@@ -160,6 +161,7 @@ describe("WorkerDaemon Phased Execution", () => {
         audioStatus: PartAssetStatus.COMPLETED,
         audioPath: expect.stringContaining("aud_001.mp3"),
         audioGenSec: expect.any(Number),
+        audioDuration: null,
       }
     });
   });

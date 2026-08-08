@@ -51,9 +51,11 @@ model VideoPart {
   sequenceNumber Int
   partText       String
   ttsText        String?
+  chapterPrompt  String?
   audioPath      String?
   audioStatus    PartAssetStatus @default(PENDING)
   audioGenSec    Float?
+  audioDuration  Float?
   retryCount     Int             @default(0)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -70,6 +72,7 @@ model VideoPartAsset {
   prompt         String?
   path           String?
   status         PartAssetStatus @default(PENDING)
+  desiredDuration Float?
   genSec         Float?
   retryCount     Int             @default(0)
   createdAt      DateTime        @default(now())
