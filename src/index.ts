@@ -4,6 +4,10 @@ import { config } from "./config/env";
 import { disconnectDb } from "./config/db";
 import apiRoutes from "./routes/api.routes";
 import { workerDaemon } from "./cron/worker";
+import { initTimestampLogger } from "./utils/logger";
+
+// Enable automatic console timestamping for performance telemetry correlation
+initTimestampLogger();
 
 const app = express();
 const port = config.PORT;
