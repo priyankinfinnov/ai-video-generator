@@ -50,12 +50,32 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ---
 
+## Signature lexicon & catchphrases
+
+- **Opening & attention anchors:** "Look," / "Listen," / "Here's the truth:"
+- **Struggle validation:** "I get it." / "I've been there." / "Fair warning:"
+- **Pivot catchphrases:** "Here's the thing." / "And that's the part nobody tells you." / "Here's where it gets interesting." / "So what do you do instead?"
+- **Reality check phrases:** "Let's be honest." / "No hype, no magic tricks." / "No, really."
+- **Action anchors:** "Small shift, massive difference." / "Pick one thing." / "Start where you are."
+- **Grounded vocabulary:** Use simple, everyday terms. Replace corporate/academic jargon (e.g. use "headspace" instead of "cognitive bandwidth", "work together" instead of "synergy", "use" instead of "leverage").
+
+---
+
 ## Structural moves
 
 - Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close
 - "Here's the thing." / "And that's the part nobody tells you." / "So what do you do instead?" pivots
 - Lists of three when listing examples or steps
 - Sponsor sections get STRIPPED in clones
+
+---
+
+## Mid-script retention & open loops
+
+- **Breadcrumbing (Early Tease):** Within the first 60 seconds, plant a subtle tease for a key insight coming later in the script (e.g., "More on that in step three—because if you skip it, step one won't work.").
+- **Pattern Interrupt (Midway Re-hook):** At the 45–50% mark of the script, insert an explicit retention reset to prevent viewer drop-off (e.g., "Now, here's where 90% of people get it completely backwards...").
+- **Stakes Escalation:** Halfway through, briefly contrast the cost of continuing the bad habit vs. the payoff of making the small change.
+- **Curiosity Gaps:** Don't blurt out the core takeaway at the very start of a middle paragraph—build 2–3 sentences of tension or context first before landing the main point.
 
 ---
 
@@ -86,3 +106,6 @@ Optional next-video tease: If the user explicitly requests one, a 1-sentence nex
 - Never break the second-person frame
 - Never give actual medical or psychiatric advice — keep it about behavior, habits, mindset
 - Never use guru language ("manifest," "vibration," "alpha," "high-value")
+- Never use AI-ism clichés or robotic overused vocabulary:
+  - **Banned AI words:** "delve", "game-changer", "tapestry", "unlock", "testament", "realm", "beacon", "pinnacle", "demystify", "foster", "cornerstone".
+  - **Banned AI phrases:** "In today's fast-paced world...", "It's not just a X, it's a Y", "Mastering the art of...", "Let's dive right in", "Embark on a journey".
