@@ -40,6 +40,7 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ## Tone
 
+- Match the absorbed model style exactly — second-person throughout, supportive friend tone, light humor, conversational pacing
 - Supportive friend who's been there
 - Dry humor permitted, never sarcasm at the viewer
 - Self-aware admissions ("I used to do this too" / "I still mess this up sometimes")

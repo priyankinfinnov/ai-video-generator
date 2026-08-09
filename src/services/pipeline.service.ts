@@ -55,7 +55,7 @@ export class PipelineService {
         data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
       });
 
-      const lengthPrompt = roughLengthInMins ? ` Target length: approximately ${roughLengthInMins} minute(s).` : "";
+      const lengthPrompt = ` Target word count approximately ${(roughLengthInMins || 1) * 130} words.`;
       let prompt = `Write a video script about: ${rawInputText}.${lengthPrompt}`;
 
       if (persona.writingDnaPath && fs.existsSync(persona.writingDnaPath)) {
@@ -261,9 +261,8 @@ export class PipelineService {
           if (p.wordTimestamps) {
             timestampBreakdown = formatWordTimestampsPerSecond(p.wordTimestamps);
           }
-          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${
-            timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
-          }`;
+          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
+            }`;
         })
         .join("\n\n");
       try {
