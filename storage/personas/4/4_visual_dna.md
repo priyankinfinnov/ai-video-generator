@@ -1,6 +1,6 @@
 # Visual DNA (very critical)
 
-Every visual in this clone channel follows a specific render language built around ONE consistent character placed on a pure white background with only the relevant props/environment visible when directly relevant to the beat.
+Every visual in this channel follows a specific render language built around ONE consistent character placed on a pure white background with only the relevant props/environment visible when directly relevant to the beat.
 
 ---
 
@@ -38,6 +38,23 @@ The minimalist face supports a limited expression vocabulary. Use sparingly — 
 
 ---
 
+## Strict Color Palette (HEX & RGB Code Specifications)
+
+To maintain absolute color consistency across diffusion and video generations, stick strictly to the following swatch tokens:
+
+| Element | Color Name | HEX Code | RGB Code | Usage Rules |
+| :--- | :--- | :--- | :--- | :--- |
+| **Background & Head Fill** | Pure White | `#FFFFFF` | `rgb(255, 255, 255)` | Completely unshaded background and head face fill |
+| **Outlines & Features** | Solid Black | `#000000` | `rgb(0, 0, 0)` | ~3px consistent stroke for face, eyes, mouth, neck, body lines |
+| **Hoodie (Primary Top)** | Charcoal Black | `#1A1A1A` | `rgb(26, 26, 26)` | Soft matte charcoal black fabric |
+| **Cargo Pants (Bottom)** | Slate Grey-Blue | `#2C3E50` | `rgb(44, 62, 80)` | Relaxed drape dark grey-blue fabric |
+| **Sneakers (Footwear)** | Canvas Black / White | `#121212` / `#FFFFFF` | `rgb(18, 18, 18)` | Black canvas upper with crisp white rubber toe cap & sole |
+| **Hair (Default Dark)** | Espresso Black | `#1E1E1E` | `rgb(30, 30, 30)` | Cell-shaded with crisp white highlights `#FFFFFF` |
+| **Fabric / Hair Shadow** | Cool Grey Shadow | `#D1D5DB` | `rgb(209, 213, 219)` | Single-tone flat cell shadow tone per material |
+| **Interactive Props Accent** | Crimson / Emerald | `#FF4757` / `#2ED573` | `rgb(255, 71, 87)` | Vibrant accent colors for interactive props (e.g. phone, pen) |
+
+---
+
 ## The VARIABLE attributes
 
 - **Gender:** Male (default) or Female. Drives hair style + body proportions slightly.
@@ -45,14 +62,22 @@ The minimalist face supports a limited expression vocabulary. Use sparingly — 
   - **Male default:** Spiky messy dark brown/black anime-style hair sitting on top of the head, slightly covering forehead with strands sticking out toward the sides. Cell-shaded with crisp highlights.
   - **Female default:** Medium-length flowing dark brown/black hair, slight wave, falling to about shoulder length, with bangs across the forehead. Cell-shaded with crisp highlights.
 - **Outfit:** Per-gender default OR user-uploaded reference absorbed into the design.
-  - **Male default:** Black hoodie (hood down, drawstrings visible, kangaroo pocket in front, ribbed cuffs and hem). Dark grey-blue baggy cargo pants (visible side cargo pockets with flaps, slight relaxed drape over the shoes). Black canvas Converse-style low-top sneakers with white rubber toe caps, white laces, white midsole stripe.
+  - **Male default:** Black hoodie `#1A1A1A` (hood down, drawstrings visible, kangaroo pocket in front, ribbed cuffs and hem). Dark grey-blue baggy cargo pants `#2C3E50` (visible side cargo pockets with flaps, slight relaxed drape over the shoes). Black canvas Converse-style low-top sneakers `#121212` with white rubber toe caps `#FFFFFF`, white laces, white midsole stripe.
   - **Female default:** Same black hoodie (or cropped variant — user picks). Same dark grey-blue cargo pants OR high-waisted variant. Same black Converse-style sneakers.
 
 ---
 
-## Default pose
+## Action Poses Library
 
-Standing relaxed in slight contrapposto (one leg slightly forward, weight on the other), hands stuffed into the cargo pants side pockets OR the hoodie kangaroo pocket. Head slightly tilted to one side (friendly, approachable). Eyes looking forward at viewer. Slight smile.
+Select from this standardized pose menu to maintain anatomical consistency across video chapters:
+
+- **`POSE_DEFAULT_HERO` (Default):** Standing relaxed in slight contrapposto, weight on back leg, hands stuffed into cargo pants side pockets or hoodie kangaroo pocket. Head slightly tilted (friendly, approachable). Eyes looking forward at viewer with default smile.
+- **`POSE_THINKING`:** Character standing or leaning slightly, one hand resting on chin, elbow supported by opposite arm. Head tilted up 15°. Expression: Thinking state (one squiggle eye, small flat mouth).
+- **`POSE_EXPLAINING`:** Standing directly facing camera, body turned slightly 15°. One arm extended forward with an open palm gesture towards the viewer, other arm relaxed at side. Addressing viewer directly.
+- **`POSE_SCROLLING_PHONE`:** Character in 3/4 side profile, head angled down 30°, holding a cell-shaded crimson smartphone `#FF4757` in both hands. Dot eyes looking down at glowing phone screen.
+- **`POSE_DESK_LAPTOP`:** Character seated on a cell-shaded stool at a minimal single-line desk, hands resting on a cell-shaded grey laptop keyboard. Focused expression.
+- **`POSE_FACEPALM_FRUSTRATED`:** Standing with slight forward slouch, right hand covering face/forehead. Left hand on hip. Expression: Tired / defeated closed-eye state.
+- **`POSE_CELEBRATION_BREAKTHROUGH`:** Dynamic posture, arms raised outward with open hands. Head back slightly, Surprised/Happy expression state (wide "o" or upturned arc eyes, wide smile).
 
 ---
 
@@ -65,10 +90,26 @@ Standing relaxed in slight contrapposto (one leg slightly forward, weight on the
 
 ---
 
+## Style Anchor Template (Render Language)
+
+```text
+Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.
+```
+
+---
+
+## Master Negative Prompt Block
+
+```text
+photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks.
+```
+
+---
+
 ## Tone
 
 Conversational, supportive, slightly wry. The character is a friendly older sibling figure — knows you're going to be fine, has been through it, isn't going to pretend it's easy. Even when delivering a hard truth, the energy stays warm.
 
 ---
 
-> This DNA is non-negotiable. The negative prompt in every chapter has to fight any drift toward fully detailed anime faces (the face stays minimalist), photoreal rendering, pupils-inside-eyes, brow lines, nose, or environmental detail.
+> This DNA is non-negotiable. The negative prompt in every chapter has to fight any drift toward fully detailed anime faces (the face stays minimalist), photoreal rendering, pupils-inside-eyes, brow lines, nose, or environmental detail.

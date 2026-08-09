@@ -1,6 +1,6 @@
-# Chapter Animation Prompts (LOCKED v1.0 FORMAT)
+# Chapter Animation Prompts (REUSABLE SYSTEM GUIDELINES)
 
-Build the flow from scratch using the locked character as the only on-screen figure (unless the script directly references other people/objects).
+Build the flow from scratch using the locked character as the main on-screen figure (unless the script directly references other people/objects).
 
 ---
 
@@ -12,6 +12,16 @@ Chapter splitting is handled prior to this step. The input passed to this prompt
 - Do **not** split or combine chapters. Maintain a strict 1-to-1 mapping with the input pre-split chapters provided.
 - Do **not** dictate or alter the duration of each chapter. Respect and use the exact defined duration provided for each chapter when rendering the JSON output (setting `"target_duration"` to the defined duration provided).
 - Ensure all visual beat timestamps within a chapter fit within that chapter's defined duration (working clip ceiling is up to 15s per video model generation).
+
+---
+
+## Word-Level Timestamp Integration Guidelines
+
+When word-level timestamps per second are provided in the input prompt context:
+
+1. **Audio-Visual Pacing:** Align beat start and end timestamps directly to spoken phrase boundaries from the word-level timestamp breakdown.
+2. **Synchronized Action Triggers:** Trigger key visual shifts (expression state change, head tilt, hand gesture, prop interaction, camera push-in) on exact timestamp seconds corresponding to high-emphasis words or emotional turns in the spoken script.
+3. **Natural Beat Proportions:** Ensure beat duration division reflects natural spoken pauses and sentence cadence, avoiding arbitrary visual beat cuts in the middle of a spoken word.
 
 ---
 
@@ -39,6 +49,21 @@ Useful categories:
 
 ---
 
+## Cinematic Camera Kinematics Taxonomy
+
+To maintain temporal stability and prevent AI video morphing artifacts, specify exactly **one** continuous camera movement per beat from the taxonomy below:
+
+- **STATIC (`Static shot`):** Camera remains locked-off and completely stationary. Recommended for tight reaction beats, high-detail prop focus, or hero statements.
+- **PAN (`Slow pan right` / `Slow pan left`):** Smooth horizontal camera movement across the scene. Ideal for side-walking daily actions or split-screen reveals.
+- **DOLLY IN / PUSH-IN (`Slow dolly-in` / `Push-in`):** Camera moves continuously closer to the character. Use for building intensity, realizations, or emotional emphasis.
+- **DOLLY OUT / PULL-BACK (`Slow dolly-out` / `Pull-back`):** Camera moves away from subject. Use for chapter transitions, environment unveils, or resolving a thought.
+- **TILT (`Low-angle tilt up` / `High-angle tilt down`):** Vertical camera angle adjustment. Use low-angle for confident hero poses and high-angle for overwhelmed/tired states.
+- **TRACKING (`Gimbal tracking shot`):** Camera moves smoothly alongside a walking or moving subject, maintaining consistent framing distance.
+
+> **Camera Kinematics Rule:** Never combine multiple erratic camera motions (e.g. no simultaneous fast pan + whip zoom + shaky cam). Keep camera movement slow, fluid, and continuous.
+
+---
+
 ## Match-cut handoffs BETWEEN chapters (mandatory)
 
 Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
@@ -52,11 +77,14 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
 
 ---
 
-## v1.0 LOCK BLOCKS — three locks per chapter
+## Lock Blocks & Persona Guidelines Integration
 
-1. **CHARACTER LOCK (identical every chapter):** Full creation-prompt prose for the locked character pasted verbatim, plus reference image filename `STICKMAN_ref.png` attached.
-2. **STYLE ANCHOR (identical every chapter):** The render-language paragraph.
-3. **ENVIRONMENT LOCK (identical every chapter):** The pure white background rule, prop-in-use-only rule.
+Each chapter prompt must incorporate the persona's defined Visual DNA blocks:
+
+1. **CHARACTER LOCK:** Full creation-prompt prose for the locked character pasted word-for-word, including face DNA, hair, neck, body, outfit, and default pose. Conclude with reference image attachment instructions.
+2. **STYLE ANCHOR:** Render-language paragraph retrieved from the persona's Visual DNA guidelines, updated with chapter-specific tone descriptor.
+3. **ENVIRONMENT LOCK:** Pure background rule and prop-interaction policy specified in Visual DNA guidelines.
+4. **NEGATIVE PROMPT:** Master negative prompt block retrieved from the persona's Visual DNA guidelines + 2-4 chapter-specific failure mode bans.
 
 ---
 
@@ -66,7 +94,7 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
 - **Ambient (Continuous wash):** Light room tone, soft outdoor breeze, or near-silence
 - **Music (Post-score reference):** Warm lo-fi / acoustic indie / soft electronic, ~70–95 BPM (lower than fitness — self-help pacing is calmer)
 
-> **Important:** This engine renders SILENT visuals by default. Voiceover gets laid down in post (ElevenLabs or whatever TTS the user prefers) over the stitched chapters. Per-beat lines describe ONLY visuals — no `VO:` lines inside chapter prompts. If the user explicitly requests baked voiceover (video model native), add per-beat `VO:` lines using the absorbed channel voice — but warn about the voice-drift failure mode (voice can shift between independent chapter generations).
+> **Important:** This engine renders SILENT visuals by default. Voiceover gets laid down in post over the stitched chapters. Per-beat lines describe ONLY visuals — no `VO:` lines inside chapter prompts, never ever.
 
 ---
 
@@ -78,21 +106,21 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
     "chapter": 1,
     "target_duration": "[exact defined duration provided for this chapter, e.g. '12.5s' or '~14s']",
     "script_lines_covered": "[exact pre-split script text passed for this chapter (REFERENCE ONLY — DO NOT include in video model submission)]",
-    "character_lock": "[Full creation-prompt prose for the locked character pasted word-for-word, including the locked face DNA, hair, neck, body, outfit, pose. End with: Reference image: STICKMAN_ref.png — attached to this video model submission.]",
-    "style_anchor": "Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.",
-    "environment_lock": "Pure white #FFFFFF background throughout — completely empty, no environment, no scenery, no shadows on the ground. Only props the character is actively interacting with appear in frame, rendered in the same cell-shaded cartoon style as the body.",
+    "character_lock": "[Full creation-prompt prose for the locked character pasted word-for-word from persona Visual DNA guidelines. End with: Reference image attached to this video model submission.]",
+    "style_anchor": "[Paste exact Style Anchor / Render Language paragraph from persona's Visual DNA guidelines, updating Tone with chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough. Specify single continuous camera movement per beat.]",
+    "environment_lock": "[Environment lock rule from persona Visual DNA guidelines, e.g. Pure white #FFFFFF background throughout — completely empty, no scenery, no ground shadows. Only interactive props appear.]",
     "beats": [
       {
         "timestamp": "00:00–00:0X",
         "category": "CATEGORY",
         "tag": "TAG",
-        "visual_description": "Visual paragraph: what we see, what moves, character pose and expression (specify eye/mouth state if not default), prop interaction if any, camera direction integrated.",
+        "visual_description": "Visual paragraph: what we see, what moves, character pose and expression state from persona vocabulary, prop interaction if any, precise camera move from Kinematics Taxonomy integrated.",
         "sfx": "[specific event cues]",
         "ambient": "[continuous wash, or \"near-silence\"]",
         "music": "[tempo/mood, or omit]"
       }
     ],
-    "negative_prompt": "photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from STATE 1 reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks. [+ 2–4 chapter-specific failure-mode bans]",
+    "negative_prompt": "[Paste exact Master Negative Prompt block from persona's Visual DNA guidelines] + [2–4 chapter-specific failure-mode bans]",
     "handoff": {
       "pattern_name": "[pattern name]",
       "match_frame": "[precise description]",
@@ -101,3 +129,4 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
   }
 ]
 ```
+
