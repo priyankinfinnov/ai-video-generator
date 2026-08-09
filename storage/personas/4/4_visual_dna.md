@@ -38,7 +38,7 @@ The minimalist face supports a limited expression vocabulary. Use sparingly — 
 
 ---
 
-## The VARIABLE attributes (chosen per session in STATE 1)
+## The VARIABLE attributes
 
 - **Gender:** Male (default) or Female. Drives hair style + body proportions slightly.
 - **Hair:** Per-gender default OR user-described custom.
@@ -56,7 +56,7 @@ Standing relaxed in slight contrapposto (one leg slightly forward, weight on the
 
 ---
 
-## Scene language (STATE 4)
+## Scene language
 
 - **Background:** Pure white #FFFFFF — completely empty. NO room walls, NO floor lines, NO scenery, NO shadows on the ground.
 - **Prop rule:** Only show a prop or environmental element if the character is actively interacting with it OR if the script's beat directly references it. Nothing else in the scene.

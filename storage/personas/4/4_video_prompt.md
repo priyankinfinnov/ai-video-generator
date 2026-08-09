@@ -54,7 +54,7 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
 
 ## v1.0 LOCK BLOCKS — three locks per chapter
 
-1. **CHARACTER LOCK (identical every chapter):** Full creation-prompt prose for the locked character from STATE 1 pasted verbatim, plus reference image filename `STICKMAN_ref.png` attached.
+1. **CHARACTER LOCK (identical every chapter):** Full creation-prompt prose for the locked character pasted verbatim, plus reference image filename `STICKMAN_ref.png` attached.
 2. **STYLE ANCHOR (identical every chapter):** The render-language paragraph.
 3. **ENVIRONMENT LOCK (identical every chapter):** The pure white background rule, prop-in-use-only rule.
 
@@ -78,7 +78,7 @@ Last 0.5–1s of Chapter N must visually match first 0.5–1s of Chapter N+1:
     "chapter": 1,
     "target_duration": "[exact defined duration provided for this chapter, e.g. '12.5s' or '~14s']",
     "script_lines_covered": "[exact pre-split script text passed for this chapter (REFERENCE ONLY — DO NOT include in video model submission)]",
-    "character_lock": "[Full creation-prompt prose from STATE 1, pasted word-for-word, including the locked face DNA, hair, neck, body, outfit, pose. End with: Reference image: STICKMAN_ref.png — attached to this video model submission.]",
+    "character_lock": "[Full creation-prompt prose for the locked character pasted word-for-word, including the locked face DNA, hair, neck, body, outfit, pose. End with: Reference image: STICKMAN_ref.png — attached to this video model submission.]",
     "style_anchor": "Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.",
     "environment_lock": "Pure white #FFFFFF background throughout — completely empty, no environment, no scenery, no shadows on the ground. Only props the character is actively interacting with appear in frame, rendered in the same cell-shaded cartoon style as the body.",
     "beats": [

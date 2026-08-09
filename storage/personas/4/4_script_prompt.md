@@ -1,6 +1,6 @@
 # Script Prompt
 
-## Compute target word count using STATE 0 wps
+## Compute target word count using wps
 
 | Duration | Target word count (±5%) |
 | :--- | :--- |
