@@ -139,6 +139,7 @@ erDiagram
         String rawInputText
         Float roughLengthInMins
         String generatedScript
+        Int wordCount
         String status
         String exportDirectory
         DateTime createdAt

@@ -3,6 +3,8 @@ import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
 import { formatWordTimestampsPerSecond } from "../utils/whisperTranscriber";
+import { countWords } from "../utils/wordCount";
+
 
 
 export class PipelineService {
@@ -72,11 +74,13 @@ export class PipelineService {
       const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
       const scriptGenSec = (Date.now() - scriptGenStart) / 1000;
       const generatedScript = draftScript;
+      const wordCount = countWords(generatedScript);
 
       await prisma.videoProject.update({
         where: { id: projectId },
         data: {
           generatedScript,
+          wordCount,
           scriptGenSec,
           status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
         },

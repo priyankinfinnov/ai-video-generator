@@ -30,6 +30,7 @@ model VideoProject {
   rawInputText      String
   roughLengthInMins Float?
   generatedScript   String?
+  wordCount         Int?
   status            VideoProjectStatus @default(PENDING)
   scriptGenSec      Float?
   partsSplittingSec Float?

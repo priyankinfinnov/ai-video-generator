@@ -215,7 +215,7 @@ describe("PipelineService", () => {
       });
 
       expect(llmClient.generateScript).toHaveBeenCalledWith(
-        "Write a video script about: Why AI is the future.",
+        "Write a video script about: Why AI is the future. Target word count approximately 130 words.",
         ["AI", "Tech"],
         undefined
       );
@@ -224,6 +224,7 @@ describe("PipelineService", () => {
         where: { id: 42 },
         data: {
           generatedScript: "Sentence one. Sentence two. Sentence three. Sentence four.",
+          wordCount: 8,
           scriptGenSec: expect.any(Number),
           status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
         },
@@ -361,7 +362,7 @@ describe("PipelineService", () => {
       });
 
       expect(llmClient.generateScript).toHaveBeenCalledWith(
-        "Write a video script about: Quantum computing intro. Target length: approximately 2.5 minute(s).",
+        "Write a video script about: Quantum computing intro. Target word count approximately 325 words.",
         ["AI"],
         2.5
       );
@@ -421,7 +422,7 @@ describe("PipelineService", () => {
       await pipelineService.initiateProject(1, "AI revolution");
 
       const expectedPrompt =
-        "Write a video script about: AI revolution.\n\n" +
+        "Write a video script about: AI revolution. Target word count approximately 130 words.\n\n" +
         "Writing DNA Guidelines:\nWriting DNA text content.\n\n" +
         "Script Prompt Guidelines:\nScript prompt text content.";
 
