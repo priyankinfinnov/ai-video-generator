@@ -12,7 +12,7 @@ export class VideoGenClient {
       process.cwd(),
       "comfyui-minimax-h3",
       "workflows",
-      "fin-api-cache-in-ti-minimax_h3_t2v-gguf.json"
+      "fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json"
     );
   }
 
@@ -233,22 +233,27 @@ export class VideoGenClient {
       const node = workflow[nodeId];
       if (!node || !node.inputs) continue;
 
-      // Prompt parameter on MiniMaxH3 node (Node "129" in T2V, Node "133" in I2V)
-      if (node.class_type === "MiniMaxH3ImageToVideo" || typeof node.inputs.prompt === "string") {
+      // Prompt parameter on MiniMaxH3 node (Node "129" in T2V, Node "133" in I2V, Node "131" in Turbo, Node "142" in Ref2VA)
+      if (
+        node.class_type === "MiniMaxH3ImageToVideo" ||
+        node.class_type === "MiniMaxH3TextToVideo" ||
+        node.class_type === "MiniMaxH3ReferenceToVideo" ||
+        typeof node.inputs.prompt === "string"
+      ) {
         node.inputs.prompt = prompt;
       }
 
-      // Noise seed parameter on RandomNoise node (Node "127" in T2V, Node "131" in I2V)
+      // Noise seed parameter on RandomNoise node (Node "127" in T2V, Node "131" in I2V, Node "129" in Turbo)
       if (node.class_type === "RandomNoise" || typeof node.inputs.noise_seed === "number") {
         node.inputs.noise_seed = noiseSeed;
       }
 
-      // Reference image parameter on LoadImage node (Node "114" / "141" in I2V)
+      // Reference image parameter on LoadImage node (Node "114" / "141" in I2V, Node "139" in Turbo)
       if (node.class_type === "LoadImage" && typeof node.inputs.image === "string") {
         node.inputs.image = uploadedImageName;
       }
 
-      // Duration parameter on PrimitiveFloat node (Node "134" in MiniMax H3 workflow)
+      // Duration parameter on PrimitiveFloat node (Node "134" / "133" in MiniMax H3 workflows)
       if (
         (node.class_type === "PrimitiveFloat" || typeof node.inputs.value === "number") &&
         duration !== undefined &&

@@ -5,27 +5,25 @@ FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
 
-# Step 2: Install system dependencies, Git, & FFmpeg
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Step 2: Install system dependencies, Git, & FFmpeg with APT package caching
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
     git \
     wget \
     ffmpeg \
     libgl1 \
     libglib2.0-0 \
     build-essential \
-    python3-dev \
-    && rm -rf /var/lib/apt/lists/*
+    python3-dev
 
 # Step 3: Set working directory
 WORKDIR /app
 
-# Step 4: Clone ComfyUI core (latest release for MiniMax H3 support)
-RUN git clone https://github.com/comfyanonymous/ComfyUI.git /app/ComfyUI
-
-# Step 5: Install ComfyUI requirements & dependencies for MiniMax H3 GGUF
-WORKDIR /app/ComfyUI
-RUN pip install --no-cache-dir -r requirements.txt \
-    && pip install --no-cache-dir \
+# Step 4: Pre-install heavy Python dependencies using BuildKit pip cache mount
+# Moving this before git clone ensures multi-GB Python package layers are cached independently of ComfyUI version changes.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install \
     gguf \
     transformers \
     accelerate \
@@ -44,37 +42,63 @@ RUN pip install --no-cache-dir -r requirements.txt \
     triton \
     sageattention
 
-# Step 6: Install Required Custom Nodes for MiniMax-H3-GGUF Workflows
+# Step 5: Clone ComfyUI core (pinned to stable release tag v0.31.0)
+RUN git clone --depth 1 --branch v0.31.0 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI
 
-# 6a. ComfyUI-GGUF by molbal (Required for UnetLoaderGGUFDynamicVRAM and MiniMax H3 GGUF models)
-RUN git clone https://github.com/molbal/ComfyUI-GGUF.git /app/ComfyUI/custom_nodes/ComfyUI-GGUF \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-GGUF/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-GGUF/requirements.txt || true; fi
+# Step 6: Install ComfyUI core requirements using BuildKit cache mount & fix PyTorch 2.5 type hint bug in comfy_kitchen
+WORKDIR /app/ComfyUI
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt \
+    && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py ]; then \
+       sed -i 's/list\[int\]/List\[int\]/g; s/list\[bool\]/List\[bool\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py || true; \
+    fi
 
-# 6b. ComfyUI-VideoHelperSuite (Required for CreateVideo, GetVideoComponents, SaveVideo nodes)
-RUN git clone https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt || true; fi
+# Step 7: Install Required Custom Nodes for MiniMax-H3-GGUF Workflows with shallow clones & pip caching
 
-# 6c. ComfyUI-Custom-Scripts (Provides ComfyMathExpression and extra node helpers)
-RUN git clone https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git /app/ComfyUI/custom_nodes/ComfyUI-Custom-Scripts || true
+# 7a. ComfyUI-GGUF by molbal (Required for UnetLoaderGGUFDynamicVRAM and MiniMax H3 GGUF models)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/molbal/ComfyUI-GGUF.git /app/ComfyUI/custom_nodes/ComfyUI-GGUF \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-GGUF/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-GGUF/requirements.txt || true; fi
 
-# 6d. ComfyUI-KJNodes (Provides ResolutionSelector, Patch Sage Attention KJ, and EasyCache nodes)
-RUN git clone https://github.com/kijai/ComfyUI-KJNodes.git /app/ComfyUI/custom_nodes/ComfyUI-KJNodes \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt || true; fi
+# 7b. ComfyUI-VideoHelperSuite (Required for CreateVideo, GetVideoComponents, SaveVideo nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt || true; fi
 
-# 6e. ComfyUI-SolAttn_triton (Provides Patch Sol-Attn Triton GPU kernel attention acceleration)
-RUN git clone https://github.com/kijai/ComfyUI-SolAttn_triton.git /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt || true; fi
+# 7c. ComfyUI-Custom-Scripts (Provides ComfyMathExpression and extra node helpers)
+RUN git clone --depth 1 https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git /app/ComfyUI/custom_nodes/ComfyUI-Custom-Scripts || true
 
-# 6f. ComfyUI-Manager (Allows installing & updating custom nodes directly via Web UI)
-RUN git clone https://github.com/ltdrdata/ComfyUI-Manager.git /app/ComfyUI/custom_nodes/ComfyUI-Manager \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt || true; fi
+# 7d. ComfyUI-KJNodes (Provides ResolutionSelector, Patch Sage Attention KJ, and EasyCache nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes.git /app/ComfyUI/custom_nodes/ComfyUI-KJNodes \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-KJNodes/requirements.txt || true; fi
 
-# 6g. ComfyUI-MiniMaxH3-Easy (Unified inputs & simplified MiniMax H3 workflow nodes)
-RUN git clone https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt ]; then pip install --no-cache-dir -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt || true; fi
+# 7e. ComfyUI-SolAttn_triton (Provides Patch Sol-Attn Triton GPU kernel attention acceleration)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-SolAttn_triton.git /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-SolAttn_triton/requirements.txt || true; fi
 
-# Step 7: Expose API port
+# 7f. ComfyUI-Manager (Allows installing & updating custom nodes directly via Web UI)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/ltdrdata/ComfyUI-Manager.git /app/ComfyUI/custom_nodes/ComfyUI-Manager \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-Manager/requirements.txt || true; fi \
+    && if [ -f /app/ComfyUI/manager_requirements.txt ]; then pip install -r /app/ComfyUI/manager_requirements.txt || true; fi
+
+# 7g. ComfyUI-MiniMaxH3-Easy (Unified inputs & simplified MiniMax H3 workflow nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt || true; fi
+
+# 7h. ComfyUI-MiniMax-H3-Turbo (MiniMax H3 Turbo speedup custom nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/larryvrh/ComfyUI-MiniMax-H3-Turbo.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt || true; fi
+
+# Step 8: Expose API port
 EXPOSE 8188
 
-# Step 8: Entrypoint command to start ComfyUI with manager enabled and high VRAM optimization
+# Step 9: Entrypoint command to start ComfyUI with manager enabled and high VRAM optimization
 CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--disable-pinned-memory", "--fp16-intermediates"]
+
+
+

@@ -6,6 +6,9 @@ This document details the exact PowerShell commands to organize your existing do
 
 ## Reference Repositories & Documentation
 
+- **Turbo & Cache Setup Guide**: [EtherCoins Guide on X](https://x.com/EtherCoins/status/2086467050718036250) (Implementation guide for 4-step Turbo LoRA & EasyCache acceleration)
+- **Experimental Model Weights Repository**: [Kijai/MiniMax-H3-experimental](https://huggingface.co/Kijai/MiniMax-H3-experimental) (Source for model weights such as `minimax_h3_ref2va_pruned_w4a8_mixed.safetensors` and `minimax_h3_video_vae_int8_convrot.safetensors`)
+- **Turbo LoRA Repository**: [larryvrh/MiniMax-H3-Turbo-Lora](https://huggingface.co/larryvrh/MiniMax-H3-Turbo-Lora) (Source for Turbo LoRA weights such as `minimax_h3_turbo_v4_step600_ema.safetensors`)
 - **GGUF Model Download Repo**: [molbal/MiniMax-H3-GGUF](https://huggingface.co/molbal/MiniMax-H3-GGUF)
 - **Main Model Repository**: [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)
 - **Official Prompting Guide**: [MiniMax-H3 Prompting Guide & Documentation](https://huggingface.co/MiniMaxAI/MiniMax-H3/tree/main/docs)
@@ -18,10 +21,14 @@ This document details the exact PowerShell commands to organize your existing do
 📂 E:\Comfy_Data\models\
 ├── 📂 vae/
 │   ├── minimax_h3_video_vae_fp16.safetensors          (~320 MB)
+│   ├── minimax_h3_video_vae_int8_convrot.safetensors  (~160 MB, from Kijai/MiniMax-H3-experimental)
 │   └── minimax_h3_audio_vae_fp32.safetensors          (~2.7 GB)
+├── 📂 loras/
+│   └── minimax_h3_turbo_v4_step600_ema.safetensors    (from larryvrh/MiniMax-H3-Turbo-Lora)
 ├── 📂 diffusion_models/
 │   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB)
 │   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB)
+│   ├── minimax_h3_ref2va_pruned_w4a8_mixed.safetensors (from Kijai/MiniMax-H3-experimental)
 ├── 📂 unet/
 │   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB, hard-linked)
 │   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB, hard-linked)
@@ -104,12 +111,15 @@ curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_enc
 
 ## Step 3: Build & Launch Docker Container
 
-Build and start the container with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`) and memory pinning disabled (`--disable-pinned-memory` to prevent Linux kernel OOM kills during 15s video generations):
+Build and start the container pinned to **ComfyUI stable release `v0.31.0`** with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`) and memory pinning disabled (`--disable-pinned-memory` to prevent Linux kernel OOM kills during video generations).
+
+The Dockerfile uses **Docker BuildKit pip cache mounts** (`--mount=type=cache,target=/root/.cache/pip`), shallow git clones (`--depth 1`), and pre-cloning dependency layer ordering so rebuilds use cached Python wheel layers and complete with minimal network downloads.
 
 ```powershell
 cd "E:\Video creation\comfyui-minimax-h3"
 
-# First time build & launch
+# Enable Docker BuildKit and build/launch container with maximal layer caching
+$env:DOCKER_BUILDKIT=1
 docker compose up -d --build
 
 # To restart an existing container:
@@ -139,6 +149,7 @@ The following ready-to-use workflows are included in `E:\Video creation\comfyui-
 
 | Workflow File | Description | Optimization Chain | Target Model |
 | :--- | :--- | :--- | :--- |
+| `fin-api-turbo-cache-in-ti-minimax_h3_t2v-gguf.json` | Ultra-fast Turbo LoRA + EasyCache Image-to-Video API Format (`POST /prompt`) | **MiniMax-H3 Turbo LoRA (4-step) ➔ SageAttention ➔ SolAttn ➔ EasyCache** | `minimax_h3_ref2va_pruned_w4a8_mixed.safetensors` |
 | `fin-api-cache-in-ti-minimax_h3_t2v-gguf.json` | Optimized Image-to-Video API Format (`POST /prompt`) | **SageAttention ➔ SolAttn ➔ EasyCache (~3x Speedup)** | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
 | `fin-api-in-ti-minimax_h3_t2v-gguf.json` | Standard Image-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
 | `fin-api-in-t-minimax_h3_t2v-gguf.json` | Text-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |

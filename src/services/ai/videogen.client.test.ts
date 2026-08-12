@@ -34,8 +34,8 @@ describe("VideoGenClient", () => {
   it("should set duration on PrimitiveFloat node in workflow via updateWorkflowNodes", () => {
     const instance = new VideoGenClient();
     const mockWorkflow = {
-      "129": {
-        class_type: "MiniMaxH3ImageToVideo",
+      "142": {
+        class_type: "MiniMaxH3ReferenceToVideo",
         inputs: { prompt: "old prompt" }
       },
       "127": {
@@ -50,7 +50,7 @@ describe("VideoGenClient", () => {
 
     instance.updateWorkflowNodes(mockWorkflow, "New test prompt", 9999, "ref.png", 14);
 
-    expect(mockWorkflow["129"].inputs.prompt).toBe("New test prompt");
+    expect(mockWorkflow["142"].inputs.prompt).toBe("New test prompt");
     expect(mockWorkflow["127"].inputs.noise_seed).toBe(9999);
     expect(mockWorkflow["134"].inputs.value).toBe(14);
   });
