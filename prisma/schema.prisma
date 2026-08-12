@@ -73,6 +73,7 @@ model VideoPartAsset {
   videoPart      VideoPart       @relation(fields: [videoPartId], references: [id], onDelete: Cascade)
   assetType      AssetType       @default(IMAGE)
   prompt         String?
+  generationPromptText String?
   path           String?
   status         PartAssetStatus @default(PENDING)
   desiredDuration Float?

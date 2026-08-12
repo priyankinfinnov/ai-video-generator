@@ -413,6 +413,13 @@ describe("WorkerDaemon Phased Execution", () => {
     const didWork = await workerDaemon.processTick();
 
     expect(didWork).toBe(true);
+    expect(prisma.videoPartAsset.update).toHaveBeenCalledWith({
+      where: { id: 602 },
+      data: {
+        status: PartAssetStatus.GENERATING,
+        generationPromptText: "CHARACTER LOCK:\nCharacter DNA description\n\nSTYLE ANCHOR:\nCartoon 16:9\n\nNEGATIVE PROMPT:\nphotorealistic"
+      }
+    });
     expect(videoGenClient.generateVideo).toHaveBeenCalledWith(
       "CHARACTER LOCK:\nCharacter DNA description\n\nSTYLE ANCHOR:\nCartoon 16:9\n\nNEGATIVE PROMPT:\nphotorealistic",
       "ref_video.png",

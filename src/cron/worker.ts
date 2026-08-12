@@ -597,12 +597,6 @@ export class WorkerDaemon {
     const seqStr = String(videoPart.sequenceNumber).padStart(3, "0");
     const videoPath = path.join(projectAssetDir, `vid_${seqStr}_${assetForVideo.id}.mp4`);
 
-    // Update DB status to GENERATING
-    await prisma.videoPartAsset.update({
-      where: { id: assetForVideo.id },
-      data: { status: PartAssetStatus.GENERATING }
-    });
-
     // Extract text prompt & duration directly from videoPartAsset.prompt
     let targetDuration: number | undefined = undefined;
     let promptText = assetForVideo.prompt || videoPart.partText;
@@ -689,6 +683,15 @@ export class WorkerDaemon {
         // Fallback to raw prompt string if JSON parsing fails
       }
     }
+
+    // Update DB status to GENERATING and save normalized text prompt
+    await prisma.videoPartAsset.update({
+      where: { id: assetForVideo.id },
+      data: {
+        status: PartAssetStatus.GENERATING,
+        generationPromptText: promptText
+      }
+    });
 
     const promptPreview = promptText.length > 50 ? `${promptText.substring(0, 50)}...` : promptText;
 
