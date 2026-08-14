@@ -98,7 +98,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 EXPOSE 8188
 
 # Step 9: Entrypoint command to start ComfyUI with manager enabled and high VRAM optimization
-CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--disable-pinned-memory", "--fp16-intermediates"]
+CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--fp16-intermediates"]
 
 
 

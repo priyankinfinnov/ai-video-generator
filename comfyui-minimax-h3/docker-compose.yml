@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
     container_name: comfyui_minimax_h3_api
     restart: unless-stopped
-    shm_size: '8g'
+    shm_size: '32g'
     ipc: host
     ports:
       - "8188:8188"
@@ -22,7 +22,7 @@ services:
       - triton_cache:/root/.triton
     tmpfs:
       # Intermediate ComfyUI generation frames written directly to RAM disk (0 disk latency)
-      - /app/ComfyUI/temp:exec,mode=777,size=4G
+      - /app/ComfyUI/temp:exec,mode=777,size=8G
     deploy:
       resources:
         reservations:
@@ -30,9 +30,9 @@ services:
             - driver: nvidia
               count: all
               capabilities: [ gpu, utility, compute ]
-    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --disable-pinned-memory --fp16-intermediates
+    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates
     environment:
-      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --disable-pinned-memory --fp16-intermediates
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
       - CUDA_MODULE_LOADING=LAZY
       - PYTHONUNBUFFERED=1
