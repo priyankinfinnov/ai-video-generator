@@ -12,9 +12,9 @@ The character is a hybrid: a minimalist stick-figure face on a fully illustrated
 
 - **Head shape:** Perfect oval, slightly taller than wide. Pure white fill, bold black outline (~3–4px). NO pupils inside the eyes, NO whites of eyes, NO nose, NO eyebrows, NO ears visible, NO cheek lines, NO chin definition. Just a clean oval.
 - **Eyes:** Two solid black vertical ovals (almond-shaped dots), small, evenly spaced, placed in the upper-middle third of the face. Always identical in size and shape. NO pupils, NO highlights inside the eyes, NO eyelashes.
-- **Mouth:** A single thin black curved line — slight upturn for the default friendly smile. NO teeth, NO lips, NO open mouth in the default state.
-- **Neck:** A single thin black vertical line (~3px stroke) connecting the head to the body collar. This is the "stick" element — the only stickman-style line in the design.
-- **Body:** Fully illustrated cartoon body — stylized but not super-deformed. Realistic-ish proportions, slightly elongated limbs, visible hands, shoes on feet. Cell-shaded with bold black outlines (~3px). The body is rendered with the same outline weight as the head but with full clothing detail (folds, drawstrings, pocket seams, shoe laces).
+- **Mouth:** A single thin black curved line — slight upturn for the default friendly smile. NO teeth, NO lips, NO open mouth in default state. **CRITICAL:** Character NEVER speaks, NEVER moves lips, NEVER mouths words, and NEVER has open-mouth talking animations. NO lip sync.
+- **Neck:** A single thin black vertical line (~3px stroke) connecting the head to the body collar. This is the "stick" element — the only stickman-style line in the design. NO skin tones, NO flesh coloring, NO anatomical neck shading — the neck space is pure white `#FFFFFF` background.
+- **Body & Hands:** Fully illustrated cartoon body — stylized but not super-deformed. Realistic-ish proportions, slightly elongated limbs, visible hands, shoes on feet. Cell-shaded with bold black outlines (~3px). **CRITICAL:** Hands and any exposed skin fill MUST be pure white `#FFFFFF` (matching the head face fill). NO flesh tones, NO peach, beige, tan, or brown skin colors, NO skin shading on hands or neck.
 - **Outline weight:** Bold consistent black outlines throughout (~3px), even between head and body — the two styles meld through consistent line weight.
 - **Shading:** Cell-shaded with one shadow tone per fabric/material. Crisp white highlights on hair, fabric folds, and shoe rubber. NO gradients, NO airbrushed shading, NO ambient occlusion.
 
@@ -44,8 +44,8 @@ To maintain absolute color consistency across diffusion and video generations, s
 
 | Element | Color Name | HEX Code | RGB Code | Usage Rules |
 | :--- | :--- | :--- | :--- | :--- |
-| **Background & Head Fill** | Pure White | `#FFFFFF` | `rgb(255, 255, 255)` | Completely unshaded background and head face fill |
-| **Outlines & Features** | Solid Black | `#000000` | `rgb(0, 0, 0)` | ~3px consistent stroke for face, eyes, mouth, neck, body lines |
+| **Background, Head & Hands Fill** | Pure White | `#FFFFFF` | `rgb(255, 255, 255)` | Completely unshaded background, head face fill, and hands/skin fill (NO skin/flesh tones) |
+| **Outlines & Features** | Solid Black | `#000000` | `rgb(0, 0, 0)` | ~3px consistent stroke for face, eyes, mouth, neck, body lines (neck is uncolored single stick line) |
 | **Hoodie (Primary Top)** | Charcoal Black | `#1A1A1A` | `rgb(26, 26, 26)` | Soft matte charcoal black fabric |
 | **Cargo Pants (Bottom)** | Slate Grey-Blue | `#2C3E50` | `rgb(44, 62, 80)` | Relaxed drape dark grey-blue fabric |
 | **Sneakers (Footwear)** | Canvas Black / White | `#121212` / `#FFFFFF` | `rgb(18, 18, 18)` | Black canvas upper with crisp white rubber toe cap & sole |
@@ -90,10 +90,17 @@ Select from this standardized pose menu to maintain anatomical consistency acros
 
 ---
 
+## Audio & Speech Rules (Background Music Only)
+
+- **Silent Visuals / Non-Speaking Character:** The character NEVER speaks, talks, moves lips, mouths words, or utters dialogue on screen. The character's mouth remains in a static, closed facial expression.
+- **Background Music Only:** Generated video clips are strictly silent visuals or paired with audience-only background music (non-diegetic BGM / ambient room tone). NO spoken voice, NO vocal sounds, NO narration, NO dialogue tracks inside the video generation. Spoken voiceover is handled completely downstream via separate TTS audio stitching.
+
+---
+
 ## Style Anchor Template (Render Language)
 
 ```text
-Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.
+Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, uncolored single black stick line neck, pure white #FFFFFF fill hands and skin, two oval dot eyes, static single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Character is completely non-speaking with static closed mouth (no lip movement, no talking, no spoken words). Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO flesh tones, NO skin coloring on hands or neck. NO gradients, NO ambient occlusion. Audio: silent visuals or soft audience-only background music only. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.
 ```
 
 ---
@@ -101,7 +108,7 @@ Stylized cartoon illustration animation with hybrid minimalist stick-figure face
 ## Master Negative Prompt Block
 
 ```text
-photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks.
+photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks, colored skin, skin tones, flesh-colored hands, flesh-colored neck, peach skin, beige skin, brown skin, skin shading on hands, skin shading on neck, speaking, talking, lip movement, lip-sync, mouth moving, dialogue, spoken words, vocalizations, narration, singing, mouth flapping, open mouth talking, character speaking, voice track.
 ```
 
 ---
