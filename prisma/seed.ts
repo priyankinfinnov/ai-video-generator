@@ -3,6 +3,35 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function main() {
+  console.log("Seeding Persona 1 into database...");
+
+  const persona1 = await prisma.persona.upsert({
+    where: { id: 1 },
+    update: {
+      name: "2D Flat Vector",
+      topics: ["Self improvement"],
+      referenceImages: ["storage/personas/1/ref_1.png"],
+      referenceAudioPath: "storage/personas/1/ref-aud-male.mp3",
+      writingDnaPath: "storage/personas/1/1_writing_dna.md",
+      visualDnaPath: "storage/personas/1/1_visual_dna.md",
+      scriptPromptPath: "storage/personas/1/1_script_prompt.md",
+      videoPromptPath: "storage/personas/1/1_video_prompt.md",
+    },
+    create: {
+      id: 1,
+      name: "2D Flat Vector",
+      topics: ["Self improvement"],
+      referenceImages: ["storage/personas/1/ref_1.png"],
+      referenceAudioPath: "storage/personas/1/ref-aud-male.mp3",
+      writingDnaPath: "storage/personas/1/1_writing_dna.md",
+      visualDnaPath: "storage/personas/1/1_visual_dna.md",
+      scriptPromptPath: "storage/personas/1/1_script_prompt.md",
+      videoPromptPath: "storage/personas/1/1_video_prompt.md",
+    },
+  });
+
+  console.log("Persona 1 successfully seeded:", persona1);
+
   console.log("Seeding Persona 4 into database...");
 
   const persona4 = await prisma.persona.upsert({
