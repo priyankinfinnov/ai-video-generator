@@ -8,6 +8,11 @@ import { countWords } from "../utils/wordCount";
 
 
 export class PipelineService {
+  constructor() {
+    // setTimeout(() => {
+    //   this.planVideoAssetsForProject(45);
+    // }, 5000)
+  }
   /**
    * Creates a new video project in PENDING state after validating persona existence.
    */
@@ -258,21 +263,28 @@ export class PipelineService {
         videoPromptGuidelines += videoPrompt;
       }
 
-      const scriptToPass = project.parts
-        .map((p) => {
-          const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
-          let timestampBreakdown = "";
-          if (p.wordTimestamps) {
-            timestampBreakdown = formatWordTimestampsPerSecond(p.wordTimestamps);
+      const BATCH_SIZE = 5;
+      for (let i = 0; i < project.parts.length; i += BATCH_SIZE) {
+        const batchParts = project.parts.slice(i, i + BATCH_SIZE);
+        const scriptToPass = batchParts
+          .map((p) => {
+            const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
+            let timestampBreakdown = "";
+            if (p.wordTimestamps) {
+              timestampBreakdown = formatWordTimestampsPerSecond(p.wordTimestamps);
+            }
+            return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
+              }`;
+          })
+          .join("\n\n");
+        try {
+          const batchChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
+          if (Array.isArray(batchChapters)) {
+            generatedVideoChapters.push(...batchChapters);
           }
-          return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
-            }`;
-        })
-        .join("\n\n");
-      try {
-        generatedVideoChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
-      } catch (err) {
-        console.error(`[PipelineService]: Warning: generateVideoChapters failed for project ${projectId}:`, err);
+        } catch (err) {
+          console.error(`[PipelineService]: Warning: generateVideoChapters failed for project ${projectId} (batch starting at index ${i}):`, err);
+        }
       }
     }
 

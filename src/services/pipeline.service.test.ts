@@ -506,5 +506,76 @@ describe("PipelineService", () => {
 
       jest.restoreAllMocks();
     });
+
+    it("should batch generateVideoChapters calls into 5 chapters per LLM request for large project parts", async () => {
+      const mockPersona = {
+        id: 1,
+        videoPromptPath: "mock_video_prompt.txt",
+        visualDnaPath: null,
+      };
+
+      // Create 12 mock video parts
+      const mockParts = Array.from({ length: 12 }, (_, idx) => ({
+        id: 100 + idx + 1,
+        projectId: 60,
+        sequenceNumber: idx + 1,
+        partText: `Part ${idx + 1} text`,
+        audioDuration: 5.0,
+        assets: [],
+      }));
+
+      const mockProject = {
+        id: 60,
+        persona: mockPersona,
+        parts: mockParts,
+        generatedScript: "Full script",
+      };
+
+      const originalExistsSync = fs.existsSync;
+      const originalReadFileSync = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (p === "mock_video_prompt.txt") return true;
+        return originalExistsSync(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((p: unknown, options?: unknown) => {
+        if (p === "mock_video_prompt.txt") return "Mock prompt guidelines";
+        return originalReadFileSync(p as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+
+      (llmClient.generateVideoChapters as jest.Mock)
+        .mockResolvedValueOnce([{ prompt: "Ch 1" }, { prompt: "Ch 2" }, { prompt: "Ch 3" }, { prompt: "Ch 4" }, { prompt: "Ch 5" }])
+        .mockResolvedValueOnce([{ prompt: "Ch 6" }, { prompt: "Ch 7" }, { prompt: "Ch 8" }, { prompt: "Ch 9" }, { prompt: "Ch 10" }])
+        .mockResolvedValueOnce([{ prompt: "Ch 11" }, { prompt: "Ch 12" }]);
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({ id: 999 });
+
+      const count = await pipelineService.planVideoAssetsForProject(60);
+
+      expect(count).toBe(12);
+      expect(llmClient.generateVideoChapters).toHaveBeenCalledTimes(3);
+
+      // Verify first batch (parts 1..5)
+      const firstCallScript = (llmClient.generateVideoChapters as jest.Mock).mock.calls[0][0];
+      expect(firstCallScript).toContain("Chapter 1:");
+      expect(firstCallScript).toContain("Chapter 5:");
+      expect(firstCallScript).not.toContain("Chapter 6:");
+
+      // Verify second batch (parts 6..10)
+      const secondCallScript = (llmClient.generateVideoChapters as jest.Mock).mock.calls[1][0];
+      expect(secondCallScript).toContain("Chapter 6:");
+      expect(secondCallScript).toContain("Chapter 10:");
+      expect(secondCallScript).not.toContain("Chapter 11:");
+
+      // Verify third batch (parts 11..12)
+      const thirdCallScript = (llmClient.generateVideoChapters as jest.Mock).mock.calls[2][0];
+      expect(thirdCallScript).toContain("Chapter 11:");
+      expect(thirdCallScript).toContain("Chapter 12:");
+
+      expect(prisma.videoPartAsset.create).toHaveBeenCalledTimes(12);
+
+      jest.restoreAllMocks();
+    });
   });
 });
+
