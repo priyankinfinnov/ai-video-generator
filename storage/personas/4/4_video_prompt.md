@@ -94,7 +94,7 @@ Each chapter prompt must incorporate the persona's defined Visual DNA blocks:
 - **Ambient (Continuous wash):** Light room tone, soft outdoor breeze, or near-silence
 - **Music (Post-score reference):** Warm lo-fi / acoustic indie / soft electronic, ~70–95 BPM (lower than fitness — self-help pacing is calmer)
 
-> **Important:** This engine renders SILENT visuals by default. Voiceover gets laid down in post over the stitched chapters. Per-beat lines describe ONLY visuals — no `VO:` lines inside chapter prompts, never ever.
+> **Important:** This engine renders SILENT visuals or basic SFX visuals only. **STRICTLY NO AI-GENERATED VOICEOVER OR SPOKEN VOICE** in the video model generation. Spoken voiceover is exclusively laid down in post-processing via Fish Speech TTS stitched chapters. Per-beat lines describe ONLY visuals and basic SFX — never include `VO:` lines or spoken voice prompts inside chapter prompts.
 
 ---
 
@@ -120,7 +120,7 @@ Each chapter prompt must incorporate the persona's defined Visual DNA blocks:
         "music": "[tempo/mood, or omit]"
       }
     ],
-    "negative_prompt": "[Paste exact Master Negative Prompt block from persona's Visual DNA guidelines] + [2–4 chapter-specific failure-mode bans]",
+    "negative_prompt": "[Paste exact Master Negative Prompt block from persona's Visual DNA guidelines (including voiceover, voice-over, spoken voiceover, foreign speech, talking audio, AI voiceover audio bans)] + [2–4 chapter-specific failure-mode bans]",
     "handoff": {
       "pattern_name": "[pattern name]",
       "match_frame": "[precise description]",

@@ -90,17 +90,18 @@ Select from this standardized pose menu to maintain anatomical consistency acros
 
 ---
 
-## Audio & Speech Rules (Background Music Only)
+## Audio & Speech Rules (Strict NO Voiceover / Basic SFX Only)
 
-- **Silent Visuals / Non-Speaking Character:** The character NEVER speaks, talks, moves lips, mouths words, or utters dialogue on screen. The character's mouth remains in a static, closed facial expression.
-- **Background Music Only:** Generated video clips are strictly silent visuals or paired with audience-only background music (non-diegetic BGM / ambient room tone). NO spoken voice, NO vocal sounds, NO narration, NO dialogue tracks inside the video generation. Spoken voiceover is handled completely downstream via separate TTS audio stitching.
+- **STRICT NO VOICEOVER RULE:** Video generations must NEVER include any AI-generated voiceover, spoken words, talking audio, vocal dialogue, foreign speech tracks, or character narration from the video generator model. Spoken voiceover is exclusively generated downstream via dedicated Fish Speech TTS audio stitching.
+- **Basic SFX & Minimal Ambient Audio Only:** Video clips must be silent visuals or contain ONLY basic sound effects (SFX like keyboard taps, phone vibration, footsteps, page turns, soft room tone). ABSOLUTELY NO spoken voices or vocal audio tracks.
+- **Silent Visual / Non-Speaking Character:** The character NEVER speaks, talks, moves lips, mouths words, or utters dialogue on screen. The character's mouth remains in a static, closed facial expression.
 
 ---
 
 ## Style Anchor Template (Render Language)
 
 ```text
-Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, uncolored single black stick line neck, pure white #FFFFFF fill hands and skin, two oval dot eyes, static single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Character is completely non-speaking with static closed mouth (no lip movement, no talking, no spoken words). Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO flesh tones, NO skin coloring on hands or neck. NO gradients, NO ambient occlusion. Audio: silent visuals or soft audience-only background music only. 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.
+Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, uncolored single black stick line neck, pure white #FFFFFF fill hands and skin, two oval dot eyes, static single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Character is completely non-speaking with static closed mouth (no lip movement, no talking, no spoken words). Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO flesh tones, NO skin coloring on hands or neck. NO gradients, NO ambient occlusion. Audio: silent visuals or basic SFX/ambient only (STRICTLY NO VOICEOVER OR SPOKEN VOICE). 16:9 horizontal, 1920×1080, 24fps. Tone: [chapter-specific descriptor — e.g., relaxed, contemplative, energetic, realization, breakthrough]. Slow continuous virtual-camera motion, one move per beat.
 ```
 
 ---
@@ -108,7 +109,7 @@ Stylized cartoon illustration animation with hybrid minimalist stick-figure face
 ## Master Negative Prompt Block
 
 ```text
-photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks, colored skin, skin tones, flesh-colored hands, flesh-colored neck, peach skin, beige skin, brown skin, skin shading on hands, skin shading on neck, speaking, talking, lip movement, lip-sync, mouth moving, dialogue, spoken words, vocalizations, narration, singing, mouth flapping, open mouth talking, character speaking, voice track.
+photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks, colored skin, skin tones, flesh-colored hands, flesh-colored neck, peach skin, beige skin, brown skin, skin shading on hands, skin shading on neck, speaking, talking, lip movement, lip-sync, mouth moving, dialogue, spoken words, vocalizations, narration, singing, mouth flapping, open mouth talking, character speaking, voice track, voiceover, voice-over, spoken voiceover, foreign speech, talking audio, spoken words audio, AI voiceover audio, speech track, audio voice, spoken dialogue, character voiceover.
 ```
 
 ---
