@@ -10,7 +10,7 @@ import { countWords } from "../utils/wordCount";
 export class PipelineService {
   constructor() {
     // setTimeout(() => {
-    //   this.planVideoAssetsForProject(45);
+    //   this.planVideoAssetsForProject(50);
     // }, 5000)
   }
   /**
@@ -247,7 +247,7 @@ export class PipelineService {
     if (!project || !project.parts || project.parts.length === 0) return 0;
 
     const persona = project.persona;
-    let generatedVideoChapters: Array<Record<string, unknown>> = [];
+    const generatedVideoChapters: Array<Record<string, unknown>> = [];
 
     if (persona && persona.videoPromptPath && fs.existsSync(persona.videoPromptPath)) {
       let videoPromptGuidelines = "";

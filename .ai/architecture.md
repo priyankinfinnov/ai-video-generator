@@ -6,12 +6,13 @@ The codebase follows a modular structure separated by concern:
 *   **`src/config/`**: Manages environment variables validation and database/external clients initialization.
 *   **`src/controllers/`**: Express route handlers, validating inputs and invoking services.
 *   **`src/routes/`**: Express route definitions.
-*   **`src/services/`**: Core business logic (script generation, splitting, local AI model clients).
-*   **`src/cron/`**: Background worker polling `PENDING` parts and assets, handling TTS/ImageGen, managing auto-recovery, and orchestrating single-GPU models & Docker containers (`gpuCoordinator.ts`).
+*   **`src/services/`**: Core business logic (script generation, splitting, Whisper transcription, local AI model clients).
+*   **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), and cron lifecycle documentation (`crons.md`).
+*   **`scripts/performance/`**: Hardware performance telemetry scripts & log correlation analysis suite (`monitor_performance.ps1`, `analyze_performance.ts`, `PERFORMANCE_MONITORING.md`).
 *   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
-*   **`storage/`**: Local filesystem storage containing generated assets and final exports.
+*   **`storage/`**: Local filesystem storage containing generated assets, persona presets, and final exports.
 *   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
-*   **`comfyui-minimax-h3/workflows/fin-api-in-t-minimax_h3_t2v-gguf.json`**: ComfyUI MiniMax H3 Text-to-Video API workflow configuration file.
+*   **`comfyui-minimax-h3/workflows/`**: ComfyUI API workflows including Text-to-Video (`fin-api-in-t-minimax_h3_t2v-gguf.json`) and Turbo Cache Ref2Video (`fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`).
 *   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
 *   **`comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
 
@@ -25,10 +26,10 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Worker as Worker Daemon
     participant GPU as GPU Coordinator
-    participant LocalAI as Local AI Servers (Lemonade & Fish Speech)
+    participant LocalAI as Local AI Servers (Lemonade, Fish Speech & Whisper)
 
     User->>Router: POST /api/projects (Topic/Outline, optional roughLengthInMins)
-    Router->>DB: Validate Persona & Create Project (status: PENDING)
+    Router->>DB: Validate Persona & Create Project (status: PENDING, wordCount)
     Router-->>User: Return Created Project (status: PENDING)
 
     loop Worker Daemon Single-GPU Phased Cycle
@@ -50,9 +51,9 @@ sequenceDiagram
         else VIDEO_PLANNING_PENDING Project Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             Worker->>DB: Update status to VIDEO_PLANNING_IN_PROGRESS
-            Worker->>LocalAI: LLM: Generate video chapters (generateVideoChapters) using persona visual DNA & video prompt guidelines
-            LocalAI-->>Worker: Return Chapter JSON Array
-            Worker->>DB: Save chapter prompts to VideoPart.chapterPrompt & create VideoPartAsset (assetType: VIDEO, prompt: chapter JSON)
+            Worker->>LocalAI: LLM: Generate video chapters in batches (generateVideoChapters) using persona visual DNA, video prompt guidelines & TTS audio timing bounds
+            LocalAI-->>Worker: Return Chapter JSON Array Batches
+            Worker->>DB: Save chapter prompts & create VideoPartAsset (assetType: VIDEO/IMAGE, prompt: chapter JSON)
             Worker->>DB: Update Project status to VIDEO_PLANNING_COMPLETED -> ASSET_GENERATION_IN_PROGRESS
         else Missing Asset Prompt Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
@@ -69,7 +70,9 @@ sequenceDiagram
             Worker->>DB: Update audioStatus to GENERATING
             Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText & persona referenceAudioPath
             LocalAI-->>Worker: Return audio file
-            Worker->>Worker: Save audio file (aud_00X.mp3) & record audioGenSec
+            Worker->>LocalAI: Whisper Transcribe audio file for word-level timestamps & exact audio duration
+            LocalAI-->>Worker: Return wordTimestamps JSON & audioDuration
+            Worker->>Worker: Save audio file (aud_00X.mp3), record audioGenSec, audioDuration & wordTimestamps
             Worker->>DB: Set audioStatus COMPLETED
             opt All Audio Parts Completed for Project
                 Worker->>DB: Update Project status to VIDEO_PLANNING_PENDING
@@ -84,7 +87,7 @@ sequenceDiagram
             Worker->>DB: Update VideoPartAsset status to GENERATING
             Worker->>LocalAI: Call ImageGen API with prompt (16:9 ratio) & reference images
             LocalAI-->>Worker: Return image file
-            Worker->>Worker: Save image file (img_00X.png) & record genSec
+            Worker->>Worker: Save image file (img_00X.png), record genSec & generationPromptText
             Worker->>DB: Set VideoPartAsset status COMPLETED
         end
 
@@ -96,14 +99,14 @@ sequenceDiagram
             Worker->>DB: Update VideoPartAsset status to GENERATING
             Worker->>LocalAI: Call ComfyUI API (MiniMax H3 T2V) with prompt from VideoPartAsset
             LocalAI-->>Worker: Return video file
-            Worker->>Worker: Save video file (vid_00X_X.mp4) & record genSec
+            Worker->>Worker: Save video file (vid_00X_X.mp4), record genSec & generationPromptText
             Worker->>DB: Set VideoPartAsset status COMPLETED
         end
 
         alt Project Completed
             Worker->>DB: Check if all parts audio & assets for Project are COMPLETED
             DB-->>Worker: Yes, all completed
-            Worker->>DB: Update Project status to COMPLETED and set exportDirectory
+            Worker->>DB: Calculate totalAudioGenSec & totalVideoGenSec, update Project status to COMPLETED and set exportDirectory
         end
     end
 ```
@@ -117,6 +120,7 @@ erDiagram
     Persona ||--o{ VideoProject : "creates"
     Persona ||--o{ VideoPart : "owns"
     VideoProject ||--|{ VideoPart : "has"
+    VideoProject ||--|{ VideoPartAsset : "has"
     VideoPart ||--|{ VideoPartAsset : "has"
 
     Persona {
@@ -141,6 +145,12 @@ erDiagram
         String generatedScript
         Int wordCount
         String status
+        Float scriptGenSec
+        Float partsSplittingSec
+        Float ttsRewriteSec
+        Float partsCreationSec
+        Float totalAudioGenSec
+        Float totalVideoGenSec
         String exportDirectory
         DateTime createdAt
         DateTime updatedAt
@@ -156,6 +166,8 @@ erDiagram
         String audioPath
         String audioStatus
         Float audioGenSec
+        Float audioDuration
+        String wordTimestamps
         Int retryCount
         DateTime createdAt
         DateTime updatedAt
@@ -163,11 +175,14 @@ erDiagram
 
     VideoPartAsset {
         Int id PK
+        Int projectId FK
         Int videoPartId FK
         String assetType
         String prompt
+        String generationPromptText
         String path
         String status
+        Float desiredDuration
         Float genSec
         Int retryCount
         DateTime createdAt
@@ -196,6 +211,7 @@ Tracks the high-level video generation tasks.
 - **`rawInputText`** (String): The original topic, ideas, or script prompt provided by the user.
 - **`roughLengthInMins`** (Float, Optional): Target video duration in minutes requested by the user.
 - **`generatedScript`** (String, Optional): The complete, refined script generated by the LLM.
+- **`wordCount`** (Int, Optional): Total target word count calculated for the script based on duration.
 - **`status`** (Enum / String): Represents the current step in the pipeline.
   - `PENDING`
   - `SCRIPT_GENERATION_IN_PROGRESS`
@@ -212,6 +228,12 @@ Tracks the high-level video generation tasks.
   - `ASSET_GENERATION_IN_PROGRESS`
   - `COMPLETED`
   - `FAILED`
+- **`scriptGenSec`** (Float, Optional): Time in seconds for script generation.
+- **`partsSplittingSec`** (Float, Optional): Time in seconds for chapter splitting.
+- **`ttsRewriteSec`** (Float, Optional): Time in seconds for TTS script rewriting.
+- **`partsCreationSec`** (Float, Optional): Time in seconds for initial parts database creation.
+- **`totalAudioGenSec`** (Float, Optional): Aggregate time in seconds across all TTS audio generation tasks.
+- **`totalVideoGenSec`** (Float, Optional): Aggregate time in seconds across all visual asset generation tasks.
 - **`exportDirectory`** (String, Optional): Local file system path where the completed audio and image assets are saved.
 - **`createdAt`** (DateTime): Timestamp of project creation.
 - **`updatedAt`** (DateTime): Timestamp of the last status update.
@@ -227,6 +249,8 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`audioPath`** (String, Optional): Local file path to the generated audio file.
 - **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
+- **`audioDuration`** (Float, Optional): Length of the generated audio track in seconds.
+- **`wordTimestamps`** (String / JSON, Optional): JSON payload containing word-level timestamps extracted via Whisper transcription.
 - **`retryCount`** (Int, Default 0): Number of attempts made to generate audio for this part.
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
@@ -234,11 +258,14 @@ Represents each split section/sentence of the script with its corresponding audi
 ### 4. `VideoPartAsset` Table (`VideoPartAssets`)
 Represents visual/media assets attached to a `VideoPart`.
 - **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
+- **`projectId`** (Int, Foreign Key): Direct reference to the parent `VideoProject`.
 - **`videoPartId`** (Int, Foreign Key): Reference to the parent `VideoPart`.
-- **`assetType`** (Enum / String): Type of asset (`IMAGE`, `VIDEO`, with future support for `REMOTION_VIDEO`).
+- **`assetType`** (Enum / String): Type of asset (`IMAGE`, `VIDEO`).
 - **`prompt`** (String, Optional): LLM-generated visual prompt (or JSON video animation prompt for `VIDEO` assetType) for generating the asset.
+- **`generationPromptText`** (String, Optional): The final expanded visual prompt text submitted to ImageGen/VideoGen AI models.
 - **`path`** (String, Optional): Local file path to the generated asset file.
 - **`status`** (Enum / String): Asset status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
+- **`desiredDuration`** (Float, Optional): Target duration in seconds for video asset generation.
 - **`genSec`** (Float, Optional): Time in seconds taken to generate the asset.
 - **`retryCount`** (Int, Default 0): Number of retry attempts.
 - **`createdAt`** (DateTime): Creation timestamp.
@@ -253,11 +280,11 @@ To ensure robustness against model timeouts, API limits, or process crashes on s
    - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
    - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
-   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting (`splitScriptIntoChapters`), video asset planning (`planVideoAssetsForProject` / `generateVideoChapters`) for `VIDEO_PLANNING_PENDING` projects, and `prompt` generation for `VideoPartAsset` entries lacking prompt.
-   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
-   - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`).
-   - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API.
+   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting (`splitScriptIntoChapters`), batched video asset planning (`planVideoAssetsForProject` / `generateVideoChapters`) for `VIDEO_PLANNING_PENDING` projects incorporating audio timing bounds, and `prompt` generation for `VideoPartAsset` entries lacking prompt.
+   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Transcribes completed audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` and `audioDuration`. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
+   - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`), storing expanded `generationPromptText`.
+   - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API, storing expanded `generationPromptText`.
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
-4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, and ImageGen models.
+4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, ImageGen, and VideoGen models.
 5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts and assets remain saved, while failed parts/assets enter retry backoff.
-6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker updates project status to `COMPLETED` and sets `exportDirectory`.
+6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker calculates aggregate metrics (`totalAudioGenSec`, `totalVideoGenSec`), updates project status to `COMPLETED`, and sets `exportDirectory`.
