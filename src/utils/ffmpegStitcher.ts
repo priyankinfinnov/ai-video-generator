@@ -116,7 +116,7 @@ export async function stitchProjectVideo(projectId: number, projectAssetDir: str
           if (isImage) {
             cmd = `"${ffmpegCmd}" -y -loop 1 -i "${visualPath}" -i "${audioPath}" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
           } else if (hasBgAudio) {
-            cmd = `"${ffmpegCmd}" -y -stream_loop -1 -i "${visualPath}" -i "${audioPath}" -filter_complex "[0:a]volume=0.2[bg];[1:a]volume=1.0[vo];[bg][vo]amix=inputs=2:duration=shortest[aout]" -map 0:v:0 -map "[aout]" -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
+            cmd = `"${ffmpegCmd}" -y -stream_loop -1 -i "${visualPath}" -i "${audioPath}" -filter_complex "[0:a]volume=0.05[bg];[1:a]volume=1.0[vo];[bg][vo]amix=inputs=2:duration=shortest[aout]" -map 0:v:0 -map "[aout]" -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
           } else {
             cmd = `"${ffmpegCmd}" -y -stream_loop -1 -i "${visualPath}" -i "${audioPath}" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
           }

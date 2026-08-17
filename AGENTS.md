@@ -13,7 +13,7 @@ This is a backend-only automation pipeline for generating video assets (audio & 
    - Tracks asset generation times (`audioGenSec`, `genSec`) and failure recovery via `retryCount`. If the process is killed or a model fails, the background worker resume-polls remaining pending parts and assets to auto-recover without losing progress.
 
 5. **Automated Video Stitching & Export**: When all audio parts and video/image assets for a project reach `COMPLETED` status, `stitchProjectVideo` (`src/utils/ffmpegStitcher.ts`) renders and saves 3 output variants in `storage/assets/project_<id>/`:
-   - `stitched_video.mp4`: Full video combining 100% TTS voiceover with video background audio attenuated to 20% volume via FFmpeg filter complex.
+   - `stitched_video.mp4`: Full video combining 100% TTS voiceover with video background audio attenuated to 5% volume via FFmpeg filter complex.
    - `stitched_audio.mp3`: Audio-only file concatenating all TTS voiceover parts (`aud_001.mp3` .. `aud_00N.mp3`).
    - `stitched_video_only.mp4`: Video-only file with audio tracks stripped (`-an -c:v copy`).
 
