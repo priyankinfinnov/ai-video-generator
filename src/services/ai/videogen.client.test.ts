@@ -25,10 +25,17 @@ describe("VideoGenClient", () => {
     expect(instance).toBeDefined();
   });
 
-  it("should resolve reference image path if file exists", () => {
+  it("should resolve reference image path if file exists or return null if non-existent", () => {
     const instance = new VideoGenClient();
     const resolvedNull = instance.resolveReferencePath("non_existent_file_12345.png");
     expect(resolvedNull).toBeNull();
+
+    const resolvedArrayNull = instance.resolveReferencePath(["non_existent_1.png", "non_existent_2.png"]);
+    expect(resolvedArrayNull).toBeNull();
+
+    const persona4Ref = instance.resolveReferencePath(["storage/personas/4/ref_4.png"]);
+    expect(persona4Ref).not.toBeNull();
+    expect(persona4Ref).toContain("ref_4.png");
   });
 
   it("should set duration on PrimitiveFloat node in workflow via updateWorkflowNodes", () => {

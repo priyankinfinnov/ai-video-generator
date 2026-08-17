@@ -17,20 +17,26 @@ export class VideoGenClient {
   }
 
   /**
-   * Resolves a reference image path or reference string to an existing file on local disk.
+   * Resolves a reference image path or array of reference image paths (e.g. persona.referenceImages)
+   * to an existing file on local disk, preferring the 0th index image.
    */
-  resolveReferencePath(refPath?: string | null): string | null {
-    if (!refPath || typeof refPath !== "string") return null;
-    if (path.isAbsolute(refPath) && fs.existsSync(refPath)) {
-      return refPath;
-    }
-    const fromCwd = path.resolve(process.cwd(), refPath);
-    if (fs.existsSync(fromCwd)) {
-      return fromCwd;
-    }
-    const fromStorage = path.resolve(process.cwd(), "storage", refPath);
-    if (fs.existsSync(fromStorage)) {
-      return fromStorage;
+  resolveReferencePath(refInput?: string | string[] | null): string | null {
+    if (!refInput) return null;
+    const pathsToCheck: string[] = Array.isArray(refInput) ? refInput : [refInput];
+
+    for (const refPath of pathsToCheck) {
+      if (!refPath || typeof refPath !== "string") continue;
+      if (path.isAbsolute(refPath) && fs.existsSync(refPath)) {
+        return refPath;
+      }
+      const fromCwd = path.resolve(process.cwd(), refPath);
+      if (fs.existsSync(fromCwd)) {
+        return fromCwd;
+      }
+      const fromStorage = path.resolve(process.cwd(), "storage", refPath);
+      if (fs.existsSync(fromStorage)) {
+        return fromStorage;
+      }
     }
     return null;
   }
@@ -75,7 +81,7 @@ export class VideoGenClient {
    */
   async generateVideo(
     prompt: string,
-    referenceImage: string | null | undefined,
+    referenceImage: string | string[] | null | undefined,
     outputPath: string,
     workflowPath?: string,
     duration?: number
@@ -110,8 +116,11 @@ export class VideoGenClient {
       const validRefPath = this.resolveReferencePath(referenceImage);
       if (validRefPath) {
         uploadedImageName = await this.uploadImageToComfyUI(validRefPath);
-      } else if (referenceImage && typeof referenceImage === "string") {
-        uploadedImageName = path.basename(referenceImage);
+      } else if (referenceImage) {
+        const firstRef = Array.isArray(referenceImage) ? referenceImage[0] : referenceImage;
+        if (firstRef && typeof firstRef === "string") {
+          uploadedImageName = path.basename(firstRef);
+        }
       }
 
       // Scan loaded workflow JSON to update prompt, seed, optional image parameters, and duration
