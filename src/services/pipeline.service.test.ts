@@ -37,22 +37,25 @@ jest.mock("../config/db", () => ({
 
 
 
-jest.mock("../config/env", () => ({
-  config: {
-    DATABASE_URL: "postgresql://localhost:5432",
-    LEMONADE_API_URL: "http://localhost:13305",
-    LEMONADE_API_KEY: "mock-key",
-    LLM_MODEL: "Qwen3.6-27B-GGUF",
-    TTS_MODEL: "s2-pro",
-    TTS_API_URL: "http://127.0.0.1:40001",
-    IMAGEGEN_MODEL: "Flux-2-Klein-9B-GGUF",
-    ASSET_STORE_DIR: "./storage/assets",
-    EXPORT_BASE_DIR: "./storage/exports",
-    CRON_INTERVAL: "* * * * *",
-    NODE_ENV: "test",
-    PORT: 3000
-  }
-}));
+jest.mock("../config/env", () => {
+  const actual = jest.requireActual("../config/env");
+  return {
+    config: {
+      DATABASE_URL: "postgresql://localhost:5432",
+      LEMONADE_API_URL: "http://localhost:13305",
+      LEMONADE_API_KEY: "mock-key",
+      LLM_MODEL: process.env.LLM_MODEL || actual.config.LLM_MODEL,
+      TTS_MODEL: "s2-pro",
+      TTS_API_URL: "http://127.0.0.1:40001",
+      IMAGEGEN_MODEL: "Flux-2-Klein-9B-GGUF",
+      ASSET_STORE_DIR: "./storage/assets",
+      EXPORT_BASE_DIR: "./storage/exports",
+      CRON_INTERVAL: "* * * * *",
+      NODE_ENV: "test",
+      PORT: 3000
+    }
+  };
+});
 
 jest.mock("./ai/llm.client", () => ({
   llmClient: {

@@ -1,3 +1,4 @@
+import { config } from "../config/env";
 import { gpuCoordinator } from "./gpuCoordinator";
 
 describe("GpuCoordinator", () => {
@@ -28,8 +29,9 @@ describe("GpuCoordinator", () => {
   });
 
   it("should successfully load and unload models in mock test mode", async () => {
-    await expect(gpuCoordinator.loadModel("Qwen3.6-27B-GGUF")).resolves.not.toThrow();
-    await expect(gpuCoordinator.unloadModel("Qwen3.6-27B-GGUF")).resolves.not.toThrow();
+    const model = process.env.LLM_MODEL || config.LLM_MODEL;
+    await expect(gpuCoordinator.loadModel(model)).resolves.not.toThrow();
+    await expect(gpuCoordinator.unloadModel(model)).resolves.not.toThrow();
     await expect(gpuCoordinator.unloadModel()).resolves.not.toThrow();
   });
 
