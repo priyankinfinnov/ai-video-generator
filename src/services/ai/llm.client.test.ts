@@ -77,4 +77,17 @@ describe("LlmClient", () => {
     expect(chapters[0].chapter).toBe(1);
     expect(chapters[0].script_lines_covered).toBe("Script text");
   });
+
+  it("should repair missing text in chapters when LLM omits a sentence", () => {
+    const originalScript = "First sentence. Second sentence. Third sentence.";
+    const chapters = [
+      { chapter: 1, text: "First sentence." },
+      { chapter: 2, text: "Third sentence." },
+    ];
+
+    const repaired = llmClient.repairMissingTextInChapters(originalScript, chapters);
+    expect(repaired[0].text).toBe("First sentence. Second sentence.");
+    expect(repaired[1].text).toBe("Third sentence.");
+  });
 });
+

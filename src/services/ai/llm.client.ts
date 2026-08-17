@@ -301,7 +301,7 @@ Rules:
         throw new Error("LLM splitScriptIntoChapters response is not a JSON array");
       }
 
-      return parsed;
+      return this.repairMissingTextInChapters(script, parsed);
     } catch (error) {
       console.error("[LlmClient splitScriptIntoChapters error]:", error);
       throw error;
@@ -309,9 +309,63 @@ Rules:
   }
 
   /**
-   * Aligns a full rewritten TTS script back to chapter objects based on target word counts in text or script_lines_covered.
+   * Repairs any missing sentences or words from originalScript that were dropped by LLM during JSON chapter splitting.
    */
-  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string;[key: string]: unknown }>(
+  repairMissingTextInChapters<T extends { text?: string; script_lines_covered?: string; [key: string]: unknown }>(
+    originalScript: string,
+    chapters: T[]
+  ): T[] {
+    if (!chapters || chapters.length === 0) return chapters;
+
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const originalSentences = (originalScript.match(sentenceEndRegex) || [originalScript])
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    const getWords = (str: string): string[] => {
+      const stripped = str.replace(/\[.*?\]/g, " ");
+      return stripped.toLowerCase().match(/[a-z0-9]+/g) || [];
+    };
+
+    const chapterSentenceMap: Record<number, string[]> = {};
+    chapters.forEach((_, idx) => { chapterSentenceMap[idx] = []; });
+
+    let currentChapIdx = 0;
+    originalSentences.forEach((sentence) => {
+      const sentenceWords = getWords(sentence);
+      if (sentenceWords.length === 0) return;
+
+      const first3Words = sentenceWords.slice(0, 3).join(" ");
+
+      for (let c = currentChapIdx + 1; c < chapters.length; c++) {
+        const chapText = (chapters[c].text || chapters[c].script_lines_covered || "") as string;
+        const chapFirst3 = getWords(chapText).slice(0, 3).join(" ");
+        if (chapFirst3 && first3Words === chapFirst3) {
+          currentChapIdx = c;
+          break;
+        }
+      }
+      chapterSentenceMap[currentChapIdx].push(sentence);
+    });
+
+    return chapters.map((chap, idx) => {
+      const reconstructedText = chapterSentenceMap[idx].join(" ").trim();
+      const updatedChap = { ...chap };
+      if (!reconstructedText) return updatedChap;
+
+      if ("text" in updatedChap || !("script_lines_covered" in updatedChap)) {
+        (updatedChap as Record<string, unknown>).text = reconstructedText;
+      } else {
+        (updatedChap as Record<string, unknown>).script_lines_covered = reconstructedText;
+      }
+      return updatedChap;
+    });
+  }
+
+  /**
+   * Aligns a full rewritten TTS script back to chapter objects based on target word counts and boundary word matching.
+   */
+  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string; [key: string]: unknown }>(
     chapters: T[],
     fullTtsScript: string
   ): T[] {
@@ -381,6 +435,69 @@ Rules:
         };
       }
 
+      const nextChapter = chapters[index + 1];
+      const nextOriginalText = nextChapter ? (nextChapter.text || nextChapter.script_lines_covered || "") : "";
+      const nextTargetWords = getWords(nextOriginalText);
+
+      let boundaryWordIdx = -1;
+
+      // Strategy 1: Look for prefix match of next chapter's first words in ttsWords
+      if (nextTargetWords.length > 0) {
+        const prefixLen = Math.min(4, nextTargetWords.length);
+        const nextPrefix = nextTargetWords.slice(0, prefixLen);
+
+        const minSearchIdx = currentWordIdx + Math.max(1, targetWords.length - 15);
+        const maxSearchIdx = Math.min(ttsWords.length - prefixLen + 1, currentWordIdx + targetWords.length + 35);
+
+        for (let wIdx = minSearchIdx; wIdx < maxSearchIdx; wIdx++) {
+          let matches = 0;
+          for (let pIdx = 0; pIdx < prefixLen; pIdx++) {
+            if (ttsWords[wIdx + pIdx].word === nextPrefix[pIdx]) {
+              matches++;
+            }
+          }
+          if (matches >= Math.ceil(prefixLen * 0.75)) {
+            boundaryWordIdx = wIdx;
+            break;
+          }
+        }
+      }
+
+      // Strategy 2: Look for suffix match of current chapter's last words in ttsWords
+      if (boundaryWordIdx === -1) {
+        const suffixLen = Math.min(4, targetWords.length);
+        const targetSuffix = targetWords.slice(targetWords.length - suffixLen);
+
+        const minSearchIdx = currentWordIdx + Math.max(1, targetWords.length - 15);
+        const maxSearchIdx = Math.min(ttsWords.length, currentWordIdx + targetWords.length + 35);
+
+        for (let wIdx = minSearchIdx; wIdx < maxSearchIdx; wIdx++) {
+          let matches = 0;
+          for (let sIdx = 0; sIdx < suffixLen; sIdx++) {
+            if (wIdx - (suffixLen - 1) + sIdx >= currentWordIdx && wIdx - (suffixLen - 1) + sIdx < ttsWords.length) {
+              if (ttsWords[wIdx - (suffixLen - 1) + sIdx].word === targetSuffix[sIdx]) {
+                matches++;
+              }
+            }
+          }
+          if (matches >= Math.ceil(suffixLen * 0.75)) {
+            boundaryWordIdx = wIdx + 1;
+          }
+        }
+      }
+
+      if (boundaryWordIdx !== -1 && boundaryWordIdx > currentWordIdx) {
+        currentWordIdx = boundaryWordIdx;
+        const sliceEnd = ttsWords[boundaryWordIdx].start;
+        const ttsChunk = fullTtsScript.slice(ttsCharCursor, sliceEnd).trim();
+        ttsCharCursor = sliceEnd;
+        return {
+          ...chapter,
+          tts_script_lines: ttsChunk || originalText,
+        };
+      }
+
+      // Fallback: word count
       let matchedCount = 0;
       let endCharPos = ttsCharCursor;
 
