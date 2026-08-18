@@ -1,4 +1,4 @@
-import { llmClient, VideoChapter } from "./llm.client";
+import { llmClient, ScriptChapter } from "./llm.client";
 
 describe("LlmClient", () => {
   beforeEach(() => {
@@ -30,39 +30,15 @@ describe("LlmClient", () => {
     expect(chapters[0].text).toBeTruthy();
   });
 
-  it("should align full TTS script with video chapters word by word", () => {
-    const chapters: VideoChapter[] = [
-      {
-        chapter: 1,
-        script_lines_covered: "How does a giant star form?",
-      },
-      {
-        chapter: 2,
-        script_lines_covered: "It begins in a cold cloud of cosmic dust.",
-      },
-      {
-        chapter: 3,
-        script_lines_covered: "Gravity pulls gas inward.",
-      },
+  it("should rewrite chapters for TTS in test mode", async () => {
+    const chapters: ScriptChapter[] = [
+      { chapter: 1, text: "How does a giant star form?" },
+      { chapter: 2, text: "It begins in a cold cloud of cosmic dust." },
     ];
-
-    const fullTtsScript =
-      "[curious] How does a giant star form? [short pause] It begins in a cold cloud [exhale] of cosmic dust. [pause] Gravity acts like an irresistible hand, [low voice] pulling gas inward. [pause]";
-
-    const aligned = llmClient.alignTtsToChapters(chapters, fullTtsScript);
-
-    expect(aligned.length).toBe(3);
-    expect(aligned[0].tts_script_lines).toBe("[curious] How does a giant star form? [short pause]");
-    expect(aligned[1].tts_script_lines).toBe("It begins in a cold cloud [exhale] of cosmic dust. [pause]");
-    expect(aligned[2].tts_script_lines).toBe("Gravity acts like an irresistible hand, [low voice] pulling gas inward. [pause]");
-  });
-
-  it("should handle empty or whitespace fullTtsScript in alignTtsToChapters gracefully", () => {
-    const chapters: VideoChapter[] = [
-      { chapter: 1, script_lines_covered: "Test line" },
-    ];
-    const aligned = llmClient.alignTtsToChapters(chapters, "");
-    expect(aligned[0].tts_script_lines).toBe("Test line");
+    const rewritten = await llmClient.rewriteChaptersForTts(chapters);
+    expect(rewritten.length).toBe(2);
+    expect(rewritten[0].tts_script_lines).toBe("How does a giant star form? [S2 Pro Formatted]");
+    expect(rewritten[1].tts_script_lines).toBe("It begins in a cold cloud of cosmic dust. [S2 Pro Formatted]");
   });
 
   it("should generate image prompt in test mode", async () => {

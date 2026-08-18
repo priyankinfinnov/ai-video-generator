@@ -119,8 +119,7 @@ export class PipelineService {
       });
 
       const ttsRewriteStart = Date.now();
-      const ttsScript = await llmClient.rewriteTextForTts(generatedScript);
-      const chaptersWithTts = llmClient.alignTtsToChapters(splitChapters, ttsScript);
+      const chaptersWithTts = await llmClient.rewriteChaptersForTts(splitChapters);
       const ttsRewriteSec = (Date.now() - ttsRewriteStart) / 1000;
 
       await prisma.videoProject.update({

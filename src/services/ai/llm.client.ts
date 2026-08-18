@@ -363,165 +363,122 @@ Rules:
   }
 
   /**
-   * Aligns a full rewritten TTS script back to chapter objects based on target word counts and boundary word matching.
+   * Rewrites an array of script chapters for speech synthesis (TTS) in structured batches.
+   * Direct 1-to-1 mapping ensures zero word alignment errors or multi-part bleeding.
    */
-  alignTtsToChapters<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string; [key: string]: unknown }>(
-    chapters: T[],
-    fullTtsScript: string
-  ): T[] {
+  async rewriteChaptersForTts<T extends { chapter: number; text?: string; script_lines_covered?: string; tts_script_lines?: string; [key: string]: unknown }>(
+    chapters: T[]
+  ): Promise<T[]> {
     if (!chapters || chapters.length === 0) return [];
-    if (!fullTtsScript || fullTtsScript.trim() === "") {
-      return chapters.map((c) => ({
-        ...c,
-        tts_script_lines: c.text || c.script_lines_covered || "",
+
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return chapters.map((chap) => {
+        const originalText = (chap.text || chap.script_lines_covered || "") as string;
+        return {
+          ...chap,
+          tts_script_lines: `${originalText} [S2 Pro Formatted]`,
+        };
+      });
+    }
+
+    const batchSize = 10;
+    const resultChapters: T[] = [...chapters];
+
+    for (let i = 0; i < chapters.length; i += batchSize) {
+      const batch = chapters.slice(i, i + batchSize);
+      const batchInput = batch.map((c) => ({
+        chapter: c.chapter,
+        text: (c.text || c.script_lines_covered || "") as string,
       }));
-    }
 
-    const getWords = (str: string): string[] => {
-      const stripped = str.replace(/\[.*?\]/g, " ");
-      return stripped.toLowerCase().match(/[a-z0-9]+/g) || [];
-    };
+      try {
+        const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.modelName,
+            messages: [
+              {
+                role: "system",
+                content: `You are an expert TTS prompt engineer optimizing video script chapters for Fish Speech S2 Pro Text-To-Speech generation.
+S2 Pro supports inline control tags: [pause], [short pause], [emphasis], [inhale], [exhale], [sigh], [chuckle], [excited tone], [low voice], [whisper], etc.
 
-    interface WordToken {
-      word: string;
-      start: number;
-      end: number;
-    }
+Rules:
+- For each item in the input JSON array, add inline S2 Pro control tags and fine-tune punctuation to optimize natural speech flow.
+- STRICTLY preserve all original spoken words without omitting or altering the core text.
+- Output ONLY a valid JSON array of objects with format: [{"chapter": 1, "ttsText": "..."}, {"chapter": 2, "ttsText": "..."}]. Do not include markdown formatting or commentary.`,
+              },
+              {
+                role: "user",
+                content: JSON.stringify(batchInput),
+              },
+            ],
+            temperature: 0.3,
+          }),
+        });
 
-    const ttsWords: WordToken[] = [];
-    let pos = 0;
-    while (pos < fullTtsScript.length) {
-      if (fullTtsScript[pos] === "[") {
-        const closingIdx = fullTtsScript.indexOf("]", pos);
-        if (closingIdx !== -1) {
-          pos = closingIdx + 1;
-          continue;
+        if (!response.ok) {
+          throw new Error(`LLM rewriteChaptersForTts batch API error: ${response.status} ${response.statusText}`);
         }
-      }
 
-      const char = fullTtsScript[pos];
-      if (/[a-zA-Z0-9]/.test(char)) {
-        const start = pos;
-        while (pos < fullTtsScript.length && /[a-zA-Z0-9]/.test(fullTtsScript[pos])) {
-          pos++;
-        }
-        const word = fullTtsScript.slice(start, pos).toLowerCase();
-        ttsWords.push({ word, start, end: pos });
-      } else {
-        pos++;
-      }
-    }
-
-    let currentWordIdx = 0;
-    let ttsCharCursor = 0;
-
-    return chapters.map((chapter, index) => {
-      const isLast = index === chapters.length - 1;
-      const originalText = chapter.text || chapter.script_lines_covered || "";
-      const targetWords = getWords(originalText);
-
-      if (targetWords.length === 0) {
-        return {
-          ...chapter,
-          tts_script_lines: "",
+        const data = (await response.json()) as {
+          choices: Array<{ message: { content: string } }>;
         };
-      }
 
-      if (isLast) {
-        const ttsChunk = fullTtsScript.slice(ttsCharCursor).trim();
-        return {
-          ...chapter,
-          tts_script_lines: ttsChunk || originalText,
-        };
-      }
-
-      const nextChapter = chapters[index + 1];
-      const nextOriginalText = nextChapter ? (nextChapter.text || nextChapter.script_lines_covered || "") : "";
-      const nextTargetWords = getWords(nextOriginalText);
-
-      let boundaryWordIdx = -1;
-
-      // Strategy 1: Look for prefix match of next chapter's first words in ttsWords
-      if (nextTargetWords.length > 0) {
-        const prefixLen = Math.min(4, nextTargetWords.length);
-        const nextPrefix = nextTargetWords.slice(0, prefixLen);
-
-        const minSearchIdx = currentWordIdx + Math.max(1, targetWords.length - 15);
-        const maxSearchIdx = Math.min(ttsWords.length - prefixLen + 1, currentWordIdx + targetWords.length + 35);
-
-        for (let wIdx = minSearchIdx; wIdx < maxSearchIdx; wIdx++) {
-          let matches = 0;
-          for (let pIdx = 0; pIdx < prefixLen; pIdx++) {
-            if (ttsWords[wIdx + pIdx].word === nextPrefix[pIdx]) {
-              matches++;
-            }
-          }
-          if (matches >= Math.ceil(prefixLen * 0.75)) {
-            boundaryWordIdx = wIdx;
-            break;
-          }
-        }
-      }
-
-      // Strategy 2: Look for suffix match of current chapter's last words in ttsWords
-      if (boundaryWordIdx === -1) {
-        const suffixLen = Math.min(4, targetWords.length);
-        const targetSuffix = targetWords.slice(targetWords.length - suffixLen);
-
-        const minSearchIdx = currentWordIdx + Math.max(1, targetWords.length - 15);
-        const maxSearchIdx = Math.min(ttsWords.length, currentWordIdx + targetWords.length + 35);
-
-        for (let wIdx = minSearchIdx; wIdx < maxSearchIdx; wIdx++) {
-          let matches = 0;
-          for (let sIdx = 0; sIdx < suffixLen; sIdx++) {
-            if (wIdx - (suffixLen - 1) + sIdx >= currentWordIdx && wIdx - (suffixLen - 1) + sIdx < ttsWords.length) {
-              if (ttsWords[wIdx - (suffixLen - 1) + sIdx].word === targetSuffix[sIdx]) {
-                matches++;
+        const rawContent = data.choices?.[0]?.message?.content;
+        if (rawContent) {
+          const cleaned = rawContent.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+          const parsed = JSON.parse(cleaned) as Array<{ chapter: number; ttsText: string }>;
+          if (Array.isArray(parsed)) {
+            const parsedMap = new Map<number, string>();
+            for (const item of parsed) {
+              if (typeof item.chapter === "number" && typeof item.ttsText === "string") {
+                parsedMap.set(item.chapter, item.ttsText);
               }
             }
-          }
-          if (matches >= Math.ceil(suffixLen * 0.75)) {
-            boundaryWordIdx = wIdx + 1;
+
+            for (let j = 0; j < batch.length; j++) {
+              const targetIdx = i + j;
+              const chap = resultChapters[targetIdx];
+              const chapNum = chap.chapter;
+              const originalText = (chap.text || chap.script_lines_covered || "") as string;
+              const rewritten = parsedMap.get(chapNum);
+
+              if (rewritten && rewritten.trim().length > 0) {
+                resultChapters[targetIdx] = {
+                  ...chap,
+                  tts_script_lines: rewritten.trim(),
+                };
+              } else {
+                resultChapters[targetIdx] = {
+                  ...chap,
+                  tts_script_lines: originalText,
+                };
+              }
+            }
+            continue;
           }
         }
+      } catch (err) {
+        console.error(`[LlmClient rewriteChaptersForTts batch error at index ${i}]:`, err);
       }
 
-      if (boundaryWordIdx !== -1 && boundaryWordIdx > currentWordIdx) {
-        currentWordIdx = boundaryWordIdx;
-        const sliceEnd = ttsWords[boundaryWordIdx].start;
-        const ttsChunk = fullTtsScript.slice(ttsCharCursor, sliceEnd).trim();
-        ttsCharCursor = sliceEnd;
-        return {
-          ...chapter,
-          tts_script_lines: ttsChunk || originalText,
+      // Fallback for batch failure
+      for (let j = 0; j < batch.length; j++) {
+        const targetIdx = i + j;
+        const chap = resultChapters[targetIdx];
+        const originalText = (chap.text || chap.script_lines_covered || "") as string;
+        resultChapters[targetIdx] = {
+          ...chap,
+          tts_script_lines: originalText,
         };
       }
+    }
 
-      // Fallback: word count
-      let matchedCount = 0;
-      let endCharPos = ttsCharCursor;
-
-      while (currentWordIdx < ttsWords.length && matchedCount < targetWords.length) {
-        endCharPos = ttsWords[currentWordIdx].end;
-        currentWordIdx++;
-        matchedCount++;
-      }
-
-      let sliceEnd = endCharPos;
-      if (currentWordIdx < ttsWords.length) {
-        sliceEnd = ttsWords[currentWordIdx].start;
-      } else {
-        sliceEnd = fullTtsScript.length;
-      }
-
-      const ttsChunk = fullTtsScript.slice(ttsCharCursor, sliceEnd).trim();
-      ttsCharCursor = sliceEnd;
-
-      return {
-        ...chapter,
-        tts_script_lines: ttsChunk || originalText,
-      };
-    });
+    return resultChapters;
   }
 
   /**

@@ -61,12 +61,13 @@ jest.mock("./ai/llm.client", () => ({
   llmClient: {
     generateScript: jest.fn(),
     refineScript: jest.fn(),
-    rewriteTextForTts: jest.fn().mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`)),
-    alignTtsToChapters: jest.fn().mockImplementation((chapters: Array<Record<string, unknown>>) =>
-      chapters.map((c, i) => ({
-        ...c,
-        tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
-      }))
+    rewriteChaptersForTts: jest.fn().mockImplementation((chapters: Array<Record<string, unknown>>) =>
+      Promise.resolve(
+        chapters.map((c, i) => ({
+          ...c,
+          tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
+        }))
+      )
     ),
     splitScriptIntoChapters: jest.fn().mockImplementation((_script: string) => Promise.resolve([
       { chapter: 1, text: "Sentence one. Sentence two." },
@@ -79,12 +80,13 @@ jest.mock("./ai/llm.client", () => ({
 describe("PipelineService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (llmClient.rewriteTextForTts as jest.Mock).mockImplementation((text: string) => Promise.resolve(`${text} [S2 Pro Formatted]`));
-    (llmClient.alignTtsToChapters as jest.Mock).mockImplementation((chapters: Array<Record<string, unknown>>) =>
-      chapters.map((c, i) => ({
-        ...c,
-        tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
-      }))
+    (llmClient.rewriteChaptersForTts as jest.Mock).mockImplementation((chapters: Array<Record<string, unknown>>) =>
+      Promise.resolve(
+        chapters.map((c, i) => ({
+          ...c,
+          tts_script_lines: i === chapters.length - 1 ? `${c.text || c.script_lines_covered} [S2 Pro Formatted]` : (c.text || c.script_lines_covered),
+        }))
+      )
     );
     (llmClient.splitScriptIntoChapters as jest.Mock).mockImplementation((_script: string) => Promise.resolve([
       { chapter: 1, text: "Sentence one. Sentence two." },
@@ -255,16 +257,10 @@ describe("PipelineService", () => {
         data: { status: VideoProjectStatus.TTS_SCRIPT_REWRITING_IN_PROGRESS },
       });
 
-      expect(llmClient.rewriteTextForTts).toHaveBeenCalledWith(
-        "Sentence one. Sentence two. Sentence three. Sentence four."
-      );
-      expect(llmClient.alignTtsToChapters).toHaveBeenCalledWith(
-        [
-          { chapter: 1, text: "Sentence one. Sentence two." },
-          { chapter: 2, text: "Sentence three. Sentence four." }
-        ],
-        "Sentence one. Sentence two. Sentence three. Sentence four. [S2 Pro Formatted]"
-      );
+      expect(llmClient.rewriteChaptersForTts).toHaveBeenCalledWith([
+        { chapter: 1, text: "Sentence one. Sentence two." },
+        { chapter: 2, text: "Sentence three. Sentence four." }
+      ]);
 
       expect(prisma.videoProject.update).toHaveBeenCalledWith({
         where: { id: 42 },
