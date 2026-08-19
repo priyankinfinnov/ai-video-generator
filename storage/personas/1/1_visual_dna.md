@@ -58,7 +58,7 @@ To maintain absolute color consistency across diffusion and video generations, s
 | **Trousers / Bottoms** | Dark Slate / Magenta | `#1E293B` / `#D92672` | `rgb(30, 41, 59)` | Tailored dark slate grey or vibrant magenta/pink pants |
 | **Accent & Props** | Bright Canary Yellow | `#FBBF24` | `rgb(251, 191, 36)` | Vibrant accent color for bowties, ties, floating 3D emoji cubes |
 | **Hair Tokens** | Magenta / Dark Espresso | `#B91C1C` / `#291D18` | `rgb(185, 28, 28)` | Solid vector hair shapes with subtle tone-on-tone highlights |
-| **Dark Backdrop / Clocks** | Deep Charcoal / Black | `#090D16` / `#0F172A` | `rgb(9, 13, 22)` | Dark high-contrast background walls and desaturated wall clocks |
+| **Dark Backdrop** | Deep Charcoal / Black | `#090D16` / `#0F172A` | `rgb(9, 13, 22)` | Dark high-contrast background walls |
 | **Light Backdrop** | Solid Sky Blue | `#3B82F6` | `rgb(59, 130, 246)` | Flat vibrant blue sky background for isolated standing poses |
 
 ---
@@ -94,9 +94,9 @@ Select from this standardized pose menu to maintain anatomical consistency acros
 
 ## Scene language
 
-- **Background:** High-contrast presentation backgrounds—either pure solid sky blue `#3B82F6`, clean isolated white `#FFFFFF`, or pitch-black `#090D16` featuring desaturated dark clock faces or faint 1-point perspective floor grids.
-- **Prop rule:** Only show a prop or environmental element if the character is actively interacting with it OR if the script's beat directly references it (e.g. giant dark clock, smartphone, floating emoji cube, paper mountain peak).
-- **Prop style:** Props rendered in the same lineless 2D flat vector style as the body—flat color shapes, tone-on-tone cell shading, zero heavy black outlines. NO photoreal props, NO textured 3D objects.
+- **Background:** High-contrast presentation backgrounds—either pure solid sky blue `#3B82F6`, clean isolated white `#FFFFFF`, or pitch-black `#090D16` featuring faint 1-point perspective floor grids.
+- **Prop rule:** Only show a prop or environmental element if the character is actively interacting with it OR if the script's beat directly references it (e.g. smartphone, floating emoji cube, paper mountain peak).
+- **Prop style:** All props shown MUST strictly follow the overall design theme—rendered in the exact same lineless 2D flat vector style as the character body, using the established color palette (e.g. bright canary yellow accent `#FBBF24`), flat color shapes, tone-on-tone cell shading, and zero heavy black outlines. NO photoreal props, NO textured 3D objects, and NO style-inconsistent items.
 - **Render language:** Modern 2D flat vector illustration animation, lineless vector body shapes, warm peach skin tones, tone-on-tone cell shading with soft gradient ambient shadows, minimal thin stroke facial details, high-contrast flat or conceptual dark background. 16:9 horizontal, 1920×1080, 24fps.
 
 ---
