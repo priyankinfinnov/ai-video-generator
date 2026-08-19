@@ -55,7 +55,7 @@ export const config: Config = {
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),
   LEMONADE_API_URL: getEnvFallback("LEMONADE_API_URL", "http://localhost:13305"),
   LEMONADE_API_KEY: getEnvFallback("LEMONADE_API_KEY", "local-dev"),
-  LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.8-27B-GGUF-UD-IQ3_XXS"),
+  LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.6-27B-GGUF"),
   TTS_MODEL: getEnvFallback("TTS_MODEL", "s2-pro"),
   TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),
   IMAGEGEN_MODEL: getEnvFallback("IMAGEGEN_MODEL", "Flux-2-Klein-9B-GGUF"),
