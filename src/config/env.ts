@@ -21,6 +21,9 @@ export interface Config {
   DATABASE_URL: string;
   LEMONADE_API_URL: string;
   LEMONADE_API_KEY: string;
+  LLM_PROVIDER: string;
+  LLM_API_URL: string;
+  LLM_API_KEY: string;
   LLM_MODEL: string;
   TTS_MODEL: string;
   TTS_API_URL: string;
@@ -49,12 +52,25 @@ const getEnvFallback = (key: string, fallback: string): string => {
   return process.env[key] || fallback;
 };
 
+const defaultLlmProvider = getEnvFallback("LLM_PROVIDER", "omniroute");
+const defaultLlmApiUrl = getEnvFallback(
+  "LLM_API_URL",
+  defaultLlmProvider === "omniroute" ? "http://localhost:20128/v1" : getEnvFallback("LEMONADE_API_URL", "http://localhost:13305")
+);
+const defaultLlmApiKey = getEnvFallback(
+  "LLM_API_KEY",
+  process.env.OMNIROUTE_API_KEY || getEnvFallback("LEMONADE_API_KEY", "local-dev")
+);
+
 export const config: Config = {
   PORT: parseInt(getEnvFallback("PORT", "3000"), 10),
   NODE_ENV: getEnvFallback("NODE_ENV", "development"),
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),
   LEMONADE_API_URL: getEnvFallback("LEMONADE_API_URL", "http://localhost:13305"),
   LEMONADE_API_KEY: getEnvFallback("LEMONADE_API_KEY", "local-dev"),
+  LLM_PROVIDER: defaultLlmProvider,
+  LLM_API_URL: defaultLlmApiUrl,
+  LLM_API_KEY: defaultLlmApiKey,
   LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.6-27B-GGUF"),
   TTS_MODEL: getEnvFallback("TTS_MODEL", "s2-pro"),
   TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),

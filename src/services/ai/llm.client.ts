@@ -4,11 +4,19 @@ export class LlmClient {
   private apiUrl: string;
   private apiKey: string;
   private modelName: string;
+  private provider: string;
 
   constructor() {
-    this.apiUrl = config.LEMONADE_API_URL;
-    this.apiKey = config.LEMONADE_API_KEY;
+    this.apiUrl = config.LLM_API_URL;
+    this.apiKey = config.LLM_API_KEY;
     this.modelName = config.LLM_MODEL;
+    this.provider = config.LLM_PROVIDER;
+  }
+
+  private getChatCompletionsUrl(): string {
+    const rawUrl = this.apiUrl.replace(/\/+$/, "");
+    const baseUrl = rawUrl.endsWith("/v1") ? rawUrl.replace(/\/v1$/, "") : rawUrl;
+    return `${baseUrl}/v1/chat/completions`;
   }
 
   /**
@@ -24,7 +32,7 @@ export class LlmClient {
         ? ` Target video duration is approximately ${roughLengthInMins} minute(s).`
         : "";
 
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -47,7 +55,7 @@ export class LlmClient {
       });
 
       if (!response.ok) {
-        throw new Error(`LLM generateScript API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM generateScript API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -56,7 +64,7 @@ export class LlmClient {
 
       const content = data.choices?.[0]?.message?.content;
       if (!content) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       return content.trim();
@@ -75,7 +83,7 @@ export class LlmClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -98,7 +106,7 @@ export class LlmClient {
       });
 
       if (!response.ok) {
-        throw new Error(`LLM refineScript API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM refineScript API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -107,7 +115,7 @@ export class LlmClient {
 
       const content = data.choices?.[0]?.message?.content;
       if (!content) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       return content.trim();
@@ -126,7 +134,7 @@ export class LlmClient {
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -182,7 +190,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
       });
 
       if (!response.ok) {
-        throw new Error(`LLM rewriteTextForTts API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM rewriteTextForTts API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -191,7 +199,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
 
       const content = data.choices?.[0]?.message?.content;
       if (!content) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       return content.trim();
@@ -252,7 +260,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -282,7 +290,7 @@ Rules:
       });
 
       if (!response.ok) {
-        throw new Error(`LLM splitScriptIntoChapters API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM splitScriptIntoChapters API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -291,7 +299,7 @@ Rules:
 
       const rawContent = data.choices?.[0]?.message?.content;
       if (!rawContent) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       const parsed = this.parseOrRepairJsonChapters(rawContent);
@@ -622,7 +630,7 @@ Rules:
       }));
 
       try {
-        const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+        const response = await fetch(this.getChatCompletionsUrl(), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -651,7 +659,7 @@ Rules:
         });
 
         if (!response.ok) {
-          throw new Error(`LLM rewriteChaptersForTts batch API error: ${response.status} ${response.statusText}`);
+          throw new Error(`LLM rewriteChaptersForTts batch API error (${this.provider}): ${response.status} ${response.statusText}`);
         }
 
         const data = (await response.json()) as {
@@ -720,7 +728,7 @@ Rules:
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -743,7 +751,7 @@ Rules:
       });
 
       if (!response.ok) {
-        throw new Error(`LLM generateImagePrompt API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM generateImagePrompt API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -752,7 +760,7 @@ Rules:
 
       const content = data.choices?.[0]?.message?.content;
       if (!content) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       return content.trim();
@@ -797,7 +805,7 @@ Rules:
     }
 
     try {
-      const response = await fetch(`${this.apiUrl}/v1/chat/completions`, {
+      const response = await fetch(this.getChatCompletionsUrl(), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -820,7 +828,7 @@ Rules:
       });
 
       if (!response.ok) {
-        throw new Error(`LLM generateVideoChapters API error: ${response.status} ${response.statusText}`);
+        throw new Error(`LLM generateVideoChapters API error (${this.provider}): ${response.status} ${response.statusText}`);
       }
 
       const data = (await response.json()) as {
@@ -829,7 +837,7 @@ Rules:
 
       const rawContent = data.choices?.[0]?.message?.content;
       if (!rawContent) {
-        throw new Error("Invalid response structure from Lemonade LLM API");
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
       }
 
       const cleanedContent = rawContent

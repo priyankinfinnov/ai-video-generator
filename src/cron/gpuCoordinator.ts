@@ -319,22 +319,26 @@ export class GpuCoordinator {
     console.log(`[GpuCoordinator]: 🔄 Coordinating GPU environment for phase '${phase}'...`);
 
     if (phase === "LLM") {
-      // 1. Stop Fish Speech and ComfyUI docker containers if running
+      // 1. Stop Fish Speech and ComfyUI docker containers if running to free VRAM
       await this.stopContainer(this.containerName);
       await this.stopContainer(this.comfyUiContainerName);
 
-      // 2. Unload any loaded models that are NOT the LLM model
-      const loadedModels = await this.getLoadedModels();
-      for (const loaded of loadedModels) {
-        if (loaded !== this.llmModelName) {
-          console.log(`[GpuCoordinator]: Unloading non-LLM model '${loaded}' for LLM phase...`);
-          await this.unloadModel(loaded);
+      // 2. Manage Lemonade model lifecycle only if LLM_PROVIDER is lemonade
+      if (config.LLM_PROVIDER === "lemonade") {
+        const loadedModels = await this.getLoadedModels();
+        for (const loaded of loadedModels) {
+          if (loaded !== this.llmModelName) {
+            console.log(`[GpuCoordinator]: Unloading non-LLM model '${loaded}' for LLM phase...`);
+            await this.unloadModel(loaded);
+          }
         }
-      }
 
-      // 3. Ensure LLM model is loaded (with 10s recursive polling check)
-      if (!loadedModels.includes(this.llmModelName)) {
-        await this.loadModel(this.llmModelName);
+        // 3. Ensure LLM model is loaded (with 10s recursive polling check)
+        if (!loadedModels.includes(this.llmModelName)) {
+          await this.loadModel(this.llmModelName);
+        }
+      } else {
+        console.log(`[GpuCoordinator]: LLM provider is '${config.LLM_PROVIDER}'. Skipping Lemonade Server model load/unload for LLM phase.`);
       }
     } else if (phase === "TTS") {
       // 1. Stop ComfyUI container
