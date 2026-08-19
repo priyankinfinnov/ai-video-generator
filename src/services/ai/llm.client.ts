@@ -247,7 +247,8 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
         });
       }
 
-      return chapters.length > 0 ? chapters : [{ chapter: 1, text: script }];
+      const rawChapters = chapters.length > 0 ? chapters : [{ chapter: 1, text: script }];
+      return this.enforceMaxChapterLength(rawChapters, 30);
     }
 
     try {
@@ -267,7 +268,9 @@ Rules:
 - Each chapter MUST be a complete statement or sentence.
 - Each chapter should contain roughly 20-25 words (maximum 30 words).
 - Preserve all original spoken words without omitting or altering text.
-- Output ONLY a valid JSON array of chapter objects with format: [{"chapter": 1, "text": "..."}, {"chapter": 2, "text": "..."}]. Do not include markdown formatting or commentary.`,
+- Output ONLY a raw, compact, valid JSON array of chapter objects with exact format: [{"chapter": 1, "text": "..."}, {"chapter": 2, "text": "..."}].
+- Ensure all inner double quotes within text strings are properly escaped (e.g. \\").
+- Do NOT include any markdown code blocks, intro text, surrounding formatting, or commentary.`,
             },
             {
               role: "user",
@@ -291,21 +294,220 @@ Rules:
         throw new Error("Invalid response structure from Lemonade LLM API");
       }
 
-      const cleanedContent = rawContent
-        .replace(/^```(?:json)?\s*/i, "")
-        .replace(/\s*```$/i, "")
-        .trim();
-
-      const parsed = JSON.parse(cleanedContent) as ScriptChapter[];
-      if (!Array.isArray(parsed)) {
-        throw new Error("LLM splitScriptIntoChapters response is not a JSON array");
-      }
-
-      return this.repairMissingTextInChapters(script, parsed);
+      const parsed = this.parseOrRepairJsonChapters(rawContent);
+      const repaired = this.repairMissingTextInChapters(script, parsed);
+      return this.enforceMaxChapterLength(repaired, 30);
     } catch (error) {
       console.error("[LlmClient splitScriptIntoChapters error]:", error);
       throw error;
     }
+  }
+
+  /**
+   * Helper to parse and auto-repair JSON chapter outputs from LLM responses.
+   * Strips markdown fences, extracts array boundaries, cleans control chars, and fixes unterminated strings/brackets.
+   */
+  private parseOrRepairJsonChapters(rawContent: string): ScriptChapter[] {
+    if (!rawContent || !rawContent.trim()) {
+      throw new Error("Empty content received from LLM");
+    }
+
+    // Step 1: Strip markdown code block wrappers
+    let cleaned = rawContent
+      .replace(/^```(?:json)?\s*/gi, "")
+      .replace(/\s*```$/gi, "")
+      .trim();
+
+    // Direct JSON parse attempt
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed)) return parsed as ScriptChapter[];
+    } catch {
+      // Continue to repair steps
+    }
+
+    // Step 2: Extract array substring between first '[' and last ']'
+    const firstBracket = cleaned.indexOf("[");
+    const lastBracket = cleaned.lastIndexOf("]");
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      const arraySubstring = cleaned.substring(firstBracket, lastBracket + 1);
+      try {
+        const parsed = JSON.parse(arraySubstring);
+        if (Array.isArray(parsed)) return parsed as ScriptChapter[];
+      } catch {
+        cleaned = arraySubstring;
+      }
+    } else if (firstBracket !== -1) {
+      cleaned = cleaned.substring(firstBracket);
+    }
+
+    // Step 3: Remove control characters and trailing commas before bracket/brace
+    let sanitized = cleaned
+      .replace(/,\s*([\]}])/g, "$1")
+      .replace(/[\u0000-\u001F\u007F-\u009F]/g, (c) => (c === "\n" || c === "\r" || c === "\t" ? " " : ""));
+
+    try {
+      const parsed = JSON.parse(sanitized);
+      if (Array.isArray(parsed)) return parsed as ScriptChapter[];
+    } catch {
+      // Continue to truncation repair
+    }
+
+    // Step 4: Repair truncated JSON strings and unclosed array/object brackets
+    let openQuotes = 0;
+    let inEscape = false;
+    const stack: string[] = [];
+
+    for (let i = 0; i < sanitized.length; i++) {
+      const char = sanitized[i];
+      if (inEscape) {
+        inEscape = false;
+        continue;
+      }
+      if (char === "\\") {
+        inEscape = true;
+        continue;
+      }
+      if (char === '"') {
+        openQuotes ^= 1;
+        continue;
+      }
+      if (openQuotes === 0) {
+        if (char === "[" || char === "{") {
+          stack.push(char);
+        } else if (char === "]" || char === "}") {
+          if (stack.length > 0) stack.pop();
+        }
+      }
+    }
+
+    let repaired = sanitized;
+    if (openQuotes === 1) {
+      repaired += '"';
+    }
+
+    repaired = repaired.replace(/,\s*$/, "");
+
+    while (stack.length > 0) {
+      const openChar = stack.pop();
+      if (openChar === "[") repaired += "]";
+      else if (openChar === "{") repaired += "}";
+    }
+
+    repaired = repaired.replace(/,\s*([\]}])/g, "$1");
+
+    try {
+      const parsed = JSON.parse(repaired);
+      if (Array.isArray(parsed)) return parsed as ScriptChapter[];
+    } catch (finalErr) {
+      console.error("[parseOrRepairJsonChapters]: Repair attempt failed:", finalErr);
+      throw new Error(`Failed to parse LLM chapter JSON output: ${finalErr instanceof Error ? finalErr.message : String(finalErr)}`);
+    }
+
+    throw new Error("LLM response did not contain a valid JSON array");
+  }
+
+  /**
+   * Enforces a maximum word count limit (default 30 words) per chapter.
+   * If any chapter exceeds maxWords, it is deterministically split into sub-chapters of ~15-25 words each,
+   * splitting long sentences at clause boundaries if necessary.
+   * All chapters are re-indexed sequentially starting from 1.
+   */
+  enforceMaxChapterLength<T extends { chapter?: number; text?: string; script_lines_covered?: string; [key: string]: unknown }>(
+    chapters: T[],
+    maxWords = 30
+  ): T[] {
+    if (!chapters || chapters.length === 0) return chapters;
+
+    const countWords = (str: string): number => {
+      return str.split(/\s+/).filter(Boolean).length;
+    };
+
+    const splitTextIntoChunkableUnits = (text: string): string[] => {
+      const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+      const rawSentences = (text.match(sentenceRegex) || [text])
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+
+      const units: string[] = [];
+
+      for (const sentence of rawSentences) {
+        if (countWords(sentence) <= maxWords) {
+          units.push(sentence);
+        } else {
+          // Split long sentence at clause boundaries (commas, semicolons, dashes, colons, or major conjunctions)
+          const clauseRegex = /[^,;:—\n]+(?:[,;:—]+|\s+(?:and|but|because|so|when|while|although)\s+|$)/gi;
+          const clauses = (sentence.match(clauseRegex) || [sentence])
+            .map((c) => c.trim())
+            .filter((c) => c.length > 0);
+
+          let currentClauseChunk: string[] = [];
+          let currentClauseWords = 0;
+
+          for (const clause of clauses) {
+            const clauseWordCount = countWords(clause);
+            if (currentClauseChunk.length > 0 && currentClauseWords + clauseWordCount > maxWords) {
+              units.push(currentClauseChunk.join(" "));
+              currentClauseChunk = [clause];
+              currentClauseWords = clauseWordCount;
+            } else {
+              currentClauseChunk.push(clause);
+              currentClauseWords += clauseWordCount;
+            }
+          }
+          if (currentClauseChunk.length > 0) {
+            units.push(currentClauseChunk.join(" "));
+          }
+        }
+      }
+
+      return units.length > 0 ? units : [text];
+    };
+
+    const finalChapters: T[] = [];
+
+    for (const chap of chapters) {
+      const textKey = "text" in chap || !("script_lines_covered" in chap) ? "text" : "script_lines_covered";
+      const chapText = ((chap as Record<string, unknown>)[textKey] || "") as string;
+      const wordCount = countWords(chapText);
+
+      if (wordCount <= maxWords) {
+        finalChapters.push({ ...chap });
+      } else {
+        const units = splitTextIntoChunkableUnits(chapText);
+        let currentChunk: string[] = [];
+        let currentChunkWords = 0;
+
+        for (const unit of units) {
+          const unitWordCount = countWords(unit);
+          if (currentChunk.length > 0 && currentChunkWords + unitWordCount > maxWords) {
+            const newChap = { ...chap, [textKey]: currentChunk.join(" ") };
+            finalChapters.push(newChap);
+            currentChunk = [unit];
+            currentChunkWords = unitWordCount;
+          } else {
+            currentChunk.push(unit);
+            currentChunkWords += unitWordCount;
+            if (currentChunkWords >= 20) {
+              const newChap = { ...chap, [textKey]: currentChunk.join(" ") };
+              finalChapters.push(newChap);
+              currentChunk = [];
+              currentChunkWords = 0;
+            }
+          }
+        }
+
+        if (currentChunk.length > 0) {
+          const newChap = { ...chap, [textKey]: currentChunk.join(" ") };
+          finalChapters.push(newChap);
+        }
+      }
+    }
+
+    return finalChapters.map((chap, idx) => ({
+      ...chap,
+      chapter: idx + 1,
+    }));
   }
 
   /**
@@ -327,24 +529,52 @@ Rules:
       return stripped.toLowerCase().match(/[a-z0-9]+/g) || [];
     };
 
+    const countWords = (str: string): number => {
+      return getWords(str).length;
+    };
+
     const chapterSentenceMap: Record<number, string[]> = {};
     chapters.forEach((_, idx) => { chapterSentenceMap[idx] = []; });
 
     let currentChapIdx = 0;
+    const totalChapters = chapters.length;
+
     originalSentences.forEach((sentence) => {
       const sentenceWords = getWords(sentence);
       if (sentenceWords.length === 0) return;
 
       const first3Words = sentenceWords.slice(0, 3).join(" ");
+      let matchedIdx = -1;
 
-      for (let c = currentChapIdx + 1; c < chapters.length; c++) {
+      for (let c = currentChapIdx + 1; c < totalChapters; c++) {
         const chapText = (chapters[c].text || chapters[c].script_lines_covered || "") as string;
-        const chapFirst3 = getWords(chapText).slice(0, 3).join(" ");
+        const chapWords = getWords(chapText);
+        const chapFirst3 = chapWords.slice(0, 3).join(" ");
+
         if (chapFirst3 && first3Words === chapFirst3) {
-          currentChapIdx = c;
+          matchedIdx = c;
           break;
         }
+
+        if (sentenceWords.length >= 2 && chapWords.length >= 2) {
+          const sPrefix = sentenceWords.slice(0, 4).join(" ");
+          const cFull = chapWords.join(" ");
+          if (cFull.includes(sPrefix)) {
+            matchedIdx = c;
+            break;
+          }
+        }
       }
+
+      if (matchedIdx !== -1) {
+        currentChapIdx = matchedIdx;
+      } else {
+        const currentWordsInChap = countWords(chapterSentenceMap[currentChapIdx].join(" "));
+        if (currentWordsInChap + sentenceWords.length > 30 && currentChapIdx < totalChapters - 1) {
+          currentChapIdx++;
+        }
+      }
+
       chapterSentenceMap[currentChapIdx].push(sentence);
     });
 
@@ -630,6 +860,12 @@ export interface VideoChapter {
   chapter: number;
   target_duration?: string;
   script_lines_covered: string;
+  subject_definitions?: string;
+  summary?: string;
+  retention_analysis?: string;
+  detailed_description?: string;
+  overall_soundscape?: string;
+  non_diegetic_music?: string;
   character_lock?: string;
   style_anchor?: string;
   environment_lock?: string;

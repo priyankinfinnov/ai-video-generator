@@ -618,6 +618,16 @@ export class WorkerDaemon {
             }
           }
 
+          const miniMaxOrder = [
+            "subject_definitions",
+            "summary",
+            "retention_analysis",
+            "detailed_description",
+            "overall_soundscape",
+            "non_diegetic_music",
+          ];
+          const miniMaxSet = new Set(miniMaxOrder);
+
           const keysToRemove = new Set([
             "chapter",
             "target_duration",
@@ -631,13 +641,28 @@ export class WorkerDaemon {
           if (remainingKeys.length === 1 && remainingKeys[0] === "prompt" && typeof parsed.prompt === "string") {
             promptText = parsed.prompt;
           } else {
+            const hasMiniMaxKeys = remainingKeys.some((k) => miniMaxSet.has(k));
+            if (hasMiniMaxKeys) {
+              remainingKeys.sort((a, b) => {
+                const idxA = miniMaxOrder.indexOf(a);
+                const idxB = miniMaxOrder.indexOf(b);
+                const posA = idxA !== -1 ? idxA : 999;
+                const posB = idxB !== -1 ? idxB : 999;
+                return posA - posB;
+              });
+            }
+
             const sections: string[] = [];
-            for (const [key, value] of Object.entries(parsed)) {
-              if (keysToRemove.has(key) || value === undefined || value === null) {
+            for (const key of remainingKeys) {
+              const value = (parsed as Record<string, unknown>)[key];
+              if (value === undefined || value === null) {
                 continue;
               }
 
-              const title = key.replace(/_/g, " ").toUpperCase();
+              const title = hasMiniMaxKeys && (miniMaxSet.has(key) || key === "negative_prompt")
+                ? `${key}:`
+                : `${key.replace(/_/g, " ").toUpperCase()}:`;
+
               let contentStr = "";
 
               if (typeof value === "string") {
@@ -670,7 +695,7 @@ export class WorkerDaemon {
               }
 
               if (contentStr.trim()) {
-                sections.push(`${title}:\n${contentStr}`);
+                sections.push(`${title}\n${contentStr}`);
               }
             }
 

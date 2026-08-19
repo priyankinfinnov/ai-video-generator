@@ -431,5 +431,90 @@ describe("WorkerDaemon Phased Execution", () => {
       14
     );
   });
+
+  it("should format MiniMax H3 6-section JSON prompt into exact section header format for generationPromptText", async () => {
+    const { videoGenClient } = jest.requireMock("../services/ai/videogen.client");
+
+    const minimaxJsonPrompt = JSON.stringify({
+      chapter: 1,
+      target_duration: "12.5s",
+      script_lines_covered: "Ignored text",
+      subject_definitions: "<Subject 1> is the locked vector character.",
+      summary: "[reference generation + audio reference] Presenter scene",
+      retention_analysis: "<Subject 1> (appears in [Shot 1]): fully_preserved",
+      detailed_description: "The target video is in 2D flat vector style.\n[Shot 1] Medium shot establishes <Subject 1> (S1)...",
+      overall_soundscape: "Subtle room tone.",
+      non_diegetic_music: "Minimal synth score.",
+      negative_prompt: "photorealistic, 3D render"
+    });
+
+    const mockVideoAsset = {
+      id: 603,
+      projectId: 10,
+      videoPartId: 403,
+      assetType: AssetType.VIDEO,
+      prompt: minimaxJsonPrompt,
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      videoPart: {
+        id: 403,
+        projectId: 10,
+        sequenceNumber: 1,
+        partText: "Testing MiniMax H3 prompt formatting.",
+        assets: [],
+        project: {
+          id: 10,
+          persona: {
+            referenceImages: ["ref_video.png"],
+          },
+        },
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(mockVideoAsset);
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null);
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockVideoAsset);
+    (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
+    (prisma.videoPartAsset.count as jest.Mock).mockResolvedValue(1);
+
+    (videoGenClient.generateVideo as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 10, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    const expectedMiniMaxPrompt = [
+      "subject_definitions:\n<Subject 1> is the locked vector character.",
+      "summary:\n[reference generation + audio reference] Presenter scene",
+      "retention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved",
+      "detailed_description:\nThe target video is in 2D flat vector style.\n[Shot 1] Medium shot establishes <Subject 1> (S1)...",
+      "overall_soundscape:\nSubtle room tone.",
+      "non_diegetic_music:\nMinimal synth score.",
+      "negative_prompt:\nphotorealistic, 3D render"
+    ].join("\n\n");
+
+    expect(didWork).toBe(true);
+    expect(prisma.videoPartAsset.update).toHaveBeenCalledWith({
+      where: { id: 603 },
+      data: {
+        status: PartAssetStatus.GENERATING,
+        generationPromptText: expectedMiniMaxPrompt
+      }
+    });
+    expect(videoGenClient.generateVideo).toHaveBeenCalledWith(
+      expectedMiniMaxPrompt,
+      "ref_video.png",
+      expect.stringContaining("vid_001_603.mp4"),
+      undefined,
+      12.5
+    );
+  });
 });
 

@@ -65,5 +65,50 @@ describe("LlmClient", () => {
     expect(repaired[0].text).toBe("First sentence. Second sentence.");
     expect(repaired[1].text).toBe("Third sentence.");
   });
+
+  it("should enforce max chapter word count by splitting oversized chapters", () => {
+    const longText = Array.from({ length: 100 }, (_, i) => `Sentence number ${i + 1} explains a unique concept.`).join(" ");
+    const oversizedChapters = [{ chapter: 1, text: longText }];
+
+    const result = llmClient.enforceMaxChapterLength(oversizedChapters, 30);
+    expect(result.length).toBeGreaterThan(1);
+    result.forEach((chap, idx) => {
+      const words = chap.text.split(/\s+/).filter(Boolean).length;
+      expect(words).toBeLessThanOrEqual(30);
+      expect(chap.chapter).toBe(idx + 1);
+    });
+  });
+
+  it("should split long single sentences at clause boundaries when exceeding maxWords", () => {
+    const longSentence = "If the task is to write a report, your mind sees a mountain of judgment and the chance of doing it wrong, so it says later, but if the task is to open the document and write one ugly sentence, the mountain becomes a step, steps are not scary, they are just steps.";
+    const chapters = [{ chapter: 1, text: longSentence }];
+
+    const result = llmClient.enforceMaxChapterLength(chapters, 30);
+    expect(result.length).toBeGreaterThan(1);
+    result.forEach((chap, idx) => {
+      const words = chap.text.split(/\s+/).filter(Boolean).length;
+      expect(words).toBeLessThanOrEqual(30);
+      expect(chap.chapter).toBe(idx + 1);
+    });
+  });
+
+  it("should repair and enforce chapter limits when LLM returns truncated or mismatched output", () => {
+    const originalScript = Array.from({ length: 60 }, (_, i) => `Statement ${i + 1} is a distinct part of the overall video narrative.`).join(" ");
+    // Simulated truncated/mismatched output from LLM
+    const llmChapters = [
+      { chapter: 1, text: "Statement 1 is a distinct part of the overall video narrative." },
+      { chapter: 2, text: "Statement 5 is a distinct part of the overall video narrative." },
+    ];
+
+    const repaired = llmClient.repairMissingTextInChapters(originalScript, llmChapters);
+    const enforced = llmClient.enforceMaxChapterLength(repaired, 30);
+
+    expect(enforced.length).toBeGreaterThan(2);
+    enforced.forEach((chap, idx) => {
+      const words = chap.text.split(/\s+/).filter(Boolean).length;
+      expect(words).toBeLessThanOrEqual(30);
+      expect(chap.chapter).toBe(idx + 1);
+    });
+  });
 });
 

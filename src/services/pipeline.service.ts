@@ -103,6 +103,11 @@ export class PipelineService {
         throw new Error("Generated script could not be split into any video chapters");
       }
       const partsSplittingSec = (Date.now() - partsSplittingStart) / 1000;
+      const wordCounts = splitChapters.map((c) => countWords(c.text || ""));
+      const maxWordsInChapters = Math.max(...wordCounts);
+      const minWordsInChapters = Math.min(...wordCounts);
+      const avgWordsInChapters = Math.round(wordCounts.reduce((a, b) => a + b, 0) / wordCounts.length);
+      console.log(`[PipelineService] Project ${projectId}: Split script into ${splitChapters.length} chapters (min: ${minWordsInChapters}, max: ${maxWordsInChapters}, avg: ${avgWordsInChapters} words/chap).`);
 
       await prisma.videoProject.update({
         where: { id: projectId },
