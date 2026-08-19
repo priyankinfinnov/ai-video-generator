@@ -350,8 +350,9 @@ Rules:
     }
 
     // Step 3: Remove control characters and trailing commas before bracket/brace
-    let sanitized = cleaned
+    const sanitized = cleaned
       .replace(/,\s*([\]}])/g, "$1")
+      // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u001F\u007F-\u009F]/g, (c) => (c === "\n" || c === "\r" || c === "\t" ? " " : ""));
 
     try {

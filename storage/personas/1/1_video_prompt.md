@@ -25,6 +25,30 @@ When word-level timestamps per second are provided in the input prompt context:
 
 ---
 
+## Beat Density, Rhythm & Shot Taxonomy (WITHIN a Chapter)
+
+Each pre-split script chapter (~10–15s duration) must be structured into a dynamic sequence of **4–6 visual beats** represented as sequential shots (`[Shot 1]`, `[Shot 2]`, etc.) within `detailed_description`. Mix beat durations proportionally across the chapter's defined duration to maintain visual cadence, emotional rhythm, and audience engagement:
+
+### Core Beat Types & Proportional Durations
+- **DAILY ACTION Beats (~3–5s):** Character performing relatable modern actions (scrolling smartphone, checking giant wall clock, walking across grid floor `#090D16`, gesturing).
+- **HERO Beats (~2–3s):** Character facing camera in confident standing 2D vector pose (`<Subject 1> (S1)`), friendly smile, addressing viewer directly.
+- **METAPHOR Beats (~2–4s):** Visual representation of script concepts (standing atop a paper mountain peak, floating 3D emoji cube between team members, background shifting from solid sky blue `#3B82F6` to dark grid clock).
+- **REACTION Beats (~1–2s):** Close-up on character's face showing facial keyframe state change (anxious chest clutch, surprised open "O" mouth, happy wide smile with blocky teeth). *Must follow static keyframe rules — no frame-by-frame lip flapping.*
+
+### Beat Naming & Category Taxonomy (`CATEGORY — TAG`)
+When writing shots inside `detailed_description`, tag each beat using the `CATEGORY — TAG` convention to clarify shot intent:
+- **HERO:** Full-body confident pose, character addressing viewer directly.
+- **DAILY:** Character in everyday relatable action or workspace movement.
+- **METAPHOR:** Conceptual visual metaphor illustrating the script line.
+- **REACTION:** Close-up emotional state change via static facial keyframes.
+- **CLOSE-UP:** Tight crop on hands, props, or specific focal elements.
+- **SPLIT:** Split-screen comparison or multi-element presentation.
+- **TIME-LAPSE:** Accelerated temporal progression or environment transition across frame.
+- **ENV-SHIFT:** Background tonal or environment shift (e.g., solid sky blue to dark clock grid backdrop).
+- **POV:** First-person perspective view (use sparingly).
+
+---
+
 ## MiniMax H3 Prompt Structure (The 6 Rewrite Sections)
 
 Every generated chapter prompt must follow the official **MiniMax H3 6-Section Structure**:
@@ -64,9 +88,9 @@ Format: `<Subject 1> (appears in [Shot 1]): fully_preserved - ...`
 ### 4. Detailed Description (`detailed_description`)
 This is the core MiniMax H3 visual & action prompt. Follow these mandatory formatting rules:
 - **Style Opening Sentence:** Begin with 1-2 English sentences establishing the cinematic visual style, color palette, lighting, and rendering technique BEFORE `[Shot 1]`.
-- **Shot Timestamping:**
-  - `[Shot 1]` establishes the scene (no timestamp).
-  - `[Shot 2] At MM:SS.mmm, ...` marks subsequent cuts (e.g. `[Shot 2] At 00:03.000, ...`).
+- **Shot Timestamping & Beat Tagging:**
+  - `[Shot 1] CATEGORY — TAG:` establishes the scene (no timestamp, e.g. `[Shot 1] HERO — Presenter Address:`).
+  - `[Shot 2] At MM:SS.mmm — CATEGORY: TAG:` marks subsequent cuts (e.g. `[Shot 2] At 00:03.500 — METAPHOR: Luminous Star Scale Shift:`).
 - **Continuous Camera Kinematics:** Describe exact continuous camera motion naturally within each shot (Static, Slow Pan, Slow Dolly-In, Slow Dolly-Out, Low-Angle Tilt Up, High-Angle Tilt Down, Gimbal Tracking).
 - **Subject & Speaker Tagging:** Write `<Subject 1> (S1)` when the subject physically presents or speaks on screen. Use `(S1)`, `(S2)` for vocal sources.
 - **Dialogue & Spoken Script Formatting:** Wrap spoken lines in `<d>[English] ...</d>`. Standardize punctuation (`.`, `,`, `?`, `!`) and remove decorative tildes, emoji, or bullets.
@@ -148,7 +172,7 @@ Each chapter prompt must incorporate Persona 1's defined Visual DNA attributes:
     "subject_definitions": "<Subject 1> is the young modern presenter in <Picture 1>, with warm apricot skin (#FDBA74), dark pompadour hair (#B91C1C), lineless 2D flat vector body, exaggerated geometric proportions (slim build, tapered limbs, tiny peg shoes), wearing a deep purple blazer (#5C3A6B), cream shirt (#FEF3C7), and dark brown bowtie (#451A03).\n<Picture 1> is the reference image attached for <Subject 1>.\n<Audio 1> is the voice-timbre and spoken audio reference for <Subject 1> (S1).",
     "summary": "[reference generation + audio reference] The target video features <Subject 1> (S1) standing in a high-contrast dark space with a faint perspective grid background, addressing the audience with an open-palm gesture while referencing <Audio 1>.",
     "retention_analysis": "<Subject 1> (appears in [Shot 1]): fully_preserved - character design, lineless vector body, skin tone, and outfit are fully preserved.\n<Picture 1> ([Shot 1] keyframe anchor): fully_preserved - reference image anchors character appearance.\n<Audio 1>: reference - voice timbre and delivery guide spoken lines without copying raw audio signal.",
-    "detailed_description": "The target video is in a Modern 2D flat vector illustration animation style with vibrant contrast colors, clean lineless body shapes, tone-on-tone cell shading, and high-contrast lighting.\n[Shot 1] Medium shot establishes <Subject 1> (S1), the young presenter with warm apricot skin (#FDBA74), dark pompadour hair (#B91C1C), deep purple blazer (#5C3A6B), and dark bowtie (#451A03), standing against a pitch-black background (#090D16) with a faint floor grid. <Subject 1> (S1) addresses the viewer with an eager open-palm gesture while camera executes a slow dolly-in, saying <d>[English] How does a giant luminous star come into existence?</d> Character maintains static expressive facial keyframe with no frame-by-frame lip flapping.",
+    "detailed_description": "The target video is in a Modern 2D flat vector illustration animation style with vibrant contrast colors, clean lineless body shapes, tone-on-tone cell shading, and high-contrast lighting.\n[Shot 1] HERO — Presenter Address: Medium shot establishes <Subject 1> (S1), the young presenter with warm apricot skin (#FDBA74), dark pompadour hair (#B91C1C), deep purple blazer (#5C3A6B), and dark bowtie (#451A03), standing against a pitch-black background (#090D16) with a faint floor grid. <Subject 1> (S1) addresses the viewer with an eager open-palm gesture while camera executes a slow dolly-in, saying <d>[English] How does a giant luminous star come into existence?</d> Character maintains static expressive facial keyframe with no frame-by-frame lip flapping.\n[Shot 2] At 00:04.500 — METAPHOR: Celestial Star Shift: Wide shot shifts background as a glowing golden star vector scales up behind <Subject 1> (S1), camera executes slow pan right as <Subject 1> gestures upward.",
     "overall_soundscape": "Soft indoor room tone and subtle ambient sound effects continue throughout the scene.",
     "non_diegetic_music": "Upbeat minimalist tech synth background score at 110 BPM with gentle dynamic buildup.",
     "negative_prompt": "3D render, photorealistic, heavy black outlines on body, black strokes around limbs, sketchy linework, cartoon stick figure, anime detailed eyes, pupil iris highlights, eyelash details, realistic skin texture, realistic shadows, depth of field blur, watercolor, face drift, character drift, dialogue text, speaking, talking, lip movement, lip-sync, mouth moving, spoken voiceover, AI voiceover audio + [blurry clock face, extra limbs]",
