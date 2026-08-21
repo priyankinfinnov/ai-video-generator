@@ -26,7 +26,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Worker as Worker Daemon
     participant GPU as GPU Coordinator
-    participant LocalAI as Local AI Servers (Lemonade, Fish Speech & Whisper)
+    participant LocalAI as Local AI Servers (Lemonade/Omniroute, Fish Speech & Whisper)
 
     User->>Router: POST /api/projects (Topic/Outline, optional roughLengthInMins)
     Router->>DB: Validate Persona & Create Project (status: PENDING, wordCount)
@@ -37,7 +37,7 @@ sequenceDiagram
         Worker->>DB: Check for PENDING VideoProjects, VIDEO_PLANNING_PENDING projects, or VideoPartAssets lacking prompt
         alt PENDING Project Found
             Worker->>GPU: ensurePhaseEnvironment('LLM')
-            GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models & load LLM model (poll 10s)
+            GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models if LLM_PROVIDER=lemonade & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
             Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
             LocalAI-->>Worker: Return Script
@@ -71,7 +71,7 @@ sequenceDiagram
             Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText & persona referenceAudioPath
             LocalAI-->>Worker: Return audio file
             Worker->>LocalAI: Whisper Transcribe audio file for word-level timestamps & exact audio duration
-            LocalAI-->>Worker: Return wordTimestamps JSON & audioDuration
+            LocalAI-->>Worker: Return wordTimestamps JSON (formatted via formatWordTimestamps) & audioDuration
             Worker->>Worker: Save audio file (aud_00X.mp3), record audioGenSec, audioDuration & wordTimestamps
             Worker->>DB: Set audioStatus COMPLETED
             opt All Audio Parts Completed for Project
@@ -250,7 +250,7 @@ Represents each split section/sentence of the script with its corresponding audi
 - **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 - **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
 - **`audioDuration`** (Float, Optional): Length of the generated audio track in seconds.
-- **`wordTimestamps`** (String / JSON, Optional): JSON payload containing word-level timestamps extracted via Whisper transcription.
+- **`wordTimestamps`** (String / JSON, Optional): JSON payload containing word-level timestamps extracted via Whisper transcription, formatted into word-by-word timestamp intervals via `formatWordTimestamps` for downstream video planning prompts.
 - **`retryCount`** (Int, Default 0): Number of attempts made to generate audio for this part.
 - **`createdAt`** (DateTime): Timestamp of part creation.
 - **`updatedAt`** (DateTime): Timestamp of the last update.
@@ -275,13 +275,13 @@ Represents visual/media assets attached to a `VideoPart`.
 
 To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
 1. **GPU Environment Coordination**: Prior to processing task workloads, `WorkerDaemon` calls `gpuCoordinator.ensurePhaseEnvironment(phase)` to dynamically allocate GPU VRAM:
-   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-LLM models on Lemonade Server, and loads `LLM_MODEL` with 10-second recursive verification.
+   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers. If `LLM_PROVIDER` is `'lemonade'`, unloads non-LLM models on Lemonade Server and loads `LLM_MODEL` with 10-second recursive verification; if using external/omniroute LLM providers (`LLM_PROVIDER != 'lemonade'`), skips Lemonade model load/unload calls.
    - **TTS Phase**: Stops `comfyui-minimax-h3` Docker container, unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
    - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
    - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
 2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
    - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting (`splitScriptIntoChapters`), batched video asset planning (`planVideoAssetsForProject` / `generateVideoChapters`) for `VIDEO_PLANNING_PENDING` projects incorporating audio timing bounds, and `prompt` generation for `VideoPartAsset` entries lacking prompt.
-   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Transcribes completed audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` and `audioDuration`. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
+   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Transcribes completed audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` (formatted into word-by-word intervals via `formatWordTimestamps`) and `audioDuration`. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
    - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`), storing expanded `generationPromptText`.
    - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API, storing expanded `generationPromptText`.
 3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
