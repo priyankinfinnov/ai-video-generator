@@ -25,10 +25,10 @@ export interface WhisperTimestampOptions {
 }
 
 /**
- * Formats a saved wordTimestamps JSON string into a per-second breakdown text.
- * Each line corresponds to a 1-second interval (e.g. Second 1 (0s-1s): words...).
+ * Formats a saved wordTimestamps JSON string into a word-by-word timestamp breakdown text up to 2 decimal places.
+ * E.g. 0.00s - 0.40s: word
  */
-export function formatWordTimestampsPerSecond(wordTimestampsJson: string): string {
+export function formatWordTimestamps(wordTimestampsJson: string): string {
   if (!wordTimestampsJson || wordTimestampsJson.trim() === "") {
     return "";
   }
@@ -39,27 +39,12 @@ export function formatWordTimestampsPerSecond(wordTimestampsJson: string): strin
       return "";
     }
 
-    // Determine total duration from max word end time
-    const maxEndTime = data.words.reduce((max, w) => Math.max(max, w.end || 0), 0);
-    const totalSeconds = Math.max(1, Math.ceil(maxEndTime));
-
-    // Group words by integer start second
-    const wordsBySecond: Map<number, string[]> = new Map();
-    for (let s = 0; s < totalSeconds; s++) {
-      wordsBySecond.set(s, []);
-    }
-
+    const lines: string[] = [];
     for (const w of data.words) {
       if (!w.word) continue;
-      const startSec = Math.min(totalSeconds - 1, Math.max(0, Math.floor(w.start)));
-      wordsBySecond.get(startSec)?.push(w.word);
-    }
-
-    const lines: string[] = [];
-    for (let s = 0; s < totalSeconds; s++) {
-      const secWords = wordsBySecond.get(s) || [];
-      const wordsStr = secWords.length > 0 ? secWords.join(" ") : "[pause]";
-      lines.push(`Second ${s + 1} (${s}s-${s + 1}s): ${wordsStr}`);
+      const startStr = (w.start ?? 0).toFixed(2);
+      const endStr = (w.end ?? 0).toFixed(2);
+      lines.push(`${startStr}s - ${endStr}s: ${w.word}`);
     }
 
     return lines.join("\n");
@@ -68,6 +53,8 @@ export function formatWordTimestampsPerSecond(wordTimestampsJson: string): strin
     return "";
   }
 }
+
+export const formatWordTimestampsPerSecond = formatWordTimestamps;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let transcriberPipelinePromise: Promise<any> | null = null;

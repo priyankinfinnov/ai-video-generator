@@ -2,7 +2,7 @@ import fs from "fs";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
-import { formatWordTimestampsPerSecond } from "../utils/whisperTranscriber";
+import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 
 
@@ -275,9 +275,9 @@ export class PipelineService {
             const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
             let timestampBreakdown = "";
             if (p.wordTimestamps) {
-              timestampBreakdown = formatWordTimestampsPerSecond(p.wordTimestamps);
+              timestampBreakdown = formatWordTimestamps(p.wordTimestamps);
             }
-            return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps Per Second:\n${timestampBreakdown}` : ""
+            return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps:\n${timestampBreakdown}` : ""
               }`;
           })
           .join("\n\n");

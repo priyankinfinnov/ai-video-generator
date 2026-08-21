@@ -17,7 +17,7 @@ Chapter splitting is handled prior to this step. The input passed to this prompt
 
 ## Word-Level Timestamp Integration Guidelines
 
-When word-level timestamps per second are provided in the input prompt context:
+When word-level timestamps are provided in the input prompt context:
 
 1. **Audio-Visual Pacing:** Align shot boundaries, camera movements, and key visual shifts directly to spoken phrase boundaries from the word-level timestamp breakdown.
 2. **Synchronized Action Triggers:** Trigger key visual shifts (expression state changes, head tilts, hand gestures, prop interactions, camera push-ins) on exact timestamp seconds corresponding to high-emphasis words or emotional turns in the spoken script.
