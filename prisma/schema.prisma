@@ -27,7 +27,7 @@ model VideoProject {
   id                Int                @id @default(autoincrement())
   personaId         Int
   persona           Persona            @relation(fields: [personaId], references: [id])
-  rawInputText      String
+  rawInputText      String?
   roughLengthInMins Float?
   generatedScript   String?
   wordCount         Int?

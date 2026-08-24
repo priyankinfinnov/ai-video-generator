@@ -16,7 +16,12 @@ export class PipelineService {
   /**
    * Creates a new video project in PENDING state after validating persona existence.
    */
-  async createProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<VideoProject> {
+  async createProject(
+    personaId: number,
+    rawInputText?: string,
+    roughLengthInMins?: number,
+    generatedScript?: string
+  ): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
     });
@@ -24,11 +29,21 @@ export class PipelineService {
       throw new Error(`Persona with ID ${personaId} not found`);
     }
 
+    let wordCount: number | null = null;
+    let computedRoughLength = roughLengthInMins ?? null;
+
+    if (generatedScript && generatedScript.trim() !== "") {
+      wordCount = countWords(generatedScript);
+      computedRoughLength = parseFloat((wordCount / 130).toFixed(2));
+    }
+
     return await prisma.videoProject.create({
       data: {
         personaId,
-        rawInputText,
-        roughLengthInMins: roughLengthInMins ?? null,
+        rawInputText: rawInputText ?? null,
+        roughLengthInMins: computedRoughLength,
+        generatedScript: generatedScript ?? null,
+        wordCount,
         status: VideoProjectStatus.PENDING,
       },
     });
@@ -54,42 +69,69 @@ export class PipelineService {
     const persona = existingProject.persona;
     const rawInputText = existingProject.rawInputText;
     const roughLengthInMins = existingProject.roughLengthInMins;
+    let generatedScript = existingProject.generatedScript;
 
     try {
-      // Step 1: Script Generation
-      await prisma.videoProject.update({
-        where: { id: projectId },
-        data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
-      });
+      // Step 1: Script Generation (Skip if generatedScript is already provided)
+      if (generatedScript && generatedScript.trim() !== "") {
+        console.log(`[PipelineService] Project ${projectId}: Using pre-supplied generatedScript. Skipping LLM script generation.`);
+        const wordCount = existingProject.wordCount ?? countWords(generatedScript);
+        const computedRoughLength = parseFloat((wordCount / 130).toFixed(2));
+        await prisma.videoProject.update({
+          where: { id: projectId },
+          data: {
+            generatedScript,
+            wordCount,
+            roughLengthInMins: computedRoughLength,
+            scriptGenSec: 0,
+            status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
+          },
+        });
+      } else {
+        if (!rawInputText || rawInputText.trim() === "") {
+          throw new Error(`Cannot generate script for project ${projectId}: rawInputText is missing and no generatedScript was provided`);
+        }
 
-      const lengthPrompt = ` Target word count approximately ${(roughLengthInMins || 1) * 130} words.`;
-      let prompt = `Write a video script about: ${rawInputText}.${lengthPrompt}`;
+        await prisma.videoProject.update({
+          where: { id: projectId },
+          data: { status: VideoProjectStatus.SCRIPT_GENERATION_IN_PROGRESS },
+        });
 
-      if (persona.writingDnaPath && fs.existsSync(persona.writingDnaPath)) {
-        const writingDna = fs.readFileSync(persona.writingDnaPath, "utf-8");
-        prompt += `\n\nWriting DNA Guidelines:\n${writingDna}`;
+        const lengthPrompt = ` Target word count approximately ${(roughLengthInMins || 1) * 130} words.`;
+        let prompt = `Write a video script about: ${rawInputText}.${lengthPrompt}`;
+
+        if (persona.writingDnaPath && fs.existsSync(persona.writingDnaPath)) {
+          const writingDna = fs.readFileSync(persona.writingDnaPath, "utf-8");
+          prompt += `\n\nWriting DNA Guidelines:\n${writingDna}`;
+        }
+
+        if (persona.scriptPromptPath && fs.existsSync(persona.scriptPromptPath)) {
+          const scriptPrompt = fs.readFileSync(persona.scriptPromptPath, "utf-8");
+          prompt += `\n\nScript Prompt Guidelines:\n${scriptPrompt}`;
+        }
+
+        const scriptGenStart = Date.now();
+        const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
+        const scriptGenSec = (Date.now() - scriptGenStart) / 1000;
+        generatedScript = draftScript;
+        const wordCount = countWords(generatedScript);
+
+        await prisma.videoProject.update({
+          where: { id: projectId },
+          data: {
+            generatedScript,
+            wordCount,
+            scriptGenSec,
+            status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
+          },
+        });
       }
 
-      if (persona.scriptPromptPath && fs.existsSync(persona.scriptPromptPath)) {
-        const scriptPrompt = fs.readFileSync(persona.scriptPromptPath, "utf-8");
-        prompt += `\n\nScript Prompt Guidelines:\n${scriptPrompt}`;
+      if (!generatedScript) {
+        throw new Error(`Project ${projectId} has no generated script after script generation step`);
       }
 
-      const scriptGenStart = Date.now();
-      const draftScript = await llmClient.generateScript(prompt, persona.topics, roughLengthInMins ?? undefined);
-      const scriptGenSec = (Date.now() - scriptGenStart) / 1000;
-      const generatedScript = draftScript;
-      const wordCount = countWords(generatedScript);
-
-      await prisma.videoProject.update({
-        where: { id: projectId },
-        data: {
-          generatedScript,
-          wordCount,
-          scriptGenSec,
-          status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
-        },
-      });
+      const activeScript: string = generatedScript;
 
       // Step 2: Parts / Chapter Splitting
       await prisma.videoProject.update({
@@ -98,7 +140,7 @@ export class PipelineService {
       });
 
       const partsSplittingStart = Date.now();
-      const splitChapters = await llmClient.splitScriptIntoChapters(generatedScript);
+      const splitChapters = await llmClient.splitScriptIntoChapters(activeScript);
       if (!splitChapters || splitChapters.length === 0) {
         throw new Error("Generated script could not be split into any video chapters");
       }
@@ -144,7 +186,7 @@ export class PipelineService {
       const partsCreationStart = Date.now();
       await prisma.$transaction(
         chaptersWithTts.map((chapterObj, index) => {
-          const partText = chapterObj.text || generatedScript;
+          const partText = chapterObj.text || activeScript;
           const ttsText: string = typeof chapterObj.tts_script_lines === "string" && chapterObj.tts_script_lines
             ? chapterObj.tts_script_lines
             : partText;
@@ -187,8 +229,13 @@ export class PipelineService {
   /**
    * Initiates a new video project and triggers the orchestration pipeline synchronously.
    */
-  async initiateProject(personaId: number, rawInputText: string, roughLengthInMins?: number): Promise<{ project: VideoProject; partsCount: number }> {
-    const project = await this.createProject(personaId, rawInputText, roughLengthInMins);
+  async initiateProject(
+    personaId: number,
+    rawInputText?: string,
+    roughLengthInMins?: number,
+    generatedScript?: string
+  ): Promise<{ project: VideoProject; partsCount: number }> {
+    const project = await this.createProject(personaId, rawInputText, roughLengthInMins, generatedScript);
     return await this.processPendingProject(project.id);
   }
 

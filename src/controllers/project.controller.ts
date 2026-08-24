@@ -4,9 +4,10 @@ import { pipelineService } from "../services/pipeline.service";
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { personaId, rawInputText, roughLengthInMins } = req.body as {
+      const { personaId, rawInputText, generatedScript, roughLengthInMins } = req.body as {
         personaId?: number;
         rawInputText?: string;
+        generatedScript?: string;
         roughLengthInMins?: number;
       };
 
@@ -15,8 +16,11 @@ export class ProjectController {
         return;
       }
 
-      if (!rawInputText || typeof rawInputText !== "string" || rawInputText.trim() === "") {
-        res.status(400).json({ error: "Missing or invalid required field: rawInputText (string)" });
+      const hasRawInput = typeof rawInputText === "string" && rawInputText.trim() !== "";
+      const hasGeneratedScript = typeof generatedScript === "string" && generatedScript.trim() !== "";
+
+      if (!hasRawInput && !hasGeneratedScript) {
+        res.status(400).json({ error: "Missing required field: either rawInputText or generatedScript must be provided" });
         return;
       }
 
@@ -25,7 +29,12 @@ export class ProjectController {
         return;
       }
 
-      const project = await pipelineService.createProject(personaId, rawInputText.trim(), roughLengthInMins);
+      const project = await pipelineService.createProject(
+        personaId,
+        hasRawInput ? rawInputText.trim() : undefined,
+        roughLengthInMins,
+        hasGeneratedScript ? generatedScript.trim() : undefined
+      );
       res.status(201).json({ project });
     } catch (error) {
       console.error("[ProjectController.createProject error]:", error);

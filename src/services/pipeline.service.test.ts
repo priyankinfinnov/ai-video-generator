@@ -209,6 +209,8 @@ describe("PipelineService", () => {
           personaId: 1,
           rawInputText: "Why AI is the future",
           roughLengthInMins: null,
+          generatedScript: null,
+          wordCount: null,
           status: VideoProjectStatus.PENDING,
         },
       });
@@ -313,20 +315,82 @@ describe("PipelineService", () => {
       jest.restoreAllMocks();
     });
 
-    it("should pass roughLengthInMins to database creation and llmClient.generateScript", async () => {
-      jest.spyOn(fs, "existsSync").mockReturnValue(true);
-      jest.spyOn(fs, "readFileSync").mockReturnValue("Video prompt guidelines content");
+    it("should skip LLM script generation when generatedScript is pre-supplied", async () => {
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI", "Tech"],
+        referenceImages: ["ref1.png"],
+      };
 
+      const mockProject = {
+        id: 50,
+        personaId: 1,
+        rawInputText: null,
+        generatedScript: "Pre-written sentence one. Pre-written sentence two.",
+        roughLengthInMins: null,
+        wordCount: 6,
+        status: VideoProjectStatus.PENDING,
+      };
+
+      const mockProjectWithPersona = {
+        ...mockProject,
+        persona: mockPersona,
+      };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProjectWithPersona);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({
+          ...mockProjectWithPersona,
+          ...data,
+        });
+      });
+
+      const result = await pipelineService.initiateProject(1, undefined, 10.0, "Pre-written sentence one. Pre-written sentence two.");
+
+      expect(prisma.videoProject.create).toHaveBeenCalledWith({
+        data: {
+          personaId: 1,
+          rawInputText: null,
+          roughLengthInMins: 0.05,
+          generatedScript: "Pre-written sentence one. Pre-written sentence two.",
+          wordCount: 6,
+          status: VideoProjectStatus.PENDING,
+        },
+      });
+
+      expect(llmClient.generateScript).not.toHaveBeenCalled();
+
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 50 },
+        data: {
+          generatedScript: "Pre-written sentence one. Pre-written sentence two.",
+          wordCount: 6,
+          roughLengthInMins: 0.05,
+          scriptGenSec: 0,
+          status: VideoProjectStatus.SCRIPT_GENERATION_COMPLETED,
+        },
+      });
+
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith(
+        "Pre-written sentence one. Pre-written sentence two."
+      );
+      expect(llmClient.rewriteChaptersForTts).toHaveBeenCalled();
+      expect(result.partsCount).toBeGreaterThan(0);
+    });
+
+    it("should handle optional parameters correctly", async () => {
       const mockPersona = {
         id: 1,
         name: "Tech Guru",
         topics: ["AI"],
         referenceImages: ["ref1.png"],
-        videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
       const mockProject = {
-        id: 43,
+        id: 44,
         personaId: 1,
         rawInputText: "Quantum computing intro",
         roughLengthInMins: 2.5,
@@ -356,6 +420,8 @@ describe("PipelineService", () => {
           personaId: 1,
           rawInputText: "Quantum computing intro",
           roughLengthInMins: 2.5,
+          generatedScript: null,
+          wordCount: null,
           status: VideoProjectStatus.PENDING,
         },
       });
