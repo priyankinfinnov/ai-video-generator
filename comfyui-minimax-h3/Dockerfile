@@ -90,9 +90,16 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMaxH3-Easy/requirements.txt || true; fi
 
 # 7h. ComfyUI-MiniMax-H3-Turbo (MiniMax H3 Turbo speedup custom nodes)
+# Note: patch_turbo.py applies a failsafe fix to ComfyUI-MiniMax-H3-Turbo's __init__.py.
+# Upstream ComfyUI-MiniMax-H3-Turbo's _unique_t function originally omitted audio reference condition
+# timesteps (has_aud_cond) when computing silu(t_emb) rows. When LoadAudio is connected to
+# MiniMaxH3ReferenceToVideo, this caused a shape mismatch error in adaln_proj (tensor a vs tensor b).
+# Executing patch_turbo.py during image build fixes _unique_t alignment and adds a shape-matching failsafe.
+COPY patch_turbo.py /app/ComfyUI/patch_turbo.py
 RUN --mount=type=cache,target=/root/.cache/pip \
     git clone --depth 1 https://github.com/larryvrh/ComfyUI-MiniMax-H3-Turbo.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt || true; fi
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt || true; fi \
+    && python /app/ComfyUI/patch_turbo.py
 
 # Step 8: Expose API port
 EXPOSE 8188

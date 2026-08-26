@@ -740,12 +740,14 @@ export class WorkerDaemon {
 
     const startTime = Date.now();
     try {
+      const audioPath = assetForVideo.videoPart?.audioPath;
       await videoGenClient.generateVideo(
         promptText,
         refImage,
         videoPath,
         undefined,
-        effectiveDuration
+        effectiveDuration,
+        audioPath
       );
       const durationSec = (Date.now() - startTime) / 1000;
 

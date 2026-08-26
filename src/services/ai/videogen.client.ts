@@ -42,6 +42,25 @@ export class VideoGenClient {
   }
 
   /**
+   * Resolves a reference audio path to an existing file on local disk.
+   */
+  resolveAudioPath(audioInput?: string | null): string | null {
+    if (!audioInput || typeof audioInput !== "string") return null;
+    if (path.isAbsolute(audioInput) && fs.existsSync(audioInput)) {
+      return audioInput;
+    }
+    const fromCwd = path.resolve(process.cwd(), audioInput);
+    if (fs.existsSync(fromCwd)) {
+      return fromCwd;
+    }
+    const fromStorage = path.resolve(process.cwd(), "storage", audioInput);
+    if (fs.existsSync(fromStorage)) {
+      return fromStorage;
+    }
+    return null;
+  }
+
+  /**
    * Uploads a local reference image to ComfyUI's /upload/image API endpoint.
    */
   async uploadImageToComfyUI(imagePath: string): Promise<string> {
@@ -76,7 +95,41 @@ export class VideoGenClient {
   }
 
   /**
-   * Generates a video from text prompt and reference image using ComfyUI API.
+   * Uploads a local reference audio to ComfyUI's /upload/image API endpoint.
+   */
+  async uploadAudioToComfyUI(audioPath: string): Promise<string> {
+    const fileBuffer = await fs.promises.readFile(audioPath);
+    const filename = path.basename(audioPath);
+    const ext = path.extname(audioPath).toLowerCase();
+    const mimeType = ext === ".wav" ? "audio/wav" : "audio/mpeg";
+
+    const blob = new Blob([fileBuffer], { type: mimeType });
+    const formData = new FormData();
+    formData.append("image", blob, filename);
+    formData.append("overwrite", "true");
+
+    const uploadUrl = `${this.apiUrl.replace(/\/+$/, "")}/upload/image`;
+    console.log(`[VideoGenClient]: Uploading reference audio ${filename} to ${uploadUrl}`);
+
+    const response = await fetch(uploadUrl, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      throw new Error(`ComfyUI upload audio error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = (await response.json()) as { name?: string };
+    if (!data.name) {
+      throw new Error("ComfyUI audio upload response missing audio name");
+    }
+
+    return data.name;
+  }
+
+  /**
+   * Generates a video from text prompt, reference image, and optional reference audio using ComfyUI API.
    * Saves the result to outputPath.
    */
   async generateVideo(
@@ -84,7 +137,8 @@ export class VideoGenClient {
     referenceImage: string | string[] | null | undefined,
     outputPath: string,
     workflowPath?: string,
-    duration?: number
+    duration?: number,
+    referenceAudio?: string | null
   ): Promise<void> {
     // Ensure output directory exists
     await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
@@ -123,9 +177,18 @@ export class VideoGenClient {
         }
       }
 
-      // Scan loaded workflow JSON to update prompt, seed, optional image parameters, and duration
+      // Upload reference audio if present
+      let uploadedAudioName: string | null = null;
+      const validAudioPath = this.resolveAudioPath(referenceAudio);
+      if (validAudioPath) {
+        uploadedAudioName = await this.uploadAudioToComfyUI(validAudioPath);
+      } else if (referenceAudio) {
+        uploadedAudioName = path.basename(referenceAudio);
+      }
+
+      // Scan loaded workflow JSON to update prompt, seed, optional image/audio parameters, and duration
       const noiseSeed = Math.floor(Math.random() * 1e15);
-      this.updateWorkflowNodes(workflow, prompt, noiseSeed, uploadedImageName, duration);
+      this.updateWorkflowNodes(workflow, prompt, noiseSeed, uploadedImageName, duration, uploadedAudioName);
 
       const clientId = `videogen_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
       const promptUrl = `${this.apiUrl.replace(/\/+$/, "")}/prompt`;
@@ -229,14 +292,15 @@ export class VideoGenClient {
   }
 
   /**
-   * Scans loaded workflow JSON to update prompt, seed, reference image, and duration parameters.
+   * Scans loaded workflow JSON to update prompt, seed, reference image, reference audio, and duration parameters.
    */
   updateWorkflowNodes(
     workflow: Record<string, { class_type?: string; _meta?: { title?: string }; inputs?: Record<string, unknown> }>,
     prompt: string,
     noiseSeed: number,
     uploadedImageName: string,
-    duration?: number
+    duration?: number,
+    uploadedAudioName?: string | null
   ): void {
     for (const nodeId of Object.keys(workflow)) {
       const node = workflow[nodeId];
@@ -262,6 +326,11 @@ export class VideoGenClient {
         node.inputs.image = uploadedImageName;
       }
 
+      // Reference audio parameter on LoadAudio node (Node "143" in Ref2VA)
+      if (node.class_type === "LoadAudio" && typeof node.inputs.audio === "string" && uploadedAudioName) {
+        node.inputs.audio = uploadedAudioName;
+      }
+
       // Duration parameter on PrimitiveFloat node (Node "134" / "133" in MiniMax H3 workflows)
       if (
         (node.class_type === "PrimitiveFloat" || typeof node.inputs.value === "number") &&
@@ -269,6 +338,20 @@ export class VideoGenClient {
         duration !== null
       ) {
         node.inputs.value = duration;
+      }
+
+      // If reference audio is NOT provided, remove ref_audios.ref_audio_0 from MiniMaxH3ReferenceToVideo if present
+      if (!uploadedAudioName && node.class_type === "MiniMaxH3ReferenceToVideo") {
+        delete node.inputs["ref_audios.ref_audio_0"];
+      }
+    }
+
+    // Remove LoadAudio node if uploadedAudioName is not provided and node is present
+    if (!uploadedAudioName) {
+      for (const nodeId of Object.keys(workflow)) {
+        if (workflow[nodeId]?.class_type === "LoadAudio") {
+          delete workflow[nodeId];
+        }
       }
     }
   }

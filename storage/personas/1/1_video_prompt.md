@@ -15,13 +15,14 @@ Chapter splitting is handled prior to this step. The input passed to this prompt
 
 ---
 
-## Word-Level Timestamp Integration Guidelines
+## Word-Level Timestamp & Audio Input Integration Guidelines
 
-When word-level timestamps are provided in the input prompt context:
+The generated TTS audio for each chapter (`aud_00X.mp3`) is attached directly into the MiniMax H3 workflow as `<Audio 1>` and used as the exact audio track for the video. Follow these mandatory audio-visual alignment rules:
 
-1. **Audio-Visual Pacing:** Align shot boundaries, camera movements, and key visual shifts directly to spoken phrase boundaries from the word-level timestamp breakdown.
-2. **Synchronized Action Triggers:** Trigger key visual shifts (expression state changes, head tilts, hand gestures, prop interactions, camera push-ins) on exact timestamp seconds corresponding to high-emphasis words or emotional turns in the spoken script.
-3. **Natural Beat Proportions:** Ensure shot duration division reflects natural spoken pauses and sentence cadence, avoiding arbitrary visual cuts in the middle of a spoken word.
+1. **Direct Audio Input Usage (`<Audio 1>`):** MiniMax H3 receives `<Audio 1>` as its audio reference. The audio is used as is — spoken dialogue, voice timbre, and speech timing in the generated video correspond directly to `<Audio 1>`.
+2. **Zero-Lag Prop & Action Triggers:** When a specific prop, vector icon, or visual metaphor is referenced in the spoken script (e.g., *theater screen*, *checkmark*, *calendar*, *mountain peak*), the corresponding shot cut or visual trigger (`[Shot N] At MM:SS.mmm — ...`) **MUST be timestamped at the exact start second** from `Word Level Timestamps:` when that word is spoken. Never allow props or visual actions to appear 1+ seconds late.
+3. **Synchronized Pacing & Phrase Boundaries:** Align shot cuts, camera push-ins, and facial expression keyframe shifts to natural phrase boundaries and high-emphasis words from the word-level timestamp breakdown.
+4. **Dialogue Grounding:** Wrap spoken text in `<d>[English] ...</d>` inside `detailed_description` matching the exact words in `<Audio 1>` so the model's cross-attention grounds on-screen visual beats to the spoken audio.
 
 ---
 
@@ -71,19 +72,21 @@ Use four standardized reference labels to track source assets:
 - `<Subject N>`: Visible content (character, environment, costume, style, pose). For Persona 1, `<Subject 1>` is the locked 2D vector character.
 - `<Picture N>`: Reference image anchor (e.g., `<Picture 1>` is the reference image attached for `<Subject 1>`).
 - `<Video N>`: Reference video for edit/continuation/temporal structure.
-- `<Audio N>`: Audio track or reference (e.g., `<Audio 1>` is the voice-timbre and spoken audio reference for `<Subject 1>` (S1)).
+- `<Audio N>`: Primary spoken audio track and timing reference (e.g., `<Audio 1>` is the attached TTS spoken audio file for `<Subject 1>` (S1), used as is for soundtrack and speech timing).
 
 ### 2. Task Type & Summary (`summary`)
 Must begin with a bracketed task type prefix:
-- `[reference generation + audio reference]` for standard generations with voice reference.
-- Follow with a concise 1-2 sentence English summary describing the target video scene, subject actions, background, and reference assets.
+- `[reference generation + audio reference]` for standard generations with attached voice & speech audio reference.
+- Follow with a concise 1-2 sentence English summary describing the target video scene, subject actions, background, and reference assets (explicitly noting that dialogue and shot cadence align directly with `<Audio 1>`).
 
 ### 3. Retention Analysis (`retention_analysis`)
 Record retention and fidelity status per reference label using fixed relationship markers:
 - **Visible Content (`<Subject N>`, `<Picture N>`):** `fully_preserved`, `partially_preserved`, `attribute_transfer`, or `weak_reference`.
-- **Audio Content (`<Audio N>`):** `fully_copy`, `partially_copy`, `reference`, or `weak_reference`.
+- **Audio Content (`<Audio N>`):** `fully_copy` (when using attached TTS audio directly as video soundtrack), `partially_copy`, `reference`, or `weak_reference`.
 
-Format: `<Subject 1> (appears in [Shot 1]): fully_preserved - ...`
+Format:
+- `<Subject 1> (appears in [Shot 1]): fully_preserved - ...`
+- `<Audio 1>: fully_copy - spoken audio track and speech timing rhythm from <Audio 1> are used directly as the target video soundtrack.`
 
 ### 4. Detailed Description (`detailed_description`)
 This is the core MiniMax H3 visual & action prompt. Follow these mandatory formatting rules:

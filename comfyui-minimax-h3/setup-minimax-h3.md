@@ -138,8 +138,9 @@ The Docker container environment (`Dockerfile`) comes pre-packaged with all cust
 4. **[ComfyUI-SolAttn_triton](https://github.com/kijai/ComfyUI-SolAttn_triton)** (by `kijai`): Provides `Patch Sol-Attn` (`SolAttnPatch`) for Triton GPU kernel attention acceleration.
 5. **[ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager)** (by `ltdrdata`): Pre-installed and enabled with `--enable-manager` for searching, managing, and updating nodes via Web UI.
 6. **[ComfyUI-MiniMaxH3-Easy](https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy)** (by `nkxx188`): Provides unified input nodes and simplified workflow management for MiniMax H3 generation.
-7. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
-8. **Triton & SageAttention**: Pre-installed Python libraries (`triton 3.1.0` & `sageattention`) with persistent GPU kernel caching (`triton_cache` volume).
+7. **[ComfyUI-MiniMax-H3-Turbo](https://github.com/larryvrh/ComfyUI-MiniMax-H3-Turbo)** (by `larryvrh`): Provides 4-step Turbo LoRA sampler & attention acceleration. Automatically patched during Docker image build via `patch_turbo.py` to fix timestep calculation and add tensor shape failsafe for standalone reference audio (`LoadAudio` ➔ `ref_audios.ref_audio_0`).
+8. **[ComfyUI-Custom-Scripts](https://github.com/pythongosssss/ComfyUI-Custom-Scripts)** (by `pythongosssss`): Provides math expression and UI script helpers.
+9. **Triton & SageAttention**: Pre-installed Python libraries (`triton 3.1.0` & `sageattention`) with persistent GPU kernel caching (`triton_cache` volume).
 
 ---
 
@@ -149,6 +150,7 @@ The following ready-to-use workflows are included in `E:\Video creation\comfyui-
 
 | Workflow File | Description | Optimization Chain | Target Model |
 | :--- | :--- | :--- | :--- |
+| `fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json` | Ultra-fast Turbo LoRA + EasyCache Reference Image & Audio-to-Video API Format (`POST /prompt`) | **MiniMax-H3 Turbo LoRA (4-step) ➔ SageAttention ➔ SolAttn ➔ EasyCache ➔ LoadAudio Reference** | `minimax_h3_ref2va_pruned_w4a8_mixed.safetensors` |
 | `fin-api-turbo-cache-in-ti-minimax_h3_t2v-gguf.json` | Ultra-fast Turbo LoRA + EasyCache Image-to-Video API Format (`POST /prompt`) | **MiniMax-H3 Turbo LoRA (4-step) ➔ SageAttention ➔ SolAttn ➔ EasyCache** | `minimax_h3_ref2va_pruned_w4a8_mixed.safetensors` |
 | `fin-api-cache-in-ti-minimax_h3_t2v-gguf.json` | Optimized Image-to-Video API Format (`POST /prompt`) | **SageAttention ➔ SolAttn ➔ EasyCache (~3x Speedup)** | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |
 | `fin-api-in-ti-minimax_h3_t2v-gguf.json` | Standard Image-to-Video API Format (`POST /prompt`) | Standard | `minimax_h3_fl2va_pruned_fp8_Q8_0.gguf` |

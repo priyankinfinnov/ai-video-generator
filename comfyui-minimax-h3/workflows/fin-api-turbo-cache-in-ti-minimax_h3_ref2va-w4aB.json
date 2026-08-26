@@ -338,11 +338,24 @@
       "ref_images.ref_image_0": [
         "140",
         0
+      ],
+      "ref_audios.ref_audio_0": [
+        "143",
+        0
       ]
     },
     "class_type": "MiniMaxH3ReferenceToVideo",
     "_meta": {
       "title": "MiniMax H3 Reference to Video"
+    }
+  },
+  "143": {
+    "inputs": {
+      "audio": "ref_audio.mp3"
+    },
+    "class_type": "LoadAudio",
+    "_meta": {
+      "title": "Load Audio"
     }
   }
 }

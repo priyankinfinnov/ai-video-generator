@@ -15,13 +15,13 @@ Chapter splitting is handled prior to this step. The input passed to this prompt
 
 ---
 
-## Word-Level Timestamp Integration Guidelines
+## Word-Level Timestamp & Audio Input Integration Guidelines
 
-When word-level timestamps are provided in the input prompt context:
+The generated TTS audio for each chapter (`aud_00X.mp3`) is attached directly into the MiniMax H3 workflow as `<Audio 1>` and used as the exact audio track for the video. Follow these mandatory audio-visual alignment rules:
 
-1. **Audio-Visual Pacing:** Align beat start and end timestamps directly to spoken phrase boundaries from the word-level timestamp breakdown.
-2. **Synchronized Action Triggers:** Trigger key visual shifts (expression state change, head tilt, hand gesture, prop interaction, camera push-in) on exact timestamp seconds corresponding to high-emphasis words or emotional turns in the spoken script.
-3. **Natural Beat Proportions:** Ensure beat duration division reflects natural spoken pauses and sentence cadence, avoiding arbitrary visual beat cuts in the middle of a spoken word.
+1. **Direct Audio Input Usage (`<Audio 1>`):** MiniMax H3 receives `<Audio 1>` as its audio reference. Spoken dialogue, voice timbre, and speech timing in the generated video correspond directly to `<Audio 1>`.
+2. **Zero-Lag Prop & Action Triggers:** When a specific prop, icon, or visual metaphor is referenced in the spoken script (e.g., *phone*, *clock*, *split-screen*, *checklist*), the corresponding shot cut or visual trigger (`[Shot N] At MM:SS.mmm — ...`) **MUST be timestamped at the exact start second** from `Word Level Timestamps:` when that word is spoken. Never allow props or visual actions to appear 1+ seconds late.
+3. **Synchronized Beat Pacing:** Align beat boundaries, camera push-ins, and facial expression keyframe shifts directly to spoken phrase boundaries and high-emphasis words from the word-level timestamp breakdown.
 
 ---
 
@@ -88,13 +88,12 @@ Each chapter prompt must incorporate the persona's defined Visual DNA blocks:
 
 ---
 
-## Sound design — split into three tracks
+## Sound design & Audio Input Integration
 
+- **Audio Input (`<Audio 1>`):** The generated TTS voiceover audio file for each chapter is attached directly into the MiniMax H3 workflow as `<Audio 1>` and used as the soundtrack. Spoken dialogue in `detailed_description` must be wrapped in `<d>[English] ...</d>` matching `<Audio 1>`, and shot timestamps must align precisely to the word-level timestamps in `<Audio 1>`.
 - **SFX (Single-shot events):** Keyboard tap, phone vibrate, door close, footstep, page turn, sigh, soft chuckle
 - **Ambient (Continuous wash):** Light room tone, soft outdoor breeze, or near-silence
-- **Music (Post-score reference):** Warm lo-fi / acoustic indie / soft electronic, ~70–95 BPM (lower than fitness — self-help pacing is calmer)
-
-> **Important:** This engine renders SILENT visuals or basic SFX visuals only. **STRICTLY NO AI-GENERATED VOICEOVER OR SPOKEN VOICE** in the video model generation. Spoken voiceover is exclusively laid down in post-processing via Fish Speech TTS stitched chapters. Per-beat lines describe ONLY visuals and basic SFX — never include `VO:` lines or spoken voice prompts inside chapter prompts.
+- **Music (Post-score reference):** Warm lo-fi / acoustic indie / soft electronic, ~70–95 BPM
 
 ---
 
