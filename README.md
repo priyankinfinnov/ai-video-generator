@@ -19,8 +19,8 @@ Run the Fish Speech TTS server using a native Docker volume for optimal NVMe loa
 docker volume create fish_speech_checkpoints
 docker run --rm -v "E:\Hugging-Face-Models\hub\models--fishaudio--s2-pro\snapshots\1de9996b6be38b745688de084d87a5633f714e4e:/src:ro" -v "fish_speech_checkpoints:/dst" alpine sh -c "cp -av /src/. /dst/"
 
-# Run container (with --device cuda for full precision)
-docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40001:40001 -v fish_speech_checkpoints:/app/checkpoints/s2-pro --entrypoint /app/.venv/bin/python fishaudio/fish-speech:latest tools/api_server.py --llama-checkpoint-path /app/checkpoints/s2-pro --decoder-checkpoint-path /app/checkpoints/s2-pro/codec.pth --listen 0.0.0.0:40001 --device cuda
+# Run container (with --compile for PyTorch JIT/TorchScript kernel fusion acceleration)
+docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40001:40001 -v fish_speech_checkpoints:/app/checkpoints/s2-pro --entrypoint /app/.venv/bin/python fishaudio/fish-speech:latest tools/api_server.py --llama-checkpoint-path /app/checkpoints/s2-pro --decoder-checkpoint-path /app/checkpoints/s2-pro/codec.pth --listen 0.0.0.0:40001 --device cuda --compile
 ```
 
 #### ComfyUI LTX-2.3 Server
