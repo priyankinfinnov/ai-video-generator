@@ -7,6 +7,7 @@
 - Follow the writing dna strictly.
 - Follow output format strictly.
 - Hit target word count ±5%
+- ALWAYS end the script with a clear, natural call to action asking the viewer to subscribe to the YouTube channel.
 
 ## Output format
 

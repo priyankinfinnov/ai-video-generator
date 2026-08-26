@@ -63,10 +63,10 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ## Structural moves
 
-- Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close
+- Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close → mandatory YouTube subscribe CTA
 - "Here's the thing." / "And that's the part nobody tells you." / "So what do you do instead?" pivots
 - Lists of three when listing examples or steps
-- Sponsor sections get STRIPPED in clones
+- Sponsor sections get STRIPPED in clones (note: YouTube subscription call-to-actions at the end are MANDATORY and must be included)
 
 ---
 
@@ -79,21 +79,20 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ---
 
-## Closing pattern — MOTIVATIONAL LANDING (no cliffhanger required)
+## Closing pattern — MOTIVATIONAL LANDING WITH MANDATORY YOUTUBE SUBSCRIBE CTA
 
-Self-help channels in this register typically resolve cleanly with a motivational identity-flip close. The structure:
+Self-help channels in this register resolve cleanly with a motivational identity-flip close followed by a natural YouTube subscribe prompt. The structure:
 
 - Three short imperatives — restate the core actions, one short sentence each
 - Identity-flip declarative — one final line reframing what the viewer just did from action language to identity language
+- Mandatory YouTube Subscribe Call to Action — ALWAYS end the script with a brief, natural line asking the viewer to subscribe to the channel.
 
 ### Examples:
-- "So start your morning right. Plan with intention. And face the hard thing early. That's how your productivity begins."
-- "Cut the noise. Pick the one thing. Do it before lunch. You didn't waste the day. You actually owned it."
-- "Stop scrolling. Start moving. Repeat tomorrow. That's not motivation — that's momentum."
+- "So start your morning right. Plan with intention. And face the hard thing early. That's how your productivity begins. If this helped you, hit subscribe so you don't miss next week's video."
+- "Cut the noise. Pick the one thing. Do it before lunch. You didn't waste the day. You actually owned it. Subscribe to the channel to keep building better habits with us every week."
+- "Stop scrolling. Start moving. Repeat tomorrow. That's not motivation — that's momentum. Hit that subscribe button to join us on the next one."
 
-The final line lands on an identity claim, not a cliffhanger. The viewer leaves feeling capable, not curious.
-
-Optional next-video tease: If the user explicitly requests one, a 1-sentence next-video link can follow the identity-flip declarative. Default is no tease — clean resolution.
+The script MUST ALWAYS end with an explicit call to subscribe to the YouTube channel.
 
 ---
 
@@ -102,7 +101,7 @@ Optional next-video tease: If the user explicitly requests one, a 1-sentence nex
 - Never open with "In this video…" / "Today we're going to talk about…"
 - Never use clickbait language ("INSANE," "you won't believe," "shocking truth")
 - Never moralize or lecture the viewer
-- Never include sponsor copy, subscribe prompts, or sign-offs
+- Never include sponsor copy (Note: YouTube subscription call-to-actions at the end of the script are MANDATORY)
 - Never break the second-person frame
 - Never give actual medical or psychiatric advice — keep it about behavior, habits, mindset
 - Never use guru language ("manifest," "vibration," "alpha," "high-value")
