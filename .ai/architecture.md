@@ -12,7 +12,9 @@ The codebase follows a modular structure separated by concern:
 *   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
 *   **`storage/`**: Local filesystem storage containing generated assets, persona presets, and final exports.
 *   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
-*   **`comfyui-minimax-h3/workflows/`**: ComfyUI API workflows including Text-to-Video (`fin-api-in-t-minimax_h3_t2v-gguf.json`) and Turbo Cache Ref2Video (`fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`).
+*   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
+*   **`comfyui-minimax-h3/patch_turbo.py`**: Node patch script for ComfyUI MiniMax H3 audio-conditioned video generation.
+*   **`comfyui-minimax-h3/workflows/`**: ComfyUI API workflows including Text-to-Video (`fin-api-in-t-minimax_h3_t2v-gguf.json`) and Audio-Conditioned Ref2Video (`fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`).
 *   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
 *   **`comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
 
@@ -28,8 +30,8 @@ sequenceDiagram
     participant GPU as GPU Coordinator
     participant LocalAI as Local AI Servers (Lemonade/Omniroute, Fish Speech & Whisper)
 
-    User->>Router: POST /api/projects (Topic/Outline, optional roughLengthInMins)
-    Router->>DB: Validate Persona & Create Project (status: PENDING, wordCount)
+    User->>Router: POST /api/projects (rawInputText or pre-supplied generatedScript, optional roughLengthInMins)
+    Router->>DB: Validate Persona & Create Project (status: PENDING, wordCount, rawInputText optional)
     Router-->>User: Return Created Project (status: PENDING)
 
     loop Worker Daemon Single-GPU Phased Cycle
@@ -39,8 +41,10 @@ sequenceDiagram
             Worker->>GPU: ensurePhaseEnvironment('LLM')
             GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models if LLM_PROVIDER=lemonade & load LLM model (poll 10s)
             Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
-            Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
-            LocalAI-->>Worker: Return Script
+            opt If generatedScript not pre-supplied
+                Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
+                LocalAI-->>Worker: Return Script
+            end
             Worker->>LocalAI: LLM: Split script into ~20-25 word complete statements (splitScriptIntoChapters)
             LocalAI-->>Worker: Return Split Chapters Array
             Worker->>LocalAI: LLM: Rewrite entire script for TTS in 1 request (Fish Speech S2 Pro tags)
@@ -66,7 +70,7 @@ sequenceDiagram
         Worker->>DB: Poll for 1 VideoPart with audioStatus PENDING/FAILED
         alt Audio Task Found
             Worker->>GPU: ensurePhaseEnvironment('TTS')
-            GPU->>LocalAI: Unload Lemonade models & start Fish Speech Docker (poll 10s health check)
+            GPU->>LocalAI: Unload Lemonade models & start Fish Speech Docker (--compile enabled, poll 10s health check)
             Worker->>DB: Update audioStatus to GENERATING
             Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText & persona referenceAudioPath
             LocalAI-->>Worker: Return audio file
@@ -97,7 +101,7 @@ sequenceDiagram
             Worker->>GPU: ensurePhaseEnvironment('VIDEOGEN')
             GPU->>LocalAI: Stop Fish Speech Docker, unload Lemonade models & start ComfyUI Docker (poll 10s health check)
             Worker->>DB: Update VideoPartAsset status to GENERATING
-            Worker->>LocalAI: Call ComfyUI API (MiniMax H3 T2V) with prompt from VideoPartAsset
+            Worker->>LocalAI: Call ComfyUI API (MiniMax H3) passing prompt & generated voiceover audio (aud_00X.mp3)
             LocalAI-->>Worker: Return video file
             Worker->>Worker: Save video file (vid_00X_X.mp4), record genSec & generationPromptText
             Worker->>DB: Set VideoPartAsset status COMPLETED
@@ -140,9 +144,9 @@ erDiagram
     VideoProject {
         Int id PK
         Int personaId FK
-        String rawInputText
+        String rawInputText "optional"
         Float roughLengthInMins
-        String generatedScript
+        String generatedScript "optional"
         Int wordCount
         String status
         Float scriptGenSec
