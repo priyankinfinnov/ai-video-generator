@@ -28,7 +28,7 @@ export class WorkerDaemon {
     // If CRON_INTERVAL is * * * * *, run every 60 seconds.
     this.intervalMs = config.CRON_INTERVAL === "* * * * *" ? 60000 : 1000;
     // setTimeout(() => {
-    //   this.checkProjectCompletion(39);
+    //   this.checkProjectCompletion(62);
     // }, 2000);
   }
 

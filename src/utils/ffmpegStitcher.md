@@ -16,13 +16,13 @@ The `ffmpegStitcher` utility handles post-processing video assembly for complete
 - **What**: Renders each segment using `-preset ultrafast`.
 - **Why**: Reduces CPU encoding time per segment by **3x to 5x** compared to default settings.
 
-### 3. Audio Track Probing & Background Audio Mixing (5% BG + 100% Voiceover)
-- **What**: `hasAudioTrack` probes video files for background audio streams. If present, FFmpeg applies `-filter_complex "[0:a]volume=0.05[bg];[1:a]volume=1.0[vo];[bg][vo]amix=inputs=2:duration=shortest[aout]"`.
-- **Why**: AI-generated video clips often contain background music or ambient sound. Rather than dropping the background music or letting it overpower the voiceover, we attenuate the video background audio to 5% volume while keeping the TTS voiceover (`aud_00X.mp3`) at 100% volume on top.
+### 3. Video Audio Discarding (0 Volume / Voiceover Only)
+- **What**: FFmpeg explicitly maps `-map 0:v:0 -map 1:a:0` for all video segments.
+- **Why**: AI-generated video clips often contain unwanted background noise or ambient sounds. Discarding the video asset's internal audio track entirely (setting video audio to 0) ensures that only the clear TTS voiceover (`aud_00X.mp3`) is stitched into the final video output.
 
-### 4. Explicit Stream Mapping (`-map 0:v:0 -map ...`) & Duration Shortest
-- **What**: Maps stream 0 video (`0:v:0`) and stream 1 audio (`1:a:0` or mixed `[aout]`) with `-shortest`.
-- **Why**: MiniMax H3 video containers include internal dummy audio tracks. Without explicit `-map` selection, FFmpeg loops input 0's internal track infinitely, ignoring `-shortest` and causing output segments to stretch up to 3 minutes. Explicit mapping guarantees exact duration matching to the voiceover audio length.
+### 4. Explicit Stream Mapping (`-map 0:v:0 -map 1:a:0`) & Duration Shortest
+- **What**: Maps stream 0 video (`0:v:0`) and stream 1 audio (`1:a:0`) with `-shortest`.
+- **Why**: MiniMax H3 video containers include internal dummy audio tracks. Explicit `-map` selection discards input 0's internal track completely and guarantees exact duration matching to the voiceover audio length.
 
 ### 5. Absolute Path Resolution
 - **What**: Wraps all input file paths written into FFmpeg concat lists in `path.resolve(file).replace(/\\/g, "/")`.
@@ -40,6 +40,6 @@ Upon completion, three stitched files are saved under `./storage/assets/project_
 
 | Output File | Description | Method |
 | :--- | :--- | :--- |
-| **`stitched_video.mp4`** | Full video with mixed voiceover (100%) and video background audio (5%). | Concat demuxer stream copy (`-c copy`) of prepared segments. |
+| **`stitched_video.mp4`** | Full video with 100% TTS voiceover and video background audio discarded (0 volume). | Concat demuxer stream copy (`-c copy`) of prepared segments. |
 | **`stitched_video_only.mp4`** | Video-only file without audio tracks. | Strips audio (`-an -c:v copy`) from `stitched_video.mp4` in ~0.05s. |
 | **`stitched_audio.mp3`** | Audio-only file containing all concatenated TTS voiceovers (`aud_001.mp3` .. `aud_00N.mp3`). | Audio concat demuxer stream copy (`-c copy`) in ~0.05s. |

@@ -37,18 +37,6 @@ async function runWithConcurrency<T, R>(
   return results;
 }
 
-async function hasAudioTrack(filePath: string, ffmpegCmd: string): Promise<boolean> {
-  if (!filePath || !fs.existsSync(filePath)) return false;
-  if (filePath.endsWith(".png") || filePath.endsWith(".jpg") || filePath.endsWith(".jpeg")) return false;
-  try {
-    const { stderr } = await execAsync(`"${ffmpegCmd}" -i "${filePath}"`);
-    return stderr.includes("Audio:");
-  } catch (err: unknown) {
-    const stderr = (err as { stderr?: string })?.stderr || "";
-    return stderr.includes("Audio:");
-  }
-}
-
 /**
  * Uses ffmpeg to stitch all audio and video assets of a project into a single final video
  * named `stitched_video.mp4` under the project asset directory.
@@ -109,14 +97,10 @@ export async function stitchProjectVideo(projectId: number, projectAssetDir: str
           ? visualPath.endsWith(".png") || visualPath.endsWith(".jpg") || visualPath.endsWith(".jpeg") || visualAsset?.assetType === AssetType.IMAGE
           : false;
 
-        const hasBgAudio = visualPath ? await hasAudioTrack(visualPath, ffmpegCmd) : false;
-
         let cmd: string;
         if (visualPath && fs.existsSync(visualPath) && audioPath && fs.existsSync(audioPath)) {
           if (isImage) {
             cmd = `"${ffmpegCmd}" -y -loop 1 -i "${visualPath}" -i "${audioPath}" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
-          } else if (hasBgAudio) {
-            cmd = `"${ffmpegCmd}" -y -stream_loop -1 -i "${visualPath}" -i "${audioPath}" -filter_complex "[0:a]volume=0.05[bg];[1:a]volume=1.0[vo];[bg][vo]amix=inputs=2:duration=shortest[aout]" -map 0:v:0 -map "[aout]" -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
           } else {
             cmd = `"${ffmpegCmd}" -y -stream_loop -1 -i "${visualPath}" -i "${audioPath}" -map 0:v:0 -map 1:a:0 -c:v libx264 -preset ultrafast -c:a aac -pix_fmt yuv420p -shortest "${tempSegmentPath}"`;
           }

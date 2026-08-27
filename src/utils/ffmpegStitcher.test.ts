@@ -101,7 +101,7 @@ describe("ffmpegStitcher Utility", () => {
     const resultPath = await stitchProjectVideo(1, testProjectDir);
 
     expect(resultPath).toBe(path.join(testProjectDir, "stitched_video.mp4"));
-    expect(child_process.exec).toHaveBeenCalledTimes(5); // 1 audio probe + 1 segment + 1 video concat + 1 video-only + 1 audio concat
+    expect(child_process.exec).toHaveBeenCalledTimes(4); // 1 segment + 1 video concat + 1 video-only + 1 audio concat
     expect(fs.existsSync(resultPath)).toBe(true);
     expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only.mp4"))).toBe(true);
     expect(fs.existsSync(path.join(testProjectDir, "stitched_audio.mp3"))).toBe(true);
