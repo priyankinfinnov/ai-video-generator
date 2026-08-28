@@ -71,7 +71,7 @@ export const config: Config = {
   LLM_PROVIDER: defaultLlmProvider,
   LLM_API_URL: defaultLlmApiUrl,
   LLM_API_KEY: defaultLlmApiKey,
-  LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.6-27B-GGUF"),
+  LLM_MODEL: getEnvFallback("LLM_MODEL", "Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL"),
   TTS_MODEL: getEnvFallback("TTS_MODEL", "s2-pro"),
   TTS_API_URL: getEnvFallback("TTS_API_URL", "http://127.0.0.1:40001"),
   IMAGEGEN_MODEL: getEnvFallback("IMAGEGEN_MODEL", "Flux-2-Klein-9B-GGUF"),

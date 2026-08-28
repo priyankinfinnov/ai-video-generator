@@ -355,6 +355,7 @@ describe("WorkerDaemon Phased Execution", () => {
       "ref_video.png",
       expect.stringContaining("vid_001_601.mp4"),
       undefined,
+      undefined,
       undefined
     );
   });
@@ -428,7 +429,8 @@ describe("WorkerDaemon Phased Execution", () => {
       "ref_video.png",
       expect.stringContaining("vid_001_602.mp4"),
       undefined,
-      14
+      14,
+      undefined
     );
   });
 
@@ -513,7 +515,8 @@ describe("WorkerDaemon Phased Execution", () => {
       "ref_video.png",
       expect.stringContaining("vid_001_603.mp4"),
       undefined,
-      12.5
+      12.5,
+      undefined
     );
   });
 });

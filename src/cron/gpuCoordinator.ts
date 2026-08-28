@@ -162,7 +162,7 @@ export class GpuCoordinator {
     }
 
     const baseUrl = this.getLemonadeBaseUrl();
-    const endpoints = [`${baseUrl}/api/v1/health`, `${baseUrl}/v1/models`];
+    const endpoints = [`${baseUrl}/api/v1/health`, `${baseUrl}/v1/health` ];
 
     for (const endpoint of endpoints) {
       try {
@@ -172,19 +172,19 @@ export class GpuCoordinator {
         if (!response.ok) continue;
 
         const data = (await response.json()) as {
+          all_models_loaded?: Array<{ model_name?: string }>;
           loaded_models?: string[];
-          models?: Array<{ id?: string; name?: string }>;
-          data?: Array<{ id?: string }>;
+          model_loaded?: string | null;
         };
 
+        if (Array.isArray(data.all_models_loaded)) {
+          return data.all_models_loaded.map(m => m.model_name || "").filter(Boolean);
+        }
         if (Array.isArray(data.loaded_models)) {
           return data.loaded_models;
         }
-        if (Array.isArray(data.models)) {
-          return data.models.map(m => m.id || m.name || "").filter(Boolean);
-        }
-        if (Array.isArray(data.data)) {
-          return data.data.map(m => m.id || "").filter(Boolean);
+        if (data.model_loaded) {
+          return [data.model_loaded];
         }
       } catch {
         // Try next endpoint fallback
