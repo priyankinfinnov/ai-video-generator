@@ -147,6 +147,8 @@ erDiagram
         Float roughLengthInMins
         String generatedScript "optional"
         Int wordCount
+        ProjectType type "default: FULL_AI_GENERATED_VIDEO"
+        ProjectLanguage language "default: ENGLISH"
         String status
         Float scriptGenSec
         Float partsSplittingSec
