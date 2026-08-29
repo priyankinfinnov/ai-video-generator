@@ -1,4 +1,4 @@
-import { stitchProjectVideo } from "./ffmpegStitcher";
+import { stitchProjectVideo, stitchProjectAudio } from "./ffmpegStitcher";
 import { prisma } from "../config/db";
 import { PartAssetStatus, AssetType } from "@prisma/client";
 import fs from "fs";
@@ -115,4 +115,56 @@ describe("ffmpegStitcher Utility", () => {
       "No video parts found for project 99"
     );
   });
+
+  describe("stitchProjectAudio", () => {
+    it("should create mock stitched audio in mock mode (MOCK_AI=true)", async () => {
+      process.env.MOCK_AI = "true";
+
+      const result = await stitchProjectAudio(1, testProjectDir);
+
+      expect(result).toBe(path.join(testProjectDir, "stitched_audio.mp3"));
+      expect(fs.existsSync(result)).toBe(true);
+      expect(fs.readFileSync(result, "utf-8")).toBe("MOCK_STITCHED_AUDIO_CONTENT");
+    });
+
+    it("should execute ffmpeg concat for audio parts in standard execution mode", async () => {
+      delete process.env.MOCK_AI;
+
+      const mockParts = [
+        {
+          id: 10,
+          sequenceNumber: 1,
+          audioPath: path.join(testProjectDir, "aud_001.mp3"),
+        },
+        {
+          id: 11,
+          sequenceNumber: 2,
+          audioPath: path.join(testProjectDir, "aud_002.mp3"),
+        },
+      ];
+
+      (prisma.videoPart.findMany as jest.Mock).mockResolvedValue(mockParts);
+
+      fs.mkdirSync(testProjectDir, { recursive: true });
+      fs.writeFileSync(mockParts[0].audioPath, "dummy audio 1");
+      fs.writeFileSync(mockParts[1].audioPath, "dummy audio 2");
+
+      (child_process.exec as unknown as jest.Mock).mockImplementation((cmd, cb) => {
+        if (cmd.includes("stitched_audio.mp3")) {
+          const match = cmd.match(/"([^"]*stitched_audio\.mp3)"/);
+          if (match && match[1]) {
+            fs.writeFileSync(match[1], "dummy audio only");
+          }
+        }
+        cb(null, { stdout: "success", stderr: "" });
+      });
+
+      const resultPath = await stitchProjectAudio(1, testProjectDir);
+
+      expect(resultPath).toBe(path.join(testProjectDir, "stitched_audio.mp3"));
+      expect(child_process.exec).toHaveBeenCalledTimes(1);
+      expect(fs.existsSync(resultPath)).toBe(true);
+    });
+  });
 });
+

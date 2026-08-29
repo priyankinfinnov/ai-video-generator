@@ -184,3 +184,66 @@ export async function stitchProjectVideo(projectId: number, projectAssetDir: str
     throw err;
   }
 }
+
+/**
+ * Uses ffmpeg to stitch all audio parts of an AUDIOBOOK project into a single audio file
+ * named `stitched_audio.mp3` under the project asset directory.
+ */
+export async function stitchProjectAudio(projectId: number, projectAssetDir: string): Promise<string> {
+  const outputPath = path.join(projectAssetDir, "stitched_audio.mp3");
+
+  // In test/mock mode, create mock stitched audio output file and return early
+  if (process.env.MOCK_AI === "true") {
+    if (!fs.existsSync(projectAssetDir)) {
+      fs.mkdirSync(projectAssetDir, { recursive: true });
+    }
+    fs.writeFileSync(outputPath, "MOCK_STITCHED_AUDIO_CONTENT");
+    console.log(`[AudioStitcher]: Mock mode enabled. Created mock stitched audio output at ${projectAssetDir}`);
+    return outputPath;
+  }
+
+  const parts = await prisma.videoPart.findMany({
+    where: { projectId },
+    orderBy: { sequenceNumber: "asc" },
+  });
+
+  if (parts.length === 0) {
+    throw new Error(`No video parts found for project ${projectId}`);
+  }
+
+  if (!fs.existsSync(projectAssetDir)) {
+    fs.mkdirSync(projectAssetDir, { recursive: true });
+  }
+
+  let ffmpegCmd = config.FFMPEG_PATH || "ffmpeg";
+  if (ffmpegStatic && (ffmpegCmd === "ffmpeg" || !fs.existsSync(ffmpegCmd))) {
+    ffmpegCmd = ffmpegStatic;
+  }
+
+  const audioParts = parts.map((p) => p.audioPath).filter((p): p is string => !!p && fs.existsSync(p));
+  if (audioParts.length === 0) {
+    throw new Error(`No valid audio files found for project ${projectId}`);
+  }
+
+  const concatAudioListPath = path.join(projectAssetDir, `concat_audio_list_${Date.now()}.txt`);
+  const concatAudioContent = audioParts
+    .map((file) => `file '${path.resolve(file).replace(/\\/g, "/")}'`)
+    .join("\n");
+  fs.writeFileSync(concatAudioListPath, concatAudioContent, "utf-8");
+
+  try {
+    const audioConcatCmd = `"${ffmpegCmd}" -y -f concat -safe 0 -i "${concatAudioListPath}" -c copy "${outputPath}"`;
+    console.log(`[AudioStitcher]: Concatenating ${audioParts.length} audio parts into ${outputPath}...`);
+    await execAsync(audioConcatCmd);
+    console.log(`[AudioStitcher]: ✅ Stitched audio output generated successfully at ${outputPath}`);
+    return outputPath;
+  } catch (err) {
+    console.error(`[AudioStitcher]: ❌ Failed to stitch audio for project ${projectId}:`, err);
+    throw err;
+  } finally {
+    if (fs.existsSync(concatAudioListPath)) {
+      fs.unlinkSync(concatAudioListPath);
+    }
+  }
+}
+

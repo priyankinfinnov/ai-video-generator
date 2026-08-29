@@ -4,13 +4,13 @@ import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
 import { videoGenClient } from "../services/ai/videogen.client";
 import { llmClient } from "../services/ai/llm.client";
-import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
+import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 
 import { pipelineService } from "../services/pipeline.service";
 import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
-import { stitchProjectVideo } from "../utils/ffmpegStitcher";
+import { stitchProjectVideo, stitchProjectAudio } from "../utils/ffmpegStitcher";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -371,11 +371,20 @@ export class WorkerDaemon {
       });
 
       if (totalPartsCount > 0 && totalPartsCount === completedAudioPartsCount) {
-        console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for Project ${partForTts.projectId}. Setting project status to VIDEO_PLANNING_PENDING...`);
-        await prisma.videoProject.update({
+        const project = await prisma.videoProject.findUnique({
           where: { id: partForTts.projectId },
-          data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
+          select: { type: true }
         });
+
+        if (project?.type === ProjectType.AUDIOBOOK) {
+          console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for AUDIOBOOK Project ${partForTts.projectId}. Skipping video planning...`);
+        } else {
+          console.log(`[WorkerDaemon]: All ${completedAudioPartsCount}/${totalPartsCount} audio parts completed for Project ${partForTts.projectId}. Setting project status to VIDEO_PLANNING_PENDING...`);
+          await prisma.videoProject.update({
+            where: { id: partForTts.projectId },
+            data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
+          });
+        }
       }
     } catch (err) {
       console.error(`[WorkerDaemon]: ❌ [TTS ERROR] Audio generation failed for Part ${partForTts.id}:`, err);
@@ -776,6 +785,12 @@ export class WorkerDaemon {
   }
 
   private async checkProjectCompletion(projectId: number): Promise<void> {
+    const project = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+      select: { type: true }
+    });
+    const projectType = project?.type ?? ProjectType.FULL_AI_GENERATED_VIDEO;
+
     const totalPartsCount = await prisma.videoPart.count({
       where: { projectId }
     });
@@ -786,6 +801,42 @@ export class WorkerDaemon {
         audioStatus: PartAssetStatus.COMPLETED
       }
     });
+
+    if (projectType === ProjectType.AUDIOBOOK) {
+      if (totalPartsCount > 0 && totalPartsCount === completedAudioPartsCount) {
+        console.log(`[WorkerDaemon]: AUDIOBOOK Project ${projectId} is complete (${completedAudioPartsCount}/${totalPartsCount} audio parts). Stitching audio and updating project status to COMPLETED.`);
+        try {
+          const projectAssetDir = path.resolve(path.join(config.ASSET_STORE_DIR, `project_${projectId}`));
+
+          const stitchedAudioPath = await stitchProjectAudio(projectId, projectAssetDir);
+          console.log(`[WorkerDaemon]: ✅ Successfully stitched audio for AUDIOBOOK project ${projectId} at ${stitchedAudioPath}`);
+
+          const audioAggregation = await prisma.videoPart.aggregate({
+            where: { projectId },
+            _sum: { audioGenSec: true }
+          });
+
+          const totalAudioGenSec = audioAggregation?._sum?.audioGenSec ?? 0;
+
+          await prisma.videoProject.update({
+            where: { id: projectId },
+            data: {
+              status: VideoProjectStatus.COMPLETED,
+              exportDirectory: projectAssetDir,
+              totalAudioGenSec,
+              totalVideoGenSec: 0
+            }
+          });
+        } catch (err) {
+          console.error(`[WorkerDaemon]: Failed to stitch audio or update project status for AUDIOBOOK ${projectId}:`, err);
+          await prisma.videoProject.update({
+            where: { id: projectId },
+            data: { status: VideoProjectStatus.FAILED }
+          }).catch(dbErr => console.error("Failed to set project status to FAILED:", dbErr));
+        }
+      }
+      return;
+    }
 
     const totalAssetsCount = await prisma.videoPartAsset.count({
       where: {

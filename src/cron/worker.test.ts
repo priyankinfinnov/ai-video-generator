@@ -2,7 +2,7 @@ import { workerDaemon } from "./worker";
 import { prisma } from "../config/db";
 import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
-import { PartAssetStatus, VideoProjectStatus, AssetType } from "@prisma/client";
+import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 
 // Mock services
@@ -25,6 +25,7 @@ jest.mock("../config/db", () => ({
     videoProject: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
+      findUnique: jest.fn(),
       updateMany: jest.fn(),
       update: jest.fn(),
     },
@@ -189,6 +190,62 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(prisma.videoProject.update).toHaveBeenCalledWith({
       where: { id: 5 },
       data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
+    });
+  });
+
+  it("should skip video planning and complete project when all audio parts finish for an AUDIOBOOK project", async () => {
+    process.env.MOCK_AI = "true";
+
+    const mockTtsPart = {
+      id: 210,
+      projectId: 15,
+      personaId: 1,
+      persona: {
+        id: 1,
+        name: "Test Creator",
+        topics: ["tech"],
+        referenceImages: [],
+        referenceAudioPath: "custom-audio.mp3",
+      },
+      sequenceNumber: 1,
+      partText: "Testing audiobook TTS phase.",
+      ttsText: "Testing audiobook TTS phase.",
+      audioStatus: PartAssetStatus.PENDING,
+      audioPath: null,
+      audioGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockTtsPart);
+    (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue({ type: ProjectType.AUDIOBOOK });
+
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockTtsPart);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(1)  // total parts for TTS phase check
+      .mockResolvedValueOnce(1)  // completed audio parts for TTS phase check
+      .mockResolvedValueOnce(1)  // total parts for checkProjectCompletion
+      .mockResolvedValueOnce(1); // completed audio parts for checkProjectCompletion
+
+    (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(prisma.videoProject.update).not.toHaveBeenCalledWith({
+      where: { id: 15 },
+      data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
+    });
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 15 },
+      data: {
+        status: VideoProjectStatus.COMPLETED,
+        exportDirectory: expect.stringContaining("project_15"),
+        totalAudioGenSec: expect.any(Number),
+        totalVideoGenSec: 0
+      }
     });
   });
 
