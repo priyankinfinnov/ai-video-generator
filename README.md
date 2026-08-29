@@ -11,6 +11,20 @@ A Node.js backend service that automates the multi-step pipeline for generating 
 
 ### Local Model Servers (Docker)
 
+#### Lemonade Server Setup
+LLM optimizations configuration for Lemonade Server (`user.Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL`):
+
+```json
+{
+    "model_name": "user.Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL",
+    "recipe": "llamacpp",
+    "recipe_options": {
+        "ctx_size": 32768,
+        "llamacpp_args": "--n-gpu-layers 99 --flash-attn on --spec-type draft-mtp --spec-draft-n-max 4 --ubatch-size 1024 --batch-size 2048 --cache-type-k q8_0 --cache-type-v q8_0 --threads 6 --threads-batch 6"
+    }
+}
+```
+
 #### Fish Speech S2-Pro TTS Server
 Run the Fish Speech TTS server using a native Docker volume for optimal NVMe loading speed:
 
