@@ -10,7 +10,7 @@ async function main() {
     update: {
       name: "2D Flat Vector",
       topics: ["Self improvement"],
-      referenceImages: ["storage/personas/1/ref_1.png"],
+      referenceImages: ["storage/personas/1/1_character_sheet_with_bow_tie.jpg"],
       referenceAudioPath: "storage/personas/1/ref-aud-male.mp3",
       writingDnaPath: "storage/personas/1/1_writing_dna.md",
       visualDnaPath: "storage/personas/1/1_visual_dna.md",
@@ -21,7 +21,7 @@ async function main() {
       id: 1,
       name: "2D Flat Vector",
       topics: ["Self improvement"],
-      referenceImages: ["storage/personas/1/ref_1.png"],
+      referenceImages: ["storage/personas/1/1_character_sheet_with_bow_tie.jpg"],
       referenceAudioPath: "storage/personas/1/ref-aud-male.mp3",
       writingDnaPath: "storage/personas/1/1_writing_dna.md",
       visualDnaPath: "storage/personas/1/1_visual_dna.md",
