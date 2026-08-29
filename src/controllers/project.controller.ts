@@ -1,14 +1,17 @@
 import { Request, Response } from "express";
+import { ProjectType, ProjectLanguage } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { personaId, rawInputText, generatedScript, roughLengthInMins } = req.body as {
+      const { personaId, rawInputText, generatedScript, roughLengthInMins, type, language } = req.body as {
         personaId?: number;
         rawInputText?: string;
         generatedScript?: string;
         roughLengthInMins?: number;
+        type?: ProjectType;
+        language?: ProjectLanguage;
       };
 
       if (personaId === undefined || typeof personaId !== "number" || isNaN(personaId)) {
@@ -29,11 +32,23 @@ export class ProjectController {
         return;
       }
 
+      if (type !== undefined && !Object.values(ProjectType).includes(type as ProjectType)) {
+        res.status(400).json({ error: `Invalid field: type must be one of ${Object.values(ProjectType).join(", ")}` });
+        return;
+      }
+
+      if (language !== undefined && !Object.values(ProjectLanguage).includes(language as ProjectLanguage)) {
+        res.status(400).json({ error: `Invalid field: language must be one of ${Object.values(ProjectLanguage).join(", ")}` });
+        return;
+      }
+
       const project = await pipelineService.createProject(
         personaId,
         hasRawInput ? rawInputText.trim() : undefined,
         roughLengthInMins,
-        hasGeneratedScript ? generatedScript.trim() : undefined
+        hasGeneratedScript ? generatedScript.trim() : undefined,
+        type,
+        language
       );
       res.status(201).json({ project });
     } catch (error) {

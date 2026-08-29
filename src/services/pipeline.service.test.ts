@@ -1,7 +1,7 @@
 import { pipelineService } from "./pipeline.service";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProjectStatus, PartAssetStatus, AssetType } from "@prisma/client";
+import { VideoProjectStatus, PartAssetStatus, AssetType, ProjectType, ProjectLanguage } from "@prisma/client";
 import fs from "fs";
 
 // Mock the DB and LLM client
@@ -211,6 +211,8 @@ describe("PipelineService", () => {
           roughLengthInMins: null,
           generatedScript: null,
           wordCount: null,
+          type: ProjectType.FULL_AI_GENERATED_VIDEO,
+          language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
         },
       });
@@ -357,6 +359,8 @@ describe("PipelineService", () => {
           roughLengthInMins: 0.05,
           generatedScript: "Pre-written sentence one. Pre-written sentence two.",
           wordCount: 6,
+          type: ProjectType.FULL_AI_GENERATED_VIDEO,
+          language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
         },
       });
@@ -422,6 +426,8 @@ describe("PipelineService", () => {
           roughLengthInMins: 2.5,
           generatedScript: null,
           wordCount: null,
+          type: ProjectType.FULL_AI_GENERATED_VIDEO,
+          language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
         },
       });

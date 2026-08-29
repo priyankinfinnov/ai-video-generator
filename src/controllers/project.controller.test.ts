@@ -42,7 +42,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined, undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -65,7 +65,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.");
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.", undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -91,9 +91,65 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.");
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.", undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
+    });
+
+    it("should successfully create project with custom type and language", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "Audiobook chapter idea",
+        type: "AUDIOBOOK",
+        language: "GERMAN",
+      };
+
+      const mockProject = {
+        id: 13,
+        personaId: 1,
+        rawInputText: "Audiobook chapter idea",
+        type: "AUDIOBOOK",
+        language: "GERMAN",
+        status: "PENDING",
+      };
+
+      (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Audiobook chapter idea", undefined, undefined, "AUDIOBOOK", "GERMAN");
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
+    });
+
+    it("should return 400 if invalid type is provided", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "AI video",
+        type: "INVALID_TYPE",
+      };
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: type must be one of FULL_AI_GENERATED_VIDEO, AUDIOBOOK",
+      });
+    });
+
+    it("should return 400 if invalid language is provided", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "AI video",
+        language: "FRENCH",
+      };
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: language must be one of ENGLISH, GERMAN, SPANISH",
+      });
     });
 
     it("should return 400 if neither rawInputText nor generatedScript is provided", async () => {

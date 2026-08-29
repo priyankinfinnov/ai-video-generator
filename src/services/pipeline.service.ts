@@ -1,7 +1,7 @@
 import fs from "fs";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType } from "@prisma/client";
+import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType, ProjectType, ProjectLanguage } from "@prisma/client";
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 
@@ -20,7 +20,9 @@ export class PipelineService {
     personaId: number,
     rawInputText?: string,
     roughLengthInMins?: number,
-    generatedScript?: string
+    generatedScript?: string,
+    type?: ProjectType,
+    language?: ProjectLanguage
   ): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
@@ -44,6 +46,8 @@ export class PipelineService {
         roughLengthInMins: computedRoughLength,
         generatedScript: generatedScript ?? null,
         wordCount,
+        type: type ?? ProjectType.FULL_AI_GENERATED_VIDEO,
+        language: language ?? ProjectLanguage.ENGLISH,
         status: VideoProjectStatus.PENDING,
       },
     });
@@ -233,9 +237,11 @@ export class PipelineService {
     personaId: number,
     rawInputText?: string,
     roughLengthInMins?: number,
-    generatedScript?: string
+    generatedScript?: string,
+    type?: ProjectType,
+    language?: ProjectLanguage
   ): Promise<{ project: VideoProject; partsCount: number }> {
-    const project = await this.createProject(personaId, rawInputText, roughLengthInMins, generatedScript);
+    const project = await this.createProject(personaId, rawInputText, roughLengthInMins, generatedScript, type, language);
     return await this.processPendingProject(project.id);
   }
 

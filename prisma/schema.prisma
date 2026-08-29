@@ -31,6 +31,8 @@ model VideoProject {
   roughLengthInMins Float?
   generatedScript   String?
   wordCount         Int?
+  type              ProjectType        @default(FULL_AI_GENERATED_VIDEO)
+  language          ProjectLanguage    @default(ENGLISH)
   status            VideoProjectStatus @default(PENDING)
   scriptGenSec      Float?
   partsSplittingSec Float?
@@ -43,6 +45,17 @@ model VideoProject {
   updatedAt         DateTime           @updatedAt
   parts             VideoPart[]
   assets            VideoPartAsset[]
+}
+
+enum ProjectType {
+  FULL_AI_GENERATED_VIDEO
+  AUDIOBOOK
+}
+
+enum ProjectLanguage {
+  ENGLISH
+  GERMAN
+  SPANISH
 }
 
 model VideoPart {
