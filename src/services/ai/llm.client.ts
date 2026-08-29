@@ -126,6 +126,155 @@ export class LlmClient {
   }
 
   /**
+   * Checks whether the first few sentences of a script match the target project language using LLM.
+   */
+  async verifyScriptLanguage(script: string, targetLanguage: string): Promise<boolean> {
+    const langMap: Record<string, string> = {
+      ENGLISH: "English",
+      GERMAN: "German",
+      SPANISH: "Spanish",
+    };
+    const langName = langMap[targetLanguage.trim().toUpperCase()] || targetLanguage;
+
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const sentences = (script.match(sentenceEndRegex) || [script])
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const sampleText = sentences.length > 0 ? sentences.slice(0, 3).join(" ") : script.slice(0, 300).trim();
+
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      if (script.includes("[MOCK_WRONG_LANG]") || script.includes("[REQUIRES_TRANSLATION]")) {
+        return false;
+      }
+      return true;
+    }
+
+    try {
+      const response = await fetch(this.getChatCompletionsUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are a precise language detection classifier. Determine whether the provided text sample is written in ${langName}.
+Respond ONLY with a JSON object in this exact format: {"isMatch": true} or {"isMatch": false}. Do NOT output any explanation, markdown, or extra text.`,
+            },
+            {
+              role: "user",
+              content: sampleText,
+            },
+          ],
+          temperature: 0.1,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM verifyScriptLanguage API error (${this.provider}): ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const content = data.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
+      }
+
+      try {
+        const cleaned = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        const parsed = JSON.parse(cleaned) as { isMatch?: boolean };
+        if (typeof parsed.isMatch === "boolean") {
+          return parsed.isMatch;
+        }
+      } catch {
+        // Ignore parsing errors and fallback below
+      }
+
+      const lower = content.toLowerCase();
+      if (lower.includes('"ismatch": true') || lower.includes('"ismatch":true') || lower.includes("true")) {
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("[LlmClient verifyScriptLanguage error]:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Translates a video script into the desired target language using LLM.
+   * Ensures the prompt strictly preserves meaning, structure, pacing, line breaks, and details without adding extraneous commentary.
+   */
+  async translateScript(script: string, targetLanguage: string): Promise<string> {
+    const langMap: Record<string, string> = {
+      ENGLISH: "English",
+      GERMAN: "German",
+      SPANISH: "Spanish",
+    };
+    const langName = langMap[targetLanguage.trim().toUpperCase()] || targetLanguage;
+
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      const cleanScript = script.replace("[MOCK_WRONG_LANG]", "").replace("[REQUIRES_TRANSLATION]", "").trim();
+      return `${cleanScript} [Translated to ${langName}]`;
+    }
+
+    try {
+      const response = await fetch(this.getChatCompletionsUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: `You are an expert professional translator. Translate the provided video script into ${langName}.
+
+CRITICAL INSTRUCTIONS:
+1. Preserve the exact meaning, structure, tone, pacing, line breaks, formatting, and overall intent of the original script.
+2. Do NOT add, remove, summarize, explain, or alter any ideas, details, scene notes, or content.
+3. Do NOT add any preamble, conversational commentary, intro/outro, markdown headers, or speaker tags.
+4. Output ONLY the translated script text directly.`,
+            },
+            {
+              role: "user",
+              content: script,
+            },
+          ],
+          temperature: 0.3,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM translateScript API error (${this.provider}): ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
+      }
+
+      return content.trim();
+    } catch (error) {
+      console.error("[LlmClient translateScript error]:", error);
+      throw error;
+    }
+  }
+
+  /**
    * Rewrites text to optimize intonation, punctuation, and fine-grained inline control tags for S2 Pro TTS.
    */
   async rewriteTextForTts(text: string): Promise<string> {

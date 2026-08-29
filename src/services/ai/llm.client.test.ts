@@ -110,5 +110,18 @@ describe("LlmClient", () => {
       expect(chap.chapter).toBe(idx + 1);
     });
   });
+
+  it("should verify script language in mock mode", async () => {
+    const isMatch = await llmClient.verifyScriptLanguage("This is a valid English script.", "ENGLISH");
+    expect(isMatch).toBe(true);
+
+    const isWrongMatch = await llmClient.verifyScriptLanguage("Script containing [MOCK_WRONG_LANG] flag.", "GERMAN");
+    expect(isWrongMatch).toBe(false);
+  });
+
+  it("should translate script in mock mode", async () => {
+    const translated = await llmClient.translateScript("Hallo Welt! Dies ist ein Test script. [MOCK_WRONG_LANG]", "ENGLISH");
+    expect(translated).toBe("Hallo Welt! Dies ist ein Test script. [Translated to English]");
+  });
 });
 

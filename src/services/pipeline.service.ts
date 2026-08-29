@@ -135,6 +135,25 @@ export class PipelineService {
         throw new Error(`Project ${projectId} has no generated script after script generation step`);
       }
 
+      // Step 1.5: Verify script language and translate if necessary
+      const targetLanguage = existingProject.language || ProjectLanguage.ENGLISH;
+      const isMatchingLanguage = await llmClient.verifyScriptLanguage(generatedScript, targetLanguage);
+      if (!isMatchingLanguage) {
+        console.log(`[PipelineService] Project ${projectId}: Generated script language does not match target language (${targetLanguage}). Translating script...`);
+        const translatedScript = await llmClient.translateScript(generatedScript, targetLanguage);
+        generatedScript = translatedScript;
+        const wordCount = countWords(generatedScript);
+        const computedRoughLength = parseFloat((wordCount / 130).toFixed(2));
+        await prisma.videoProject.update({
+          where: { id: projectId },
+          data: {
+            generatedScript,
+            wordCount,
+            roughLengthInMins: computedRoughLength,
+          },
+        });
+      }
+
       const activeScript: string = generatedScript;
 
       // Step 2: Parts / Chapter Splitting

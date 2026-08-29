@@ -74,6 +74,8 @@ jest.mock("./ai/llm.client", () => ({
       { chapter: 2, text: "Sentence three. Sentence four." }
     ])),
     generateVideoChapters: jest.fn(),
+    verifyScriptLanguage: jest.fn().mockResolvedValue(true),
+    translateScript: jest.fn().mockImplementation((script: string, targetLang: string) => Promise.resolve(`${script} [Translated to ${targetLang}]`)),
   },
 }));
 
@@ -105,6 +107,10 @@ describe("PipelineService", () => {
         handoff: { pattern_name: "Mock pattern" }
       }
     ]));
+    (llmClient.verifyScriptLanguage as jest.Mock).mockResolvedValue(true);
+    (llmClient.translateScript as jest.Mock).mockImplementation((script: string, targetLang: string) =>
+      Promise.resolve(`${script} [Translated to ${targetLang}]`)
+    );
     process.env.MOCK_AI = "true";
   });
 
@@ -643,6 +649,35 @@ describe("PipelineService", () => {
       expect(prisma.videoPartAsset.create).toHaveBeenCalledTimes(12);
 
       jest.restoreAllMocks();
+    });
+
+    it("should translate the script if verifyScriptLanguage returns false", async () => {
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["AI"],
+      };
+
+      const mockProject = {
+        id: 101,
+        personaId: 1,
+        persona: mockPersona,
+        rawInputText: "Hola mundo",
+        language: ProjectLanguage.GERMAN,
+        generatedScript: "Hola mundo en español",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => Promise.resolve({ ...mockProject, ...data }));
+      (llmClient.verifyScriptLanguage as jest.Mock).mockResolvedValueOnce(false);
+      (llmClient.translateScript as jest.Mock).mockResolvedValueOnce("Hallo Welt auf Deutsch");
+
+      await pipelineService.processPendingProject(101);
+
+      expect(llmClient.verifyScriptLanguage).toHaveBeenCalledWith("Hola mundo en español", ProjectLanguage.GERMAN);
+      expect(llmClient.translateScript).toHaveBeenCalledWith("Hola mundo en español", ProjectLanguage.GERMAN);
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Hallo Welt auf Deutsch");
     });
   });
 });
