@@ -12,7 +12,6 @@ The codebase follows a modular structure separated by concern:
 *   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
 *   **`storage/`**: Local filesystem storage containing generated assets, persona presets, and final exports.
 *   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
-*   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
 *   **`comfyui-minimax-h3/patch_turbo.py`**: Node patch script for ComfyUI MiniMax H3 audio-conditioned video generation.
 *   **`comfyui-minimax-h3/workflows/`**: ComfyUI API workflows including Text-to-Video (`fin-api-in-t-minimax_h3_t2v-gguf.json`) and Audio-Conditioned Ref2Video (`fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`).
 *   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
@@ -279,7 +278,7 @@ Represents visual/media assets attached to a `VideoPart`.
 
 To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
 1. **GPU Environment Coordination**: Prior to processing task workloads, `WorkerDaemon` calls `gpuCoordinator.ensurePhaseEnvironment(phase)` to dynamically allocate GPU VRAM:
-   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers. If `LLM_PROVIDER` is `'lemonade'`, unloads non-LLM models on Lemonade Server and loads `LLM_MODEL` with 10-second recursive verification; if using external/omniroute LLM providers (`LLM_PROVIDER != 'lemonade'`), skips Lemonade model load/unload calls.
+   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers. If `LLM_PROVIDER` is `'lemonade'`, unloads non-LLM models on Lemonade Server and loads `LLM_MODEL` (defaulting to `Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL`) with 10-second recursive verification polling (`/v1/health` and `/api/v1/health` verifying `all_models_loaded`, `loaded_models`, or `model_loaded`); if using external/omniroute LLM providers (`LLM_PROVIDER != 'lemonade'`), skips Lemonade model load/unload calls.
    - **TTS Phase**: Stops `comfyui-minimax-h3` Docker container, unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
    - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
    - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
