@@ -61,7 +61,7 @@ Please evaluate the script and provide your judgment strictly in the following J
 
 ```json
 {
-  "verdict": "PASS" | "REVISE" | "REJECT",
+  "verdict": "PASS" | "REVISE",
   "overall_score": 88,
   "word_count_analysis": {
     "actual_words": 285,
@@ -90,7 +90,6 @@ Please evaluate the script and provide your judgment strictly in the following J
   ],
   "actionable_feedback": [
     "Specific step-by-step revisions for the writer / generator..."
-  ],
-  "suggested_rewritten_script": "Optional: Full polished continuous narration prose script if revisions are required."
+  ]
 }
 ```
