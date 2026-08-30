@@ -32,10 +32,12 @@ jest.mock("../config/db", () => ({
       update: jest.fn(),
       count: jest.fn(),
     },
+    scriptIterationLog: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+    },
   },
 }));
-
-
 
 jest.mock("../config/env", () => {
   const actual = jest.requireActual("../config/env");
@@ -76,6 +78,8 @@ jest.mock("./ai/llm.client", () => ({
     generateVideoChapters: jest.fn(),
     verifyScriptLanguage: jest.fn().mockResolvedValue(true),
     translateScript: jest.fn().mockImplementation((script: string, targetLang: string) => Promise.resolve(`${script} [Translated to ${targetLang}]`)),
+    evaluateScriptWithJudge: jest.fn().mockResolvedValue({ verdict: "PASS", overall_score: 92 }),
+    improveScriptWithJudgeFeedback: jest.fn().mockImplementation((params: { script: string }) => Promise.resolve(`${params.script} [Improved]`)),
   },
 }));
 
@@ -110,6 +114,10 @@ describe("PipelineService", () => {
     (llmClient.verifyScriptLanguage as jest.Mock).mockResolvedValue(true);
     (llmClient.translateScript as jest.Mock).mockImplementation((script: string, targetLang: string) =>
       Promise.resolve(`${script} [Translated to ${targetLang}]`)
+    );
+    (llmClient.evaluateScriptWithJudge as jest.Mock).mockResolvedValue({ verdict: "PASS", overall_score: 92 });
+    (llmClient.improveScriptWithJudgeFeedback as jest.Mock).mockImplementation((params: { script: string }) =>
+      Promise.resolve(`${params.script} [Improved]`)
     );
     process.env.MOCK_AI = "true";
   });
@@ -678,6 +686,196 @@ describe("PipelineService", () => {
       expect(llmClient.verifyScriptLanguage).toHaveBeenCalledWith("Hola mundo en español", ProjectLanguage.GERMAN);
       expect(llmClient.translateScript).toHaveBeenCalledWith("Hola mundo en español", ProjectLanguage.GERMAN);
       expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Hallo Welt auf Deutsch");
+    });
+
+    it("should evaluate script with judge and log attempt 1 to ScriptIterationLog when judge passes initially", async () => {
+      const originalExistsSync = fs.existsSync;
+      const originalReadFileSync = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (typeof p === "string" && p.includes("script_judge.md")) return true;
+        return originalExistsSync(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown, options?: unknown) => {
+        if (typeof path === "string" && path.includes("script_judge.md")) return "Judge prompt template for {{SCRIPT}}";
+        return originalReadFileSync(path as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["Self improvement"],
+        scriptJudgePath: "storage/personas/1/1_script_judge.md",
+      };
+
+      const mockProject = {
+        id: 201,
+        personaId: 1,
+        persona: mockPersona,
+        rawInputText: "Overcoming procrastination",
+        generatedScript: "Initial high quality script about discipline. Subscribe for more.",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => Promise.resolve({ ...mockProject, ...data }));
+      (llmClient.evaluateScriptWithJudge as jest.Mock).mockResolvedValueOnce({
+        verdict: "PASS",
+        overall_score: 95,
+      });
+
+      await pipelineService.processPendingProject(201);
+
+      expect(llmClient.evaluateScriptWithJudge).toHaveBeenCalledTimes(1);
+      expect(llmClient.improveScriptWithJudgeFeedback).not.toHaveBeenCalled();
+      expect(prisma.scriptIterationLog.create).toHaveBeenCalledWith({
+        data: {
+          projectId: 201,
+          attemptNumber: 1,
+          scriptText: "Initial high quality script about discipline. Subscribe for more.",
+          verdict: "PASS",
+          score: 95,
+          judgeFeedback: JSON.stringify({ verdict: "PASS", overall_score: 95 }),
+        },
+      });
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Initial high quality script about discipline. Subscribe for more.");
+
+      jest.restoreAllMocks();
+    });
+
+    it("should improve script and log multiple attempts when judge initially fails and passes on attempt 2", async () => {
+      const originalExistsSync = fs.existsSync;
+      const originalReadFileSync = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (typeof p === "string" && p.includes("script_judge.md")) return true;
+        return originalExistsSync(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown, options?: unknown) => {
+        if (typeof path === "string" && path.includes("script_judge.md")) return "Judge prompt template for {{SCRIPT}}";
+        return originalReadFileSync(path as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["Self improvement"],
+        scriptJudgePath: "storage/personas/1/1_script_judge.md",
+      };
+
+      const mockProject = {
+        id: 202,
+        personaId: 1,
+        persona: mockPersona,
+        rawInputText: "Focus tips",
+        generatedScript: "Weak draft lacking hook and CTA.",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => Promise.resolve({ ...mockProject, ...data }));
+
+      // Attempt 1 fails, Attempt 2 passes
+      (llmClient.evaluateScriptWithJudge as jest.Mock)
+        .mockResolvedValueOnce({
+          verdict: "REVISE",
+          overall_score: 70,
+          critical_flaws: ["Missing hook", "Missing CTA"],
+        })
+        .mockResolvedValueOnce({
+          verdict: "PASS",
+          overall_score: 90,
+        });
+
+      (llmClient.improveScriptWithJudgeFeedback as jest.Mock).mockResolvedValueOnce("Improved script with strong hook and CTA.");
+
+      await pipelineService.processPendingProject(202);
+
+      expect(llmClient.evaluateScriptWithJudge).toHaveBeenCalledTimes(2);
+      expect(llmClient.improveScriptWithJudgeFeedback).toHaveBeenCalledTimes(1);
+
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(1, {
+        data: {
+          projectId: 202,
+          attemptNumber: 1,
+          scriptText: "Weak draft lacking hook and CTA.",
+          verdict: "REVISE",
+          score: 70,
+          judgeFeedback: expect.stringContaining("REVISE"),
+        },
+      });
+
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(2, {
+        data: {
+          projectId: 202,
+          attemptNumber: 2,
+          scriptText: "Improved script with strong hook and CTA.",
+          verdict: "PASS",
+          score: 90,
+          judgeFeedback: expect.stringContaining("PASS"),
+        },
+      });
+
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Improved script with strong hook and CTA.");
+
+      jest.restoreAllMocks();
+    });
+
+    it("should cap improvement iterations at 3 and proceed with the latest revised script", async () => {
+      const originalExistsSync = fs.existsSync;
+      const originalReadFileSync = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (typeof p === "string" && p.includes("script_judge.md")) return true;
+        return originalExistsSync(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((path: unknown, options?: unknown) => {
+        if (typeof path === "string" && path.includes("script_judge.md")) return "Judge prompt template for {{SCRIPT}}";
+        return originalReadFileSync(path as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+
+      const mockPersona = {
+        id: 1,
+        name: "Tech Guru",
+        topics: ["Self improvement"],
+        scriptJudgePath: "storage/personas/1/1_script_judge.md",
+      };
+
+      const mockProject = {
+        id: 203,
+        personaId: 1,
+        persona: mockPersona,
+        rawInputText: "Focus tips",
+        generatedScript: "Draft version 1",
+        status: VideoProjectStatus.PENDING,
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoProject.update as jest.Mock).mockImplementation(({ data }) => Promise.resolve({ ...mockProject, ...data }));
+
+      // Always returns score 75 (failing)
+      (llmClient.evaluateScriptWithJudge as jest.Mock).mockResolvedValue({
+        verdict: "REVISE",
+        overall_score: 75,
+      });
+
+      (llmClient.improveScriptWithJudgeFeedback as jest.Mock)
+        .mockResolvedValueOnce("Draft version 2 (Improvement 1)")
+        .mockResolvedValueOnce("Draft version 3 (Improvement 2)")
+        .mockResolvedValueOnce("Draft version 4 (Improvement 3)");
+
+      await pipelineService.processPendingProject(203);
+
+      // 1 initial evaluation + 3 improvement evaluations = 4 evaluations total
+      expect(llmClient.evaluateScriptWithJudge).toHaveBeenCalledTimes(4);
+      expect(llmClient.improveScriptWithJudgeFeedback).toHaveBeenCalledTimes(3);
+      expect(prisma.scriptIterationLog.create).toHaveBeenCalledTimes(4);
+
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ attemptNumber: 1, scriptText: "Draft version 1" }) });
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ attemptNumber: 2, scriptText: "Draft version 2 (Improvement 1)" }) });
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(3, { data: expect.objectContaining({ attemptNumber: 3, scriptText: "Draft version 3 (Improvement 2)" }) });
+      expect(prisma.scriptIterationLog.create).toHaveBeenNthCalledWith(4, { data: expect.objectContaining({ attemptNumber: 4, scriptText: "Draft version 4 (Improvement 3)" }) });
+
+      expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Draft version 4 (Improvement 3)");
+
+      jest.restoreAllMocks();
     });
   });
 });

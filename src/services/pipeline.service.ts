@@ -154,7 +154,119 @@ export class PipelineService {
         });
       }
 
-      const activeScript: string = generatedScript;
+      let activeScript: string = generatedScript;
+
+      // Step 1.6: LLM Script Evaluation & Improvement Loop (Script Judge)
+      let judgeFilePath: string | null = null;
+      if (persona.scriptJudgePath && fs.existsSync(persona.scriptJudgePath)) {
+        judgeFilePath = persona.scriptJudgePath;
+      } else if (fs.existsSync(`storage/personas/${persona.id}/${persona.id}_script_judge.md`)) {
+        judgeFilePath = `storage/personas/${persona.id}/${persona.id}_script_judge.md`;
+      } else if (fs.existsSync("storage/personas/1/1_script_judge.md")) {
+        judgeFilePath = "storage/personas/1/1_script_judge.md";
+      }
+
+      if (judgeFilePath) {
+        console.log(`[PipelineService] Project ${projectId}: Evaluating script with judge prompt from ${judgeFilePath}...`);
+        const judgePromptTemplate = fs.readFileSync(judgeFilePath, "utf-8");
+        const targetWordCount = existingProject.wordCount ?? Math.round((roughLengthInMins || 1) * 130);
+        const writingDna = (persona.writingDnaPath && fs.existsSync(persona.writingDnaPath))
+          ? fs.readFileSync(persona.writingDnaPath, "utf-8")
+          : undefined;
+        const scriptPromptGuidelines = (persona.scriptPromptPath && fs.existsSync(persona.scriptPromptPath))
+          ? fs.readFileSync(persona.scriptPromptPath, "utf-8")
+          : undefined;
+        const topic = rawInputText || persona.topics.join(", ") || "General Topic";
+
+        // Initial evaluation (Attempt 1)
+        let judgeResult = await llmClient.evaluateScriptWithJudge({
+          script: activeScript,
+          judgePromptTemplate,
+          topic,
+          targetWordCount,
+          writingDna,
+        });
+
+        // Save Attempt 1 to ScriptIterationLog
+        await prisma.scriptIterationLog.create({
+          data: {
+            projectId,
+            attemptNumber: 1,
+            scriptText: activeScript,
+            verdict: typeof judgeResult.verdict === "string" ? judgeResult.verdict : null,
+            score: typeof judgeResult.overall_score === "number" ? judgeResult.overall_score : null,
+            judgeFeedback: JSON.stringify(judgeResult),
+          },
+        });
+
+        const isPass = (res: typeof judgeResult): boolean => {
+          return res.verdict?.toUpperCase() === "PASS" || (typeof res.overall_score === "number" && res.overall_score >= 85);
+        };
+
+        if (isPass(judgeResult)) {
+          console.log(`[PipelineService] Project ${projectId}: Initial script PASSED judge evaluation (verdict: ${judgeResult.verdict}, score: ${judgeResult.overall_score}/100).`);
+        } else {
+          console.log(`[PipelineService] Project ${projectId}: Initial script did not pass judge evaluation (verdict: ${judgeResult.verdict}, score: ${judgeResult.overall_score}/100). Entering improvement loop (max 3 attempts)...`);
+
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            console.log(`[PipelineService] Project ${projectId}: Starting script improvement attempt ${attempt}/3...`);
+            const improvedScript = await llmClient.improveScriptWithJudgeFeedback({
+              script: activeScript,
+              judgeFeedback: judgeResult,
+              topic,
+              targetWordCount,
+              writingDna,
+              scriptPromptGuidelines,
+            });
+
+            activeScript = improvedScript;
+
+            // Re-evaluate with judge
+            judgeResult = await llmClient.evaluateScriptWithJudge({
+              script: activeScript,
+              judgePromptTemplate,
+              topic,
+              targetWordCount,
+              writingDna,
+            });
+
+            // Save improvement attempt to ScriptIterationLog (attemptNumber = attempt + 1)
+            await prisma.scriptIterationLog.create({
+              data: {
+                projectId,
+                attemptNumber: attempt + 1,
+                scriptText: activeScript,
+                verdict: typeof judgeResult.verdict === "string" ? judgeResult.verdict : null,
+                score: typeof judgeResult.overall_score === "number" ? judgeResult.overall_score : null,
+                judgeFeedback: JSON.stringify(judgeResult),
+              },
+            });
+
+            console.log(`[PipelineService] Project ${projectId}: Improvement attempt ${attempt} evaluation: verdict=${judgeResult.verdict}, score=${judgeResult.overall_score}/100.`);
+
+            if (isPass(judgeResult)) {
+              console.log(`[PipelineService] Project ${projectId}: Script PASSED judge evaluation on improvement attempt ${attempt}.`);
+              break;
+            }
+
+            if (attempt === 3) {
+              console.warn(`[PipelineService] Project ${projectId}: Script did not reach PASS threshold after 3 improvement iterations (latest score: ${judgeResult.overall_score}). Proceeding with current revised script.`);
+            }
+          }
+        }
+
+        // Update database with final evaluated/improved script metrics
+        const finalWordCount = countWords(activeScript);
+        const computedRoughLength = parseFloat((finalWordCount / 130).toFixed(2));
+        await prisma.videoProject.update({
+          where: { id: projectId },
+          data: {
+            generatedScript: activeScript,
+            wordCount: finalWordCount,
+            roughLengthInMins: computedRoughLength,
+          },
+        });
+      }
 
       // Step 2: Parts / Chapter Splitting
       await prisma.videoProject.update({

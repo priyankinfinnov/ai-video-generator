@@ -16,6 +16,7 @@ async function main() {
       visualDnaPath: "storage/personas/1/1_visual_dna.md",
       scriptPromptPath: "storage/personas/1/1_script_prompt.md",
       videoPromptPath: "storage/personas/1/1_video_prompt.md",
+      scriptJudgePath: "storage/personas/1/1_script_judge.md",
     },
     create: {
       id: 1,
@@ -27,6 +28,7 @@ async function main() {
       visualDnaPath: "storage/personas/1/1_visual_dna.md",
       scriptPromptPath: "storage/personas/1/1_script_prompt.md",
       videoPromptPath: "storage/personas/1/1_video_prompt.md",
+      scriptJudgePath: "storage/personas/1/1_script_judge.md",
     },
   });
 
@@ -45,6 +47,7 @@ async function main() {
       visualDnaPath: "storage/personas/4/4_visual_dna.md",
       scriptPromptPath: "storage/personas/4/4_script_prompt.md",
       videoPromptPath: "storage/personas/4/4_video_prompt.md",
+      scriptJudgePath: "storage/personas/1/1_script_judge.md",
     },
     create: {
       id: 4,
@@ -56,6 +59,7 @@ async function main() {
       visualDnaPath: "storage/personas/4/4_visual_dna.md",
       scriptPromptPath: "storage/personas/4/4_script_prompt.md",
       videoPromptPath: "storage/personas/4/4_video_prompt.md",
+      scriptJudgePath: "storage/personas/1/1_script_judge.md",
     },
   });
 

@@ -17,7 +17,7 @@ describe("PersonaService", () => {
   });
 
   describe("createPersona", () => {
-    it("should create a persona with writingDnaPath, visualDnaPath, scriptPromptPath, and videoPromptPath", async () => {
+    it("should create a persona with writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, and scriptJudgePath", async () => {
       const mockCreatedPersona = {
         id: 1,
         name: "Creator One",
@@ -28,6 +28,7 @@ describe("PersonaService", () => {
         visualDnaPath: "/path/visual_dna.md",
         scriptPromptPath: "/path/script_prompt.md",
         videoPromptPath: "/path/video_prompt.md",
+        scriptJudgePath: "/path/script_judge.md",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -42,7 +43,8 @@ describe("PersonaService", () => {
         "/path/writing_dna.md",
         "/path/visual_dna.md",
         "/path/script_prompt.md",
-        "/path/video_prompt.md"
+        "/path/video_prompt.md",
+        "/path/script_judge.md"
       );
 
       expect(prisma.persona.create).toHaveBeenCalledWith({
@@ -55,13 +57,14 @@ describe("PersonaService", () => {
           visualDnaPath: "/path/visual_dna.md",
           scriptPromptPath: "/path/script_prompt.md",
           videoPromptPath: "/path/video_prompt.md",
+          scriptJudgePath: "/path/script_judge.md",
         },
       });
 
       expect(result).toEqual(mockCreatedPersona);
     });
 
-    it("should default writingDnaPath, visualDnaPath, scriptPromptPath, and videoPromptPath to null when omitted", async () => {
+    it("should default writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, and scriptJudgePath to null when omitted", async () => {
       const mockCreatedPersona = {
         id: 2,
         name: "Creator Two",
@@ -72,6 +75,7 @@ describe("PersonaService", () => {
         visualDnaPath: null,
         scriptPromptPath: null,
         videoPromptPath: null,
+        scriptJudgePath: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -94,6 +98,7 @@ describe("PersonaService", () => {
           visualDnaPath: null,
           scriptPromptPath: null,
           videoPromptPath: null,
+          scriptJudgePath: null,
         },
       });
 

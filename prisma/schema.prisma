@@ -17,6 +17,7 @@ model Persona {
   visualDnaPath      String?
   scriptPromptPath   String?
   videoPromptPath    String?
+  scriptJudgePath    String?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   projects           VideoProject[]
@@ -24,27 +25,28 @@ model Persona {
 }
 
 model VideoProject {
-  id                Int                @id @default(autoincrement())
-  personaId         Int
-  persona           Persona            @relation(fields: [personaId], references: [id])
-  rawInputText      String?
-  roughLengthInMins Float?
-  generatedScript   String?
-  wordCount         Int?
-  type              ProjectType        @default(FULL_AI_GENERATED_VIDEO)
-  language          ProjectLanguage    @default(ENGLISH)
-  status            VideoProjectStatus @default(PENDING)
-  scriptGenSec      Float?
-  partsSplittingSec Float?
-  ttsRewriteSec     Float?
-  partsCreationSec  Float?
-  totalAudioGenSec  Float?
-  totalVideoGenSec  Float?
-  exportDirectory   String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  parts             VideoPart[]
-  assets            VideoPartAsset[]
+  id                  Int                  @id @default(autoincrement())
+  personaId           Int
+  persona             Persona              @relation(fields: [personaId], references: [id])
+  rawInputText        String?
+  roughLengthInMins   Float?
+  generatedScript     String?
+  wordCount           Int?
+  type                ProjectType          @default(FULL_AI_GENERATED_VIDEO)
+  language            ProjectLanguage      @default(ENGLISH)
+  status              VideoProjectStatus   @default(PENDING)
+  scriptGenSec        Float?
+  partsSplittingSec   Float?
+  ttsRewriteSec       Float?
+  partsCreationSec    Float?
+  totalAudioGenSec    Float?
+  totalVideoGenSec    Float?
+  exportDirectory     String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  parts               VideoPart[]
+  assets              VideoPartAsset[]
+  scriptIterationLogs ScriptIterationLog[]
 }
 
 enum ProjectType {
@@ -96,6 +98,20 @@ model VideoPartAsset {
   updatedAt      DateTime        @updatedAt
 
   @@map("VideoPartAssets")
+}
+
+model ScriptIterationLog {
+  id            Int          @id @default(autoincrement())
+  projectId     Int
+  project       VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attemptNumber Int
+  scriptText    String
+  verdict       String?
+  score         Int?
+  judgeFeedback String?
+  createdAt     DateTime     @default(now())
+
+  @@map("ScriptIterationLogs")
 }
 
 enum AssetType {

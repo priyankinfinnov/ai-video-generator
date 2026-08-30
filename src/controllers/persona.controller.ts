@@ -4,7 +4,7 @@ import { personaService } from "../services/persona.service";
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
     try {
-      const { name, topics, referenceImages, referenceAudioPath, writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath } = req.body as {
+      const { name, topics, referenceImages, referenceAudioPath, writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, scriptJudgePath } = req.body as {
         name?: string;
         topics?: string[];
         referenceImages?: string[];
@@ -13,6 +13,7 @@ export class PersonaController {
         visualDnaPath?: string;
         scriptPromptPath?: string;
         videoPromptPath?: string;
+        scriptJudgePath?: string;
       };
 
       if (!name || typeof name !== "string" || name.trim() === "") {
@@ -55,6 +56,11 @@ export class PersonaController {
         return;
       }
 
+      if (scriptJudgePath !== undefined && typeof scriptJudgePath !== "string") {
+        res.status(400).json({ error: "Invalid field: scriptJudgePath must be a string if provided" });
+        return;
+      }
+
       const persona = await personaService.createPersona(
         name.trim(),
         topics,
@@ -63,7 +69,8 @@ export class PersonaController {
         writingDnaPath ? writingDnaPath.trim() : undefined,
         visualDnaPath ? visualDnaPath.trim() : undefined,
         scriptPromptPath ? scriptPromptPath.trim() : undefined,
-        videoPromptPath ? videoPromptPath.trim() : undefined
+        videoPromptPath ? videoPromptPath.trim() : undefined,
+        scriptJudgePath ? scriptJudgePath.trim() : undefined
       );
       res.status(201).json(persona);
     } catch (error) {

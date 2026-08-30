@@ -32,6 +32,7 @@ describe("PersonaController", () => {
         visualDnaPath: " /visual_dna.md ",
         scriptPromptPath: " /script_prompt.md ",
         videoPromptPath: " /video_prompt.md ",
+        scriptJudgePath: " /script_judge.md ",
       };
 
       const mockPersona = {
@@ -44,6 +45,7 @@ describe("PersonaController", () => {
         visualDnaPath: "/visual_dna.md",
         scriptPromptPath: "/script_prompt.md",
         videoPromptPath: "/video_prompt.md",
+        scriptJudgePath: "/script_judge.md",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -60,7 +62,8 @@ describe("PersonaController", () => {
         "/writing_dna.md",
         "/visual_dna.md",
         "/script_prompt.md",
-        "/video_prompt.md"
+        "/video_prompt.md",
+        "/script_judge.md"
       );
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
@@ -127,6 +130,22 @@ describe("PersonaController", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
         error: "Invalid field: videoPromptPath must be a string if provided",
+      });
+    });
+
+    it("should return 400 if scriptJudgePath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        referenceImages: [],
+        scriptJudgePath: 777,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: scriptJudgePath must be a string if provided",
       });
     });
   });

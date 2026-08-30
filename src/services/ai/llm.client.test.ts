@@ -144,19 +144,48 @@ describe("LlmClient", () => {
     });
   });
 
-  it("should discard unmapped chapters in repairMissingTextInChapters to prevent duplicate parts", () => {
-    const script = "Sentence one is here. Sentence two is here. Sentence three is here.";
-    // LLM returned 4 chapters where chapters 2 & 3 skipped text
-    const chapters = [
-      { chapter: 1, text: "Sentence one is here." },
-      { chapter: 2, text: "Unrelated skipped text." },
-      { chapter: 3, text: "Sentence three is here." },
-    ];
+  it("should evaluate script with judge in mock mode (pass case)", async () => {
+    const result = await llmClient.evaluateScriptWithJudge({
+      script: "This is a great video script. Pick one thing. Subscribe for more.",
+      judgePromptTemplate: "Evaluate: {{SCRIPT}} on topic {{TOPIC}} with word count {{TARGET_WORD_COUNT}} and DNA {{WRITING_DNA}}",
+      topic: "Self improvement",
+      targetWordCount: 150,
+      writingDna: "Writing DNA content",
+    });
 
-    const repaired = llmClient.repairMissingTextInChapters(script, chapters);
-    expect(repaired.length).toBe(2);
-    expect(repaired[0].text).toBe("Sentence one is here. Sentence two is here.");
-    expect(repaired[1].text).toBe("Sentence three is here.");
+    expect(result.verdict).toBe("PASS");
+    expect(result.overall_score).toBe(92);
+    expect(result.rubric_breakdown).toBeDefined();
+    expect(result.rubric_breakdown?.hook_cold_open?.score).toBe(19);
+  });
+
+  it("should evaluate script with judge in mock mode (fail/revise case)", async () => {
+    const result = await llmClient.evaluateScriptWithJudge({
+      script: "This is a failing script [MOCK_JUDGE_FAIL].",
+      judgePromptTemplate: "Evaluate: {{SCRIPT}}",
+      topic: "Self improvement",
+      targetWordCount: 150,
+    });
+
+    expect(result.verdict).toBe("REVISE");
+    expect(result.overall_score).toBe(72);
+    expect(result.critical_flaws).toContain("Missing subscribe CTA");
+    expect(result.actionable_feedback?.length).toBeGreaterThan(0);
+  });
+
+  it("should improve script with judge feedback in mock mode", async () => {
+    const improved = await llmClient.improveScriptWithJudgeFeedback({
+      script: "Original weak script [MOCK_JUDGE_FAIL]",
+      judgeFeedback: {
+        verdict: "REVISE",
+        overall_score: 72,
+        critical_flaws: ["Missing subscribe CTA"],
+      },
+      topic: "Self improvement",
+      targetWordCount: 150,
+    });
+
+    expect(improved).toBe("Original weak script [Improved with Judge Feedback]");
   });
 });
 

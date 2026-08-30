@@ -997,6 +997,238 @@ Rules:
       throw error;
     }
   }
+
+  /**
+   * Evaluates a generated video script using an LLM-as-a-judge prompt template.
+   * Replaces placeholders: {{SCRIPT}}, {{TOPIC}}, {{TARGET_WORD_COUNT}}, {{WRITING_DNA}}.
+   */
+  async evaluateScriptWithJudge(params: {
+    script: string;
+    judgePromptTemplate: string;
+    topic: string;
+    targetWordCount: number;
+    writingDna?: string;
+  }): Promise<ScriptJudgeResult> {
+    const { script, judgePromptTemplate, topic, targetWordCount, writingDna } = params;
+
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      if (script.includes("[MOCK_JUDGE_FAIL]")) {
+        return {
+          verdict: "REVISE",
+          overall_score: 72,
+          word_count_analysis: {
+            actual_words: script.split(/\s+/).filter(Boolean).length,
+            target_words: targetWordCount,
+            variance_percentage: "0%",
+            is_within_tolerance: true,
+          },
+          rubric_breakdown: {
+            hook_cold_open: { score: 14, max: 20, notes: "Needs stronger hook" },
+            duplication_and_flow: { score: 12, max: 20, notes: "Concept looping detected" },
+            retention_mechanics: { score: 10, max: 15, notes: "Add mid-script pattern interrupt" },
+            writing_dna_and_tone: { score: 16, max: 20, notes: "Tone is okay" },
+            spoken_viability: { score: 10, max: 10, notes: "Spoken flow is fine" },
+            closing_and_cta: { score: 10, max: 15, notes: "Subscribe CTA missing" },
+          },
+          detected_banned_words: [],
+          detected_duplications: [
+            {
+              repeated_concept_or_phrase: "repeated idea",
+              locations: ["Sentence 2", "Sentence 5"],
+              recommendation: "Vary the sentence structure",
+            },
+          ],
+          critical_flaws: ["Missing subscribe CTA", "Concept looping detected"],
+          actionable_feedback: ["Strengthen the hook", "Add subscribe CTA at the end", "Remove repetitive phrases"],
+        };
+      }
+
+      return {
+        verdict: "PASS",
+        overall_score: 92,
+        word_count_analysis: {
+          actual_words: script.split(/\s+/).filter(Boolean).length,
+          target_words: targetWordCount,
+          variance_percentage: "0%",
+          is_within_tolerance: true,
+        },
+        rubric_breakdown: {
+          hook_cold_open: { score: 19, max: 20, notes: "Strong cold open" },
+          duplication_and_flow: { score: 19, max: 20, notes: "Clean progression" },
+          retention_mechanics: { score: 14, max: 15, notes: "Excellent retention" },
+          writing_dna_and_tone: { score: 19, max: 20, notes: "Matches persona writing DNA" },
+          spoken_viability: { score: 10, max: 10, notes: "Natural spoken prose" },
+          closing_and_cta: { score: 15, max: 15, notes: "Natural CTA included" },
+        },
+        detected_banned_words: [],
+        detected_duplications: [],
+        critical_flaws: [],
+        actionable_feedback: [],
+      };
+    }
+
+    try {
+      const prompt = judgePromptTemplate
+        .replace(/\{\{SCRIPT\}\}/g, script)
+        .replace(/\{\{TOPIC\}\}/g, topic)
+        .replace(/\{\{TARGET_WORD_COUNT\}\}/g, String(targetWordCount))
+        .replace(/\{\{WRITING_DNA\}\}/g, writingDna || "Standard Writing DNA");
+
+      const response = await fetch(this.getChatCompletionsUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are an elite YouTube retention editor, script doctor, and quality assurance judge. Rigorously evaluate the provided script against all rubric criteria. You must respond strictly with a valid JSON object matching the requested schema. Do not include markdown code block formatting or extraneous explanation outside the JSON.",
+            },
+            {
+              role: "user",
+              content: prompt,
+            },
+          ],
+          temperature: 0.1,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM evaluateScriptWithJudge API error (${this.provider}): ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const rawContent = data.choices?.[0]?.message?.content?.trim();
+      if (!rawContent) {
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
+      }
+
+      const cleanedContent = rawContent
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
+      const parsed = JSON.parse(cleanedContent) as ScriptJudgeResult;
+      return parsed;
+    } catch (error) {
+      console.error("[LlmClient evaluateScriptWithJudge error]:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Improves a script based on critique, rubric breakdown, and actionable feedback from the LLM Judge.
+   */
+  async improveScriptWithJudgeFeedback(params: {
+    script: string;
+    judgeFeedback: ScriptJudgeResult | string;
+    topic: string;
+    targetWordCount: number;
+    writingDna?: string;
+    scriptPromptGuidelines?: string;
+  }): Promise<string> {
+    const { script, judgeFeedback, topic, targetWordCount, writingDna, scriptPromptGuidelines } = params;
+
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      const cleanScript = script.replace("[MOCK_JUDGE_FAIL]", "").trim();
+      return `${cleanScript} [Improved with Judge Feedback]`;
+    }
+
+    try {
+      const feedbackStr = typeof judgeFeedback === "string" ? judgeFeedback : JSON.stringify(judgeFeedback, null, 2);
+
+      let systemPrompt = `You are a master YouTube scriptwriter and video editor. Your task is to rewrite and dramatically improve a video script based on detailed judge critique and quality rubric feedback.
+Target Topic: ${topic}
+Target Word Count: approximately ${targetWordCount} words.
+
+CRITICAL INSTRUCTIONS:
+1. Address EVERY point in the judge's actionable feedback and critical flaws.
+2. Fix all detected concept repetitions, phrase looping, and banned AI clichés/words.
+3. Ensure the hook matches the persona's signature style and delivers immediate value in the first 2-4 sentences.
+4. Maintain high retention with mid-script pattern interrupts, curiosity gaps, and linear progression.
+5. Ensure a natural, conversational YouTube subscribe call-to-action (CTA) is included near the end.
+6. Strictly preserve continuous spoken narration prose (no stage directions, no camera angles, no markdown headers/bullets, no speaker tags). Output ONLY the revised script text to be spoken.`;
+
+      if (writingDna && writingDna.trim()) {
+        systemPrompt += `\n\nPersona Writing DNA Guidelines:\n${writingDna}`;
+      }
+
+      if (scriptPromptGuidelines && scriptPromptGuidelines.trim()) {
+        systemPrompt += `\n\nScript Prompt Guidelines:\n${scriptPromptGuidelines}`;
+      }
+
+      const userContent = `Original Script to Improve:\n${script}\n\nJudge Evaluation & Feedback:\n${feedbackStr}\n\nPlease output the complete revised spoken script.`;
+
+      const response = await fetch(this.getChatCompletionsUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.modelName,
+          messages: [
+            {
+              role: "system",
+              content: systemPrompt,
+            },
+            {
+              role: "user",
+              content: userContent,
+            },
+          ],
+          temperature: 0.6,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM improveScriptWithJudgeFeedback API error (${this.provider}): ${response.status} ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+
+      const content = data.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        throw new Error(`Invalid response structure from LLM API (${this.provider})`);
+      }
+
+      return content;
+    } catch (error) {
+      console.error("[LlmClient improveScriptWithJudgeFeedback error]:", error);
+      throw error;
+    }
+  }
+}
+
+export interface ScriptJudgeResult {
+  verdict: "PASS" | "REVISE" | "REJECT" | string;
+  overall_score: number;
+  word_count_analysis?: {
+    actual_words?: number;
+    target_words?: number;
+    variance_percentage?: string;
+    is_within_tolerance?: boolean;
+  };
+  rubric_breakdown?: Record<string, { score: number; max: number; notes: string }>;
+  detected_banned_words?: string[];
+  detected_duplications?: Array<{
+    repeated_concept_or_phrase: string;
+    locations: string[];
+    recommendation: string;
+  }>;
+  critical_flaws?: string[];
+  actionable_feedback?: string[];
+  suggested_rewritten_script?: string;
+  [key: string]: unknown;
 }
 
 export interface ScriptChapter {
