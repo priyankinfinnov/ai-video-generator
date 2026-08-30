@@ -1,5 +1,13 @@
+
+1. Does the Duplication Exist?
+The duplication occurs in the VideoPart entries (partText and ttsText) generated during the chapter splitting and repair stage:
+Project 64: Parts 26–28 and Parts 31–33 speak the exact same text ("If you skip this next move, every phrase you learn will sound like a cheap script. Principle number four isn't even a phrase. It's silence...").
+Project 62: Contains 129 parts instead of ~65. Parts 1–66 cover the full script from start to finish, and Parts 67–129 repeat the entire script a second time from paragraph 2 onward.
+
+
 project 64
 JUST SAY THESE 6 WORDS AND YOU’LL ATTRACT ANYONE | Stoicism
 
 
-
+project 70 -- https://www.youtube.com/watch?v=VD2qmFP2PA0
+6 Signs of a Stupid Person | STOIC PHILOSOPHY

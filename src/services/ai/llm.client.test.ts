@@ -123,5 +123,40 @@ describe("LlmClient", () => {
     const translated = await llmClient.translateScript("Hallo Welt! Dies ist ein Test script. [MOCK_WRONG_LANG]", "ENGLISH");
     expect(translated).toBe("Hallo Welt! Dies ist ein Test script. [Translated to English]");
   });
+
+  it("should split long complex scripts linearly with 0% duplication and 100% word preservation", async () => {
+    const longScript = Array.from({ length: 80 }, (_, i) => `Key statement number ${i + 1} provides valuable context for the audience.`).join(" ");
+    const chapters = await llmClient.splitScriptIntoChapters(longScript);
+
+    expect(chapters.length).toBeGreaterThan(1);
+
+    // Verify sequential word coverage
+    const reconstructed = chapters.map((c) => c.text).join(" ");
+    const origWords = longScript.split(/\s+/).filter(Boolean);
+    const reconWords = reconstructed.split(/\s+/).filter(Boolean);
+    expect(reconWords).toEqual(origWords);
+
+    // Verify word limits
+    chapters.forEach((c, idx) => {
+      const words = c.text.split(/\s+/).filter(Boolean).length;
+      expect(words).toBeLessThanOrEqual(30);
+      expect(c.chapter).toBe(idx + 1);
+    });
+  });
+
+  it("should discard unmapped chapters in repairMissingTextInChapters to prevent duplicate parts", () => {
+    const script = "Sentence one is here. Sentence two is here. Sentence three is here.";
+    // LLM returned 4 chapters where chapters 2 & 3 skipped text
+    const chapters = [
+      { chapter: 1, text: "Sentence one is here." },
+      { chapter: 2, text: "Unrelated skipped text." },
+      { chapter: 3, text: "Sentence three is here." },
+    ];
+
+    const repaired = llmClient.repairMissingTextInChapters(script, chapters);
+    expect(repaired.length).toBe(2);
+    expect(repaired[0].text).toBe("Sentence one is here. Sentence two is here.");
+    expect(repaired[1].text).toBe("Sentence three is here.");
+  });
 });
 
