@@ -48,4 +48,19 @@ describe("GpuCoordinator", () => {
     await gpuCoordinator.ensurePhaseEnvironment("VIDEOGEN");
     expect(gpuCoordinator.getCurrentPhase()).toBe("VIDEOGEN");
   });
+
+  it("should skip ensurePhaseEnvironment when pause flags are set", async () => {
+    process.env.PAUSE_LLM_GENERATION = "true";
+    process.env.PAUSE_AUDIO_GENERATION = "true";
+    process.env.PAUSE_VIDEO_GENERATION = "true";
+
+    // Set initial phase
+    await gpuCoordinator.ensurePhaseEnvironment("LLM");
+    // Should still be null since LLM was paused from start
+    expect(gpuCoordinator.getCurrentPhase()).not.toBe("LLM");
+
+    delete process.env.PAUSE_LLM_GENERATION;
+    delete process.env.PAUSE_AUDIO_GENERATION;
+    delete process.env.PAUSE_VIDEO_GENERATION;
+  });
 });

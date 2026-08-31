@@ -38,6 +38,9 @@ export interface Config {
   FFMPEG_PATH: string;
   WHISPER_CLI_PATH: string;
   WHISPER_MODEL_PATH: string;
+  PAUSE_LLM_GENERATION: boolean;
+  PAUSE_AUDIO_GENERATION: boolean;
+  PAUSE_VIDEO_GENERATION: boolean;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -50,6 +53,14 @@ const getRequiredEnv = (key: string): string => {
 
 const getEnvFallback = (key: string, fallback: string): string => {
   return process.env[key] || fallback;
+};
+
+const getEnvBoolean = (key: string, fallback: boolean = false): boolean => {
+  const val = process.env[key];
+  if (val === undefined || val === null || val === "") {
+    return fallback;
+  }
+  return val.toLowerCase() === "true" || val === "1";
 };
 
 const defaultLlmProvider = getEnvFallback("LLM_PROVIDER", "omniroute");
@@ -85,6 +96,15 @@ export const config: Config = {
   FFMPEG_PATH: getEnvFallback("FFMPEG_PATH", "ffmpeg"),
   WHISPER_CLI_PATH: getEnvFallback("WHISPER_CLI_PATH", "whisper-cli"),
   WHISPER_MODEL_PATH: getEnvFallback("WHISPER_MODEL_PATH", "./models/ggml-tiny.bin"),
+  get PAUSE_LLM_GENERATION(): boolean {
+    return getEnvBoolean("PAUSE_LLM_GENERATION", false);
+  },
+  get PAUSE_AUDIO_GENERATION(): boolean {
+    return getEnvBoolean("PAUSE_AUDIO_GENERATION", false);
+  },
+  get PAUSE_VIDEO_GENERATION(): boolean {
+    return getEnvBoolean("PAUSE_VIDEO_GENERATION", false);
+  },
 };
 
 // Ensure storage directories exist

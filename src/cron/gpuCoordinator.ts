@@ -310,6 +310,19 @@ export class GpuCoordinator {
    * Orchestrates the GPU environment (Docker containers & Lemonade models) for the given phase.
    */
   async ensurePhaseEnvironment(phase: PipelinePhase): Promise<void> {
+    if (phase === "LLM" && config.PAUSE_LLM_GENERATION) {
+      console.log("[GpuCoordinator]: ⏸️ LLM generation is paused via PAUSE_LLM_GENERATION. Skipping phase environment switch.");
+      return;
+    }
+    if (phase === "TTS" && config.PAUSE_AUDIO_GENERATION) {
+      console.log("[GpuCoordinator]: ⏸️ Audio generation is paused via PAUSE_AUDIO_GENERATION. Skipping phase environment switch.");
+      return;
+    }
+    if ((phase === "IMAGEGEN" || phase === "VIDEOGEN") && config.PAUSE_VIDEO_GENERATION) {
+      console.log(`[GpuCoordinator]: ⏸️ Video generation is paused via PAUSE_VIDEO_GENERATION. Skipping phase environment switch for '${phase}'.`);
+      return;
+    }
+
     if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
       console.log(`[GpuCoordinator Mock]: Ensuring phase environment for ${phase}`);
       this.currentPhase = phase;

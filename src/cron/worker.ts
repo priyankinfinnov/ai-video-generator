@@ -140,6 +140,10 @@ export class WorkerDaemon {
    * 1b. Generating imagePrompt via LLM for any VideoPart lacking one.
    */
   private async processNextLlmTask(): Promise<boolean> {
+    if (config.PAUSE_LLM_GENERATION) {
+      return false;
+    }
+
     // 1a. Check for PENDING projects requiring LLM script generation & splitting
     const pendingProject = await prisma.videoProject.findFirst({
       where: { status: VideoProjectStatus.PENDING },
@@ -251,6 +255,10 @@ export class WorkerDaemon {
    * Generates audio for exactly 1 VideoPart whose audioStatus is PENDING or retryable FAILED.
    */
   private async processNextTtsTask(): Promise<boolean> {
+    if (config.PAUSE_AUDIO_GENERATION) {
+      return false;
+    }
+
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
     const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
@@ -410,6 +418,10 @@ export class WorkerDaemon {
    * Generates image for exactly 1 VideoPartAsset whose status is PENDING or retryable FAILED.
    */
   private async processNextImageGenTask(): Promise<boolean> {
+    if (config.PAUSE_VIDEO_GENERATION) {
+      return false;
+    }
+
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
     const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
@@ -532,6 +544,10 @@ export class WorkerDaemon {
    * Generates video for exactly 1 VideoPartAsset (assetType: VIDEO) whose status is PENDING or retryable FAILED.
    */
   private async processNextVideoGenTask(): Promise<boolean> {
+    if (config.PAUSE_VIDEO_GENERATION) {
+      return false;
+    }
+
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
     const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);

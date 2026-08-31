@@ -44,10 +44,18 @@ jest.mock("../config/env", () => {
       TTS_API_URL: "http://127.0.0.1:40001",
       IMAGEGEN_MODEL: "Flux-2-Klein-9B-GGUF",
       ASSET_STORE_DIR: "./storage/assets",
-      EXPORT_BASE_DIR: "./storage/exports",
       CRON_INTERVAL: "* * * * *",
       NODE_ENV: "test",
-      PORT: 3000
+      PORT: 3000,
+      get PAUSE_LLM_GENERATION() {
+        return process.env.PAUSE_LLM_GENERATION === "true";
+      },
+      get PAUSE_AUDIO_GENERATION() {
+        return process.env.PAUSE_AUDIO_GENERATION === "true";
+      },
+      get PAUSE_VIDEO_GENERATION() {
+        return process.env.PAUSE_VIDEO_GENERATION === "true";
+      },
     }
   };
 });
@@ -575,6 +583,29 @@ describe("WorkerDaemon Phased Execution", () => {
       12.5,
       undefined
     );
+  });
+
+  it("should not pick or process LLM, TTS, ImageGen, or VideoGen tasks when PAUSE flags are set to true", async () => {
+    process.env.PAUSE_LLM_GENERATION = "true";
+    process.env.PAUSE_AUDIO_GENERATION = "true";
+    process.env.PAUSE_VIDEO_GENERATION = "true";
+
+    const mockPendingProject = {
+      id: 999,
+      personaId: 1,
+      rawInputText: "Paused topic",
+      status: VideoProjectStatus.PENDING,
+    };
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(mockPendingProject);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(false);
+    expect(pipelineService.processPendingProject).not.toHaveBeenCalled();
+
+    delete process.env.PAUSE_LLM_GENERATION;
+    delete process.env.PAUSE_AUDIO_GENERATION;
+    delete process.env.PAUSE_VIDEO_GENERATION;
   });
 });
 
