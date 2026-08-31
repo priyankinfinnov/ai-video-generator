@@ -203,7 +203,7 @@
       "widgets_values": [
         917844618,
         "randomize",
-        6,
+        2.0,
         8,
         16000,
         12,
@@ -273,8 +273,8 @@
         "Node name for S&R": "Echo_Predata"
       },
       "widgets_values": [
-        "a person is speaking naturally with expressive facial movements",
-        "Gesture is bad. Gesture is unclear. Strange and twisted hands. Bad hands. Bad fingers. Unclear and blurry hands.",
+        "realistic man speaking naturally, detailed skin texture, natural skin tone, facial beard stubble, authentic facial expressions",
+        "makeup, lipstick, pink lips, plastic skin, airbrushed, oversaturated, doll face, feminine features, smooth skin filter, waxy skin, blurred face, overprocessed",
         "pose_01",
         512,
         768,
