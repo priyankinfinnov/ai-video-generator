@@ -81,7 +81,7 @@
     "inputs": {
       "prompt": "realistic man speaking naturally, detailed skin texture, natural skin tone, facial beard stubble, authentic facial expressions",
       "negative_prompt": "makeup, lipstick, pink lips, plastic skin, airbrushed, oversaturated, doll face, feminine features, smooth skin filter, waxy skin, blurred face, overprocessed",
-      "pose_dir": "pose_01",
+      "pose_dir": "pose_02",
       "width": 512,
       "height": 768,
       "fps": 25,
