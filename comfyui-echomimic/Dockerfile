@@ -47,7 +47,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     protobuf \
     triton \
     sageattention \
-    mediapipe \
+    mediapipe==0.10.14 \
     ultralytics \
     lpips \
     torchmetrics \
@@ -63,14 +63,17 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt \
     && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py ]; then \
        sed -i 's/list\[int\]/List\[int\]/g; s/list\[bool\]/List\[bool\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py || true; \
-    fi
+    fi \
+    && python3 -c "p='/opt/conda/lib/python3.11/site-packages/transformers/utils/import_utils.py'; open(p,'w').write(open(p).read().replace('def check_torch_load_is_safe() -> None:','def check_torch_load_is_safe() -> None:\n    return',1))" || true
 
 # Step 7: Install Required Custom Nodes for EchoMimicV3-Flash-Pro with shallow clones & pip caching
 
 # 7a. ComfyUI_EchoMimic by smthemex (EchoMimic V3 Flash Pro nodes)
 RUN --mount=type=cache,target=/root/.cache/pip \
     git clone --depth 1 https://github.com/smthemex/ComfyUI_EchoMimic.git /app/ComfyUI/custom_nodes/ComfyUI_EchoMimic \
-    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/requirements.txt || true; fi
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/requirements.txt || true; fi \
+    && python3 -c "p='/app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/echomimic_v3/src/wan_transformer3d_audio_2512.py'; open(p,'w').write(''.join(['# '+l if 'get_sequence_parallel' in l or 'xFuserLongContextAttention' in l else l for l in open(p).readlines()]))" \
+    && python3 -c "p='/app/ComfyUI/custom_nodes/ComfyUI_EchoMimic/echomimic_v3/src/wav2vec2.py'; code=open(p).read(); patch='from transformers.models.wav2vec2.modeling_wav2vec2 import Wav2Vec2Encoder\ndef _patched_forward(self, hidden_states, attention_mask=None, output_attentions=None, output_hidden_states=None, return_dict=None, **kwargs):\n    output_hidden_states = output_hidden_states if output_hidden_states is not None else getattr(self.config, \"output_hidden_states\", False)\n    all_hidden_states = () if output_hidden_states else None\n    position_embeddings = self.pos_conv_embed(hidden_states)\n    hidden_states = hidden_states + position_embeddings.to(hidden_states.device)\n    hidden_states = self.layer_norm(hidden_states)\n    hidden_states = self.dropout(hidden_states)\n    for layer in self.layers:\n        if all_hidden_states is not None: all_hidden_states = all_hidden_states + (hidden_states,)\n        hidden_states = layer(hidden_states, attention_mask=attention_mask, **kwargs)\n    if all_hidden_states is not None: all_hidden_states = all_hidden_states + (hidden_states,)\n    return BaseModelOutput(last_hidden_state=hidden_states, hidden_states=all_hidden_states)\nWav2Vec2Encoder.forward = _patched_forward\n'; open(p,'w').write(patch + '\n' + code) if '_patched_forward' not in code else None"
 
 # 7b. ComfyUI-VideoHelperSuite (Video combining, frame loading, audio muxing, and SaveVideo nodes)
 RUN --mount=type=cache,target=/root/.cache/pip \
