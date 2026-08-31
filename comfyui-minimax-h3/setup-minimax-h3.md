@@ -27,11 +27,13 @@ This document details the exact PowerShell commands to organize your existing do
 │   └── minimax_h3_turbo_v4_step600_ema.safetensors    (from larryvrh/MiniMax-H3-Turbo-Lora)
 ├── 📂 diffusion_models/
 │   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB)
-│   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB)
+│   ├── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB)
 │   ├── minimax_h3_ref2va_pruned_w4a8_mixed.safetensors (from Kijai/MiniMax-H3-experimental)
+│   └── minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors (~22.9 GB, 4-step distilled INT8 ConvRot from Kijai/MiniMax-H3-experimental)
 ├── 📂 unet/
 │   ├── minimax_h3_fl2va_pruned_fp8_Q8_0.gguf          (~15 GB, hard-linked)
-│   └── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB, hard-linked)
+│   ├── minimax-h3-ref2va-Q8_0.gguf                    (~15 GB, hard-linked)
+│   └── minimax_h3_fastvideo_vsa_datafree_1300step_4step_int8_convrot.safetensors (~22.9 GB, hard-linked)
 └── 📂 text_encoders/
     └── qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors   (~18 GB)
 ```
