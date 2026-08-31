@@ -113,7 +113,7 @@ docker compose restart
 | :--- | :--- | :--- |
 | **`version`** | `V3_flash` | Selects EchoMimicV3 Flash Pro pipeline (8 inference steps). |
 | **`steps`** | `8` | Ultra-fast distilled inference steps for Flash Pro. |
-| **`block_offload`** | `HighRAM_LowVRAM` (or `True`) | Offloads transformer blocks dynamically to host RAM, enabling 768x768 on 12GB VRAM and 768x512 on 6.5GB VRAM. |
-| **`use_mmgp`** | `None` (or `LowRAM_LowVRAM`) | Optional MMGP memory management. |
+| **`block_offload`** | `true` | Boolean flag that offloads transformer blocks dynamically to host RAM, enabling 768x768 on 12GB VRAM and 768x512 on 6.5GB VRAM. |
+| **`use_mmgp`** | `None` (or `HighRAM_LowVRAM`, `LowRAM_LowVRAM`) | Optional MMGP memory management profile for fine-grained VRAM management. |
 | **`fps`** | `25` | Output video frame rate (standard for Wan2.1). |
 | **`sample_size`** | `512, 768` or `768, 768` | Target animation resolution. |

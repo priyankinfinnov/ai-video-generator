@@ -282,7 +282,7 @@
         0.1,
         0.8,
         251,
-        97,
+        113,
         false,
         false
       ]
@@ -324,11 +324,11 @@
       "widgets_values": [
         "Wan2.1_VAE.pth",
         "None",
-        "audio_drived",
+        true,
         "audio_drived",
         true,
+        true,
         false,
-        "HighRAM_LowVRAM",
         "None",
         "V3_flash"
       ]

@@ -1,0 +1,156 @@
+{
+  "5": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "8": {
+    "inputs": {
+      "image": "ref_1.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image"
+    }
+  },
+  "9": {
+    "inputs": {
+      "audio": "aud_001.mp3"
+    },
+    "class_type": "LoadAudio",
+    "_meta": {
+      "title": "Load Audio"
+    }
+  },
+  "15": {
+    "inputs": {
+      "clip_name": "clip_vision_h_wan.safetensors"
+    },
+    "class_type": "CLIPVisionLoader",
+    "_meta": {
+      "title": "Load CLIP Vision"
+    }
+  },
+  "20": {
+    "inputs": {
+      "vae": "Wan2.1_VAE.pth",
+      "lora": "None",
+      "denoising": true,
+      "infer_mode": "audio_drived",
+      "lowvram": true,
+      "teacache_offload": true,
+      "block_offload": false,
+      "use_mmgp": "None",
+      "version": "V3_flash"
+    },
+    "class_type": "Echo_LoadModel",
+    "_meta": {
+      "title": "Echo_LoadModel"
+    }
+  },
+  "21": {
+    "inputs": {
+      "seed": 358513456,
+      "cfg": 3.5,
+      "steps": 8,
+      "sample_rate": 16000,
+      "context_frames": 12,
+      "context_overlap": 3,
+      "save_video": false,
+      "model": [
+        "20",
+        0
+      ],
+      "emb": [
+        "23",
+        0
+      ]
+    },
+    "class_type": "Echo_Sampler",
+    "_meta": {
+      "title": "Echo_Sampler"
+    }
+  },
+  "23": {
+    "inputs": {
+      "prompt": "a person is speaking naturally with expressive facial movements",
+      "negative_prompt": "Gesture is bad. Gesture is unclear. Strange and twisted hands. Bad hands. Bad fingers. Unclear and blurry hands.",
+      "pose_dir": "pose_01",
+      "width": 512,
+      "height": 768,
+      "fps": 25,
+      "facemask_ratio": 0.1,
+      "facecrop_ratio": 0.8,
+      "length": 251,
+      "partial_video_length": 113,
+      "draw_mouse": false,
+      "motion_sync_": false,
+      "info": [
+        "20",
+        1
+      ],
+      "image": [
+        "8",
+        0
+      ],
+      "audio": [
+        "9",
+        0
+      ],
+      "clip": [
+        "5",
+        0
+      ],
+      "clip_vision": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "Echo_Predata",
+    "_meta": {
+      "title": "Echo_Predata"
+    }
+  },
+  "24": {
+    "inputs": {
+      "fps": [
+        "21",
+        1
+      ],
+      "bit_depth": 8,
+      "images": [
+        "21",
+        0
+      ],
+      "audio": [
+        "9",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "25": {
+    "inputs": {
+      "filename_prefix": "video/ComfyUI",
+      "format": "auto",
+      "codec": "auto",
+      "video": [
+        "24",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}

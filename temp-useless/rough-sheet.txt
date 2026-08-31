@@ -16,3 +16,15 @@ project 70 -- https://www.youtube.com/watch?v=VD2qmFP2PA0
 
 project 73 -- 
 6 reasons you will FAIL
+
+
+project 75 --- https://www.youtube.com/watch?v=UCP_be8pT50
+The Psychology of People Who Are Lazy but Ambitious
+
+
+echo micmic -- 
+302sec -- 9sec -- 003 -- cache off
+238sec -- 9sec -- 004 -- cache on
+240sec -- 9sec -- 005 -- cache on 2nd run
+281sec -- 9sec -- 006 -- cache on + low vram off
+231sec -- 9sec -- 007 -- cache on + low vram off 2nd run
