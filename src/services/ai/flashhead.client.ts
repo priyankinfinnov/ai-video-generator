@@ -17,7 +17,7 @@ export class FlashHeadClient {
   }
 
   /**
-   * Resolves a reference image path or array of reference image paths to an existing file on local disk.
+   * Resolves a head picture or character sheet image path to an existing file on local disk.
    */
   resolveReferencePath(refInput?: string | string[] | null): string | null {
     if (!refInput) return null;

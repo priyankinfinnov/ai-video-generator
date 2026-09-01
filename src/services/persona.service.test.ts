@@ -22,7 +22,8 @@ describe("PersonaService", () => {
         id: 1,
         name: "Creator One",
         topics: ["AI", "Tech"],
-        referenceImages: ["/path/img1.png"],
+        characterSheetPath: "/path/img1.png",
+        headPicturePath: "/path/head.png",
         referenceAudioPath: "/path/audio.mp3",
         writingDnaPath: "/path/writing_dna.md",
         visualDnaPath: "/path/visual_dna.md",
@@ -38,7 +39,8 @@ describe("PersonaService", () => {
       const result = await personaService.createPersona(
         "Creator One",
         ["AI", "Tech"],
-        ["/path/img1.png"],
+        "/path/img1.png",
+        "/path/head.png",
         "/path/audio.mp3",
         "/path/writing_dna.md",
         "/path/visual_dna.md",
@@ -51,7 +53,8 @@ describe("PersonaService", () => {
         data: {
           name: "Creator One",
           topics: ["AI", "Tech"],
-          referenceImages: ["/path/img1.png"],
+          characterSheetPath: "/path/img1.png",
+          headPicturePath: "/path/head.png",
           referenceAudioPath: "/path/audio.mp3",
           writingDnaPath: "/path/writing_dna.md",
           visualDnaPath: "/path/visual_dna.md",
@@ -64,12 +67,13 @@ describe("PersonaService", () => {
       expect(result).toEqual(mockCreatedPersona);
     });
 
-    it("should default writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, and scriptJudgePath to null when omitted", async () => {
+    it("should default characterSheetPath, headPicturePath, writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, and scriptJudgePath to null when omitted", async () => {
       const mockCreatedPersona = {
         id: 2,
         name: "Creator Two",
         topics: ["Coding"],
-        referenceImages: [],
+        characterSheetPath: null,
+        headPicturePath: null,
         referenceAudioPath: null,
         writingDnaPath: null,
         visualDnaPath: null,
@@ -84,15 +88,15 @@ describe("PersonaService", () => {
 
       const result = await personaService.createPersona(
         "Creator Two",
-        ["Coding"],
-        []
+        ["Coding"]
       );
 
       expect(prisma.persona.create).toHaveBeenCalledWith({
         data: {
           name: "Creator Two",
           topics: ["Coding"],
-          referenceImages: [],
+          characterSheetPath: null,
+          headPicturePath: null,
           referenceAudioPath: null,
           writingDnaPath: null,
           visualDnaPath: null,
@@ -112,7 +116,8 @@ describe("PersonaService", () => {
         id: 1,
         name: "Creator One",
         topics: ["AI"],
-        referenceImages: [],
+        characterSheetPath: null,
+        headPicturePath: null,
         referenceAudioPath: null,
         writingDnaPath: "/path/writing.md",
         visualDnaPath: "/path/visual.md",
@@ -136,7 +141,8 @@ describe("PersonaService", () => {
           id: 1,
           name: "Creator One",
           topics: ["AI"],
-          referenceImages: [],
+          characterSheetPath: null,
+          headPicturePath: null,
           referenceAudioPath: null,
           writingDnaPath: "/path/writing.md",
           visualDnaPath: "/path/visual.md",

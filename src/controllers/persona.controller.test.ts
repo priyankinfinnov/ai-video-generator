@@ -26,7 +26,8 @@ describe("PersonaController", () => {
       mockRequest.body = {
         name: " Test Creator ",
         topics: ["AI", "Tech"],
-        referenceImages: ["/img.png"],
+        characterSheetPath: " /img.png ",
+        headPicturePath: " /head.png ",
         referenceAudioPath: " /aud.mp3 ",
         writingDnaPath: " /writing_dna.md ",
         visualDnaPath: " /visual_dna.md ",
@@ -39,7 +40,8 @@ describe("PersonaController", () => {
         id: 1,
         name: "Test Creator",
         topics: ["AI", "Tech"],
-        referenceImages: ["/img.png"],
+        characterSheetPath: "/img.png",
+        headPicturePath: "/head.png",
         referenceAudioPath: "/aud.mp3",
         writingDnaPath: "/writing_dna.md",
         visualDnaPath: "/visual_dna.md",
@@ -57,7 +59,8 @@ describe("PersonaController", () => {
       expect(personaService.createPersona).toHaveBeenCalledWith(
         "Test Creator",
         ["AI", "Tech"],
-        ["/img.png"],
+        "/img.png",
+        "/head.png",
         "/aud.mp3",
         "/writing_dna.md",
         "/visual_dna.md",
@@ -69,11 +72,40 @@ describe("PersonaController", () => {
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
     });
 
+    it("should return 400 if characterSheetPath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        characterSheetPath: 12345,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: characterSheetPath must be a string if provided",
+      });
+    });
+
+    it("should return 400 if headPicturePath is not a string", async () => {
+      mockRequest.body = {
+        name: "Test Creator",
+        topics: ["AI"],
+        headPicturePath: 12345,
+      };
+
+      await personaController.createPersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: headPicturePath must be a string if provided",
+      });
+    });
+
     it("should return 400 if writingDnaPath is not a string", async () => {
       mockRequest.body = {
         name: "Test Creator",
         topics: ["AI"],
-        referenceImages: [],
         writingDnaPath: 12345,
       };
 
@@ -89,7 +121,6 @@ describe("PersonaController", () => {
       mockRequest.body = {
         name: "Test Creator",
         topics: ["AI"],
-        referenceImages: [],
         visualDnaPath: true,
       };
 
@@ -105,7 +136,6 @@ describe("PersonaController", () => {
       mockRequest.body = {
         name: "Test Creator",
         topics: ["AI"],
-        referenceImages: [],
         scriptPromptPath: 999,
       };
 
@@ -121,7 +151,6 @@ describe("PersonaController", () => {
       mockRequest.body = {
         name: "Test Creator",
         topics: ["AI"],
-        referenceImages: [],
         videoPromptPath: 888,
       };
 
@@ -137,7 +166,6 @@ describe("PersonaController", () => {
       mockRequest.body = {
         name: "Test Creator",
         topics: ["AI"],
-        referenceImages: [],
         scriptJudgePath: 777,
       };
 
@@ -153,7 +181,7 @@ describe("PersonaController", () => {
   describe("getPersonaById", () => {
     it("should return 200 with persona when found", async () => {
       mockRequest.params = { id: "1" };
-      const mockPersona = { id: 1, name: "Test Creator", topics: [], referenceImages: [] };
+      const mockPersona = { id: 1, name: "Test Creator", topics: [], characterSheetPath: null, headPicturePath: null };
       (personaService.getPersonaById as jest.Mock).mockResolvedValue(mockPersona);
 
       await personaController.getPersonaById(mockRequest as Request, mockResponse as Response);

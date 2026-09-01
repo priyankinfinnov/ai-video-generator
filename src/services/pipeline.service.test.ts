@@ -176,7 +176,8 @@ describe("PipelineService", () => {
         id: 1,
         name: "Tech Guru",
         topics: ["AI", "Tech"],
-        referenceImages: ["ref1.png"],
+        characterSheetPath: "ref1.png",
+        headPicturePath: null,
         videoPromptPath: "storage/personas/1/video_prompt.md",
       };
 
@@ -336,7 +337,8 @@ describe("PipelineService", () => {
         id: 1,
         name: "Tech Guru",
         topics: ["AI", "Tech"],
-        referenceImages: ["ref1.png"],
+        characterSheetPath: "ref1.png",
+        headPicturePath: null,
       };
 
       const mockProject = {
@@ -404,7 +406,8 @@ describe("PipelineService", () => {
         id: 1,
         name: "Tech Guru",
         topics: ["AI"],
-        referenceImages: ["ref1.png"],
+        characterSheetPath: "ref1.png",
+        headPicturePath: null,
       };
 
       const mockProject = {
@@ -474,7 +477,8 @@ describe("PipelineService", () => {
         id: 1,
         name: "Tech Guru",
         topics: ["AI"],
-        referenceImages: ["ref1.png"],
+        characterSheetPath: "ref1.png",
+        headPicturePath: null,
         writingDnaPath: "storage/personas/1/writing_dna.md",
         scriptPromptPath: "storage/personas/1/script_prompt.md",
         visualDnaPath: "storage/personas/1/visual_dna.md",

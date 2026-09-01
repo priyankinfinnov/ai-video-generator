@@ -170,7 +170,8 @@ describe("WorkerDaemon Phased Execution", () => {
         id: 1,
         name: "Test Creator",
         topics: ["tech"],
-        referenceImages: [],
+        characterSheetPath: null,
+        headPicturePath: null,
         referenceAudioPath: "custom-audio.mp3",
       },
       sequenceNumber: 1,
@@ -219,7 +220,8 @@ describe("WorkerDaemon Phased Execution", () => {
         id: 1,
         name: "Test Creator",
         topics: ["tech"],
-        referenceImages: [],
+        characterSheetPath: null,
+        headPicturePath: null,
         referenceAudioPath: "custom-audio.mp3",
       },
       sequenceNumber: 1,
@@ -284,7 +286,7 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 6,
           persona: {
-            referenceImages: ["ref.png"],
+            characterSheetPath: "ref.png",
           },
         },
       },
@@ -312,7 +314,7 @@ describe("WorkerDaemon Phased Execution", () => {
     const didWork = await workerDaemon.processTick();
 
     expect(didWork).toBe(true);
-    expect(imageGenClient.generateImage).toHaveBeenCalledWith("A scenic sunset over mountains", ["ref.png"], expect.stringContaining("img_001.png"));
+    expect(imageGenClient.generateImage).toHaveBeenCalledWith("A scenic sunset over mountains", "ref.png", expect.stringContaining("img_001.png"));
     expect(prisma.videoProject.update).toHaveBeenCalledWith({
       where: { id: 6 },
       data: {
@@ -346,7 +348,7 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 7,
           persona: {
-            referenceImages: ["ref.png"],
+            characterSheetPath: "ref.png",
           },
         },
       },
@@ -367,7 +369,7 @@ describe("WorkerDaemon Phased Execution", () => {
     const didWork = await workerDaemon.processTick();
 
     expect(didWork).toBe(true);
-    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Active phase image prompt", ["ref.png"], expect.stringContaining("img_001.png"));
+    expect(imageGenClient.generateImage).toHaveBeenCalledWith("Active phase image prompt", "ref.png", expect.stringContaining("img_001.png"));
   });
 
   it("should process VideoGen task in VIDEOGEN phase when no LLM, TTS, or ImageGen tasks are remaining", async () => {
@@ -393,7 +395,7 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 8,
           persona: {
-            referenceImages: ["ref_video.png"],
+            characterSheetPath: "ref_video.png",
           },
         },
       },
@@ -466,7 +468,7 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 9,
           persona: {
-            referenceImages: ["ref_video.png"],
+            characterSheetPath: "ref_video.png",
           },
         },
       },
@@ -542,7 +544,7 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 10,
           persona: {
-            referenceImages: ["ref_video.png"],
+            characterSheetPath: "ref_video.png",
           },
         },
       },
@@ -624,7 +626,7 @@ describe("WorkerDaemon Phased Execution", () => {
         id: 1,
         name: "Test Creator",
         topics: ["tech"],
-        referenceImages: ["ref.png"],
+        characterSheetPath: "ref.png",
       },
       sequenceNumber: 1,
       partText: "Testing talking head TTS phase.",
@@ -682,7 +684,8 @@ describe("WorkerDaemon Phased Execution", () => {
         project: {
           id: 30,
           persona: {
-            referenceImages: ["ref_portrait.png"],
+            characterSheetPath: "ref_portrait.png",
+            headPicturePath: null,
           },
         },
       },
@@ -711,6 +714,63 @@ describe("WorkerDaemon Phased Execution", () => {
       "ref_portrait.png",
       "storage/assets/project_30/aud_001.mp3",
       expect.stringContaining("vid_001_701.mp4")
+    );
+  });
+
+  it("should prefer headPicturePath over characterSheetPath for FlashHead task when headPicturePath is present", async () => {
+    const { flashHeadClient } = jest.requireMock("../services/ai/flashhead.client");
+
+    const mockTalkingHeadAsset = {
+      id: 702,
+      projectId: 31,
+      videoPartId: 502,
+      assetType: AssetType.TALKING_HEAD,
+      prompt: "Talking head text 2",
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      videoPart: {
+        id: 502,
+        projectId: 31,
+        sequenceNumber: 1,
+        partText: "Testing FlashHead with explicit head picture.",
+        audioPath: "storage/assets/project_31/aud_001.mp3",
+        assets: [],
+        project: {
+          id: 31,
+          persona: {
+            characterSheetPath: "character_sheet.png",
+            headPicturePath: "specific_head.png",
+          },
+        },
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(mockTalkingHeadAsset);
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null);
+
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockTalkingHeadAsset);
+    (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
+    (prisma.videoPartAsset.count as jest.Mock).mockResolvedValue(1);
+
+    (flashHeadClient.generateVideo as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 31, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(flashHeadClient.generateVideo).toHaveBeenCalledWith(
+      "specific_head.png",
+      "storage/assets/project_31/aud_001.mp3",
+      expect.stringContaining("vid_001_702.mp4")
     );
   });
 });

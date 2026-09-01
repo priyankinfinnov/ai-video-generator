@@ -20,10 +20,11 @@ export class ImageGenClient {
   }
 
   /**
-   * Resolves a reference image string to an existing file path on local disk.
+   * Resolves a character sheet path string or array to an existing file path on local disk.
    */
-  private resolveReferencePath(refList: string[]): string | null {
-    if (!refList || refList.length === 0) return null;
+  private resolveReferencePath(refInput?: string | string[] | null): string | null {
+    if (!refInput) return null;
+    const refList: string[] = Array.isArray(refInput) ? refInput : [refInput];
     for (const refPath of refList) {
       if (!refPath || typeof refPath !== "string") continue;
       if (path.isAbsolute(refPath) && fs.existsSync(refPath)) {
@@ -43,9 +44,9 @@ export class ImageGenClient {
 
   /**
    * Generates an image and saves it to outputPath.
-   * Leverages reference images to maintain visual style consistency via Image-to-Image editing when available.
+   * Leverages character sheet reference to maintain visual style consistency via Image-to-Image editing when available.
    */
-  async generateImage(prompt: string, referenceImages: string[], outputPath: string): Promise<void> {
+  async generateImage(prompt: string, characterSheetPath: string | string[] | null | undefined, outputPath: string): Promise<void> {
     // Ensure parent directory exists
     await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
 
@@ -64,7 +65,7 @@ export class ImageGenClient {
     }
 
     try {
-      const validRefPath = this.resolveReferencePath(referenceImages);
+      const validRefPath = this.resolveReferencePath(characterSheetPath);
       let response: Response;
 
       if (validRefPath) {
@@ -95,9 +96,10 @@ export class ImageGenClient {
         // Fallback to text-to-image generation via /v1/images/generations
         const genEndpoint = `${this.apiUrl}/v1/images/generations`;
         let enhancedPrompt = prompt;
-        if (referenceImages && referenceImages.length > 0) {
-          const refList = referenceImages.map(img => path.basename(img)).join(", ");
-          enhancedPrompt = `${prompt} (16:9 widescreen YouTube video aesthetic, maintaining exact character and style consistency with reference assets: ${refList})`;
+        const refList = characterSheetPath ? (Array.isArray(characterSheetPath) ? characterSheetPath : [characterSheetPath]) : [];
+        if (refList.length > 0) {
+          const refStr = refList.map(img => path.basename(img)).join(", ");
+          enhancedPrompt = `${prompt} (16:9 widescreen YouTube video aesthetic, maintaining exact character and style consistency with reference assets: ${refStr})`;
         }
 
         console.log(`[ImageGenClient]: Dispatching HTTP POST (Text-to-Image) to ${genEndpoint} (model: ${this.modelName}, size: ${this.imageSize})`);
@@ -122,7 +124,7 @@ export class ImageGenClient {
             height: isNaN(height) ? 576 : height,
             quality: this.quality,
             response_format: "url",
-            reference_images: referenceImages,
+            reference_images: refList,
           }),
         });
       }

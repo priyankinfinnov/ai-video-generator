@@ -4,10 +4,11 @@ import { personaService } from "../services/persona.service";
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
     try {
-      const { name, topics, referenceImages, referenceAudioPath, writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, scriptJudgePath } = req.body as {
+      const { name, topics, characterSheetPath, headPicturePath, referenceAudioPath, writingDnaPath, visualDnaPath, scriptPromptPath, videoPromptPath, scriptJudgePath } = req.body as {
         name?: string;
         topics?: string[];
-        referenceImages?: string[];
+        characterSheetPath?: string;
+        headPicturePath?: string;
         referenceAudioPath?: string;
         writingDnaPath?: string;
         visualDnaPath?: string;
@@ -26,8 +27,13 @@ export class PersonaController {
         return;
       }
 
-      if (!referenceImages || !Array.isArray(referenceImages) || !referenceImages.every((img) => typeof img === "string")) {
-        res.status(400).json({ error: "Missing or invalid required field: referenceImages (array of strings)" });
+      if (characterSheetPath !== undefined && typeof characterSheetPath !== "string") {
+        res.status(400).json({ error: "Invalid field: characterSheetPath must be a string if provided" });
+        return;
+      }
+
+      if (headPicturePath !== undefined && typeof headPicturePath !== "string") {
+        res.status(400).json({ error: "Invalid field: headPicturePath must be a string if provided" });
         return;
       }
 
@@ -64,7 +70,8 @@ export class PersonaController {
       const persona = await personaService.createPersona(
         name.trim(),
         topics,
-        referenceImages,
+        characterSheetPath ? characterSheetPath.trim() : undefined,
+        headPicturePath ? headPicturePath.trim() : undefined,
         referenceAudioPath ? referenceAudioPath.trim() : undefined,
         writingDnaPath ? writingDnaPath.trim() : undefined,
         visualDnaPath ? visualDnaPath.trim() : undefined,

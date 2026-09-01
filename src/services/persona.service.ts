@@ -8,7 +8,8 @@ export class PersonaService {
   async createPersona(
     name: string,
     topics: string[],
-    referenceImages: string[],
+    characterSheetPath?: string,
+    headPicturePath?: string,
     referenceAudioPath?: string,
     writingDnaPath?: string,
     visualDnaPath?: string,
@@ -20,7 +21,8 @@ export class PersonaService {
       data: {
         name,
         topics,
-        referenceImages,
+        characterSheetPath: characterSheetPath ?? null,
+        headPicturePath: headPicturePath ?? null,
         referenceAudioPath: referenceAudioPath ?? null,
         writingDnaPath: writingDnaPath ?? null,
         visualDnaPath: visualDnaPath ?? null,

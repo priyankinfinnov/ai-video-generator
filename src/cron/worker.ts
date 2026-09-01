@@ -525,7 +525,7 @@ export class WorkerDaemon {
     try {
       await imageGenClient.generateImage(
         promptForImage,
-        videoPart.project.persona.referenceImages,
+        videoPart.project.persona.characterSheetPath,
         imagePath
       );
       const durationSec = (Date.now() - startTime) / 1000;
@@ -760,11 +760,11 @@ export class WorkerDaemon {
 
     const promptPreview = promptText.length > 50 ? `${promptText.substring(0, 50)}...` : promptText;
 
-    // Resolve reference image from persona referenceImages or image asset path
+    // Resolve reference image from persona characterSheetPath or image asset path
     let refImage: string | null = null;
-    const personaRefs = videoPart.project.persona.referenceImages;
-    if (personaRefs && personaRefs.length > 0) {
-      refImage = personaRefs[0];
+    const personaCharSheet = videoPart.project.persona.characterSheetPath;
+    if (personaCharSheet) {
+      refImage = personaCharSheet;
     } else {
       const completedImageAsset = videoPart.assets.find(
         (a) => a.assetType === AssetType.IMAGE && a.status === PartAssetStatus.COMPLETED && a.path
@@ -900,9 +900,9 @@ export class WorkerDaemon {
       data: { status: PartAssetStatus.GENERATING }
     });
 
-    // Resolve reference image from persona referenceImages
-    const personaRefs = videoPart.project.persona.referenceImages;
-    const refImage = personaRefs && personaRefs.length > 0 ? personaRefs[0] : null;
+    // Resolve head picture from persona headPicturePath, falling back to characterSheetPath
+    const persona = videoPart.project.persona;
+    const refImage = persona.headPicturePath || persona.characterSheetPath || null;
     const audioPath = videoPart.audioPath;
 
     console.log(`[WorkerDaemon]: 🗣️ [FLASHHEAD START] Requesting talking head video generation for Asset ${assetForFlashHead.id} | Audio: ${audioPath || "N/A"}`);

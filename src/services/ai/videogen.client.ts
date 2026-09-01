@@ -17,8 +17,8 @@ export class VideoGenClient {
   }
 
   /**
-   * Resolves a reference image path or array of reference image paths (e.g. persona.referenceImages)
-   * to an existing file on local disk, preferring the 0th index image.
+   * Resolves a character sheet path or array of character sheet paths (e.g. persona.characterSheetPath)
+   * to an existing file on local disk.
    */
   resolveReferencePath(refInput?: string | string[] | null): string | null {
     if (!refInput) return null;
