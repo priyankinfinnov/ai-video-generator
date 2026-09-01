@@ -47,6 +47,7 @@ For specific implementation tasks, refer to:
 - `.ai/requirements.md` — Feature specs & acceptance criteria
 - `.ai/architecture.md` — Folder responsibility & database models
 - `.ai/dos-and-donts.md` — Detailed safety rules & architectural patterns
+- `.ai/working-with-docker.md` — Docker build caching, container lifecycle, and runtime optimization guidelines
 - `src/cron/crons.md` — Background worker daemon & single-GPU coordinator execution model
 - `scripts/performance/PERFORMANCE_MONITORING.md` — Performance monitoring & telemetry analysis guide
 - `comfyui-minimax-h3/setup-minimax-h3.md` — ComfyUI MiniMax H3 setup guide and workflow execution steps
