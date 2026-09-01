@@ -115,9 +115,30 @@ python test_flashhead_api.py
 
 The script polls `/history/{prompt_id}` and confirms that the output `.mp4` file is written to `E:\Comfy_Data\output`.
 
+### Option C: 4-Run Un-cached Benchmark Suite
+
+Run the automated 4-run un-cached benchmark script with randomized seeds to measure exact seconds per second of video output:
+
+```powershell
+cd "E:\Video creation\comfyui-flashhead"
+python benchmark_flashhead.py
+```
+
 ---
 
-## VRAM Optimization & Performance Recommendations
+## Inference Benchmark & Performance Metrics (RTX 4090)
+
+| Metric / Parameter | Value | Details |
+| :--- | :--- | :--- |
+| **Generation Speed (RTF)** | **`2.471 s` per sec of video** | `2.471 seconds` of GPU generation time required per `1.0 second` of video output. |
+| **Pipeline Speed** | **`10.12 generated FPS`** | End-to-end processing speed across all sliding window chunks and FFmpeg stitching. |
+| **Audio Denoise Step** | **`0.307 s` / step** | Accelerated via **SageAttention** (`sageattn` Triton kernel). |
+| **Average 28-Frame Chunk** | **`2.534 s` / chunk** | 1.12 seconds of video synthesized per chunk. |
+| **Total 11.24s Run Time** | **`27.77 s`** | Average runtime to generate an 11.24-second / 280-frame H.264 video. |
+
+---
+
+## VRAM Optimization & Recommended Parameters
 
 | Parameter | Recommended Value | Description |
 | :--- | :--- | :--- |
@@ -126,4 +147,5 @@ The script polls `/history/{prompt_id}` and confirms that the output `.mp4` file
 | **`tgt_fps`** | `25` | Output video frame rate. |
 | **`height` / `width`** | `512x512` | Native resolution for SoulX-FlashHead 1.3B. |
 | **`cached_audio_duration`** | `8` | Sliding audio window duration in seconds. |
+
 

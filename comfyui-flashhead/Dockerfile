@@ -105,9 +105,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
        && pip install -r /app/ComfyUI/manager_requirements.txt || true; \
     fi
 
-# 7f. Re-align and lock PyTorch 2.5.1 + CUDA 12.4 + torchvision 0.20.1 binary extensions + torchsde + optimum quanto
+# 7f. Re-align and lock PyTorch 2.5.1 + CUDA 12.4 + torchvision 0.20.1 binary extensions + sageattention + torchsde + optimum quanto
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-deps torchsde trampoline optimum optimum-quanto \
+    pip install --no-deps torchsde trampoline optimum optimum-quanto sageattention \
     && pip install --no-deps --force-reinstall torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 --extra-index-url https://download.pytorch.org/whl/cu124
 
 # Step 8: Expose API port

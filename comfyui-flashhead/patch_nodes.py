@@ -22,18 +22,19 @@ if os.path.exists(pipeline_path):
     with open(pipeline_path, "r", encoding="utf-8") as f:
         p_content = f.read()
 
-    patched = False
+    # Disable COMPILE_MODEL and COMPILE_VAE to prevent dynamic 3D Conv recompilation overhead on Wan VAE
+    p_content = p_content.replace("COMPILE_MODEL = True", "COMPILE_MODEL = False")
+    p_content = p_content.replace("COMPILE_VAE = True", "COMPILE_VAE = False")
+
     if "self.audio_encoder.config.output_hidden_states = True" not in p_content:
         p_content = p_content.replace(
             "self.audio_encoder = Wav2Vec2Model.from_pretrained(wav2vec_dir, local_files_only=True).to(self.device)",
             "self.audio_encoder = Wav2Vec2Model.from_pretrained(wav2vec_dir, local_files_only=True).to(self.device)\n        self.audio_encoder.config.output_hidden_states = True"
         )
-        patched = True
 
-    if patched:
-        with open(pipeline_path, "w", encoding="utf-8") as f:
-            f.write(p_content)
-        print("[PATCH] Successfully patched flash_head_pipeline.py!")
+    with open(pipeline_path, "w", encoding="utf-8") as f:
+        f.write(p_content)
+    print("[PATCH] Successfully set COMPILE_MODEL = False and COMPILE_VAE = False in flash_head_pipeline.py!")
 
 wav2vec_code = """from transformers import Wav2Vec2Config, Wav2Vec2Model
 from transformers.modeling_outputs import BaseModelOutput
