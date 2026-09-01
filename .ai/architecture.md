@@ -1,122 +1,60 @@
 # Architecture & Directory Map
 
+This document outlines the codebase layout, system topology, database models, and component responsibilities.
+
+---
+
 ## Directory Responsibilities
 
-The codebase follows a modular structure separated by concern:
-*   **`src/config/`**: Manages environment variables validation and database/external clients initialization.
-*   **`src/controllers/`**: Express route handlers, validating inputs and invoking services.
-*   **`src/routes/`**: Express route definitions.
-*   **`src/services/`**: Core business logic (script generation, splitting, Whisper transcription, local AI model clients).
-*   **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), and cron lifecycle documentation (`crons.md`).
-*   **`scripts/performance/`**: Hardware performance telemetry scripts & log correlation analysis suite (`monitor_performance.ps1`, `analyze_performance.ts`, `PERFORMANCE_MONITORING.md`).
-*   **`prisma/`**: Database configuration and schema definitions (`schema.prisma`).
-*   **`storage/`**: Local filesystem storage containing generated assets, persona presets, and final exports.
-*   **`comfyui-minimax-h3/setup-minimax-h3.md`**: Guide and setup steps for local ComfyUI MiniMax H3 video generation.
-*   **`comfyui-minimax-h3/patch_turbo.py`**: Node patch script for ComfyUI MiniMax H3 audio-conditioned video generation.
-*   **`comfyui-minimax-h3/workflows/`**: ComfyUI API workflows including Text-to-Video (`fin-api-in-t-minimax_h3_t2v-gguf.json`) and Audio-Conditioned Ref2Video (`fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`).
-*   **`comfyui-ltx/setup-ltx.md`**: Guide and setup steps for local ComfyUI video generation.
-*   **`comfyui-ltx/workflows/comfy_ltx2.3_workflow.json`**: ComfyUI LTX-Video 2.3 workflow configuration file.
+The codebase follows a modular layout organized by layer and domain concern:
 
-## Data Flow
+* **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`).
+* **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`projectController.ts`).
+* **`src/routes/`**: Express router definitions (`projectRoutes.ts`).
+* **`src/services/`**: Core business services including script generation, translation, LLM judging, chapter splitting, Whisper transcription, and local model API clients.
+* **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), and cron execution documentation (`crons.md`).
+* **`scripts/performance/`**: Hardware performance monitoring scripts and telemetry analysis suite (`monitor_performance.ps1`, `analyze_performance.ts`, `PERFORMANCE_MONITORING.md`).
+* **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
+* **`storage/`**: Local filesystem storage containing generated assets, persona presets, and export outputs.
+* **`comfyui-minimax-h3/`**: Setup guide (`setup-minimax-h3.md`), node patch (`patch_turbo.py`), and API workflows for MiniMax H3 video generation.
+* **`comfyui-flashhead/`**: Setup guide (`setup-flashhead.md`) and API workflow for SoulX FlashHead talking head video generation.
+* **`comfyui-ltx/`**: Setup guide (`setup-ltx.md`) and workflow files for LTX video generation.
+
+---
+
+## System Topology & Data Flow
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User
-    participant Router as Express API
-    participant DB as PostgreSQL
+    participant API as Express API
+    participant DB as PostgreSQL DB
     participant Worker as Worker Daemon
     participant GPU as GPU Coordinator
-    participant LocalAI as Local AI Servers (Lemonade/Omniroute, Fish Speech & Whisper)
+    participant Models as Local AI Models (Lemonade, Fish Speech, ComfyUI, Whisper)
 
-    User->>Router: POST /api/projects (rawInputText or pre-supplied generatedScript, optional roughLengthInMins)
-    Router->>DB: Validate Persona & Create Project (status: PENDING, wordCount, rawInputText optional)
-    Router-->>User: Return Created Project (status: PENDING)
+    User->>API: POST /api/projects (rawInputText or generatedScript, type, language)
+    API->>DB: Validate Persona & Create Project (status: PENDING)
+    API-->>User: Return Project (status: PENDING)
 
-    loop Worker Daemon Single-GPU Phased Cycle
-        Note over Worker,GPU: Phase 1: LLM Tasks (Script generation, Chapter Splitting, Video Planning & Asset Prompt generation)
-        Worker->>DB: Check for PENDING VideoProjects, VIDEO_PLANNING_PENDING projects, or VideoPartAssets lacking prompt
-        alt PENDING Project Found
-            Worker->>GPU: ensurePhaseEnvironment('LLM')
-            GPU->>LocalAI: Stop Fish Speech Docker, unload non-LLM models if LLM_PROVIDER=lemonade & load LLM model (poll 10s)
-            Worker->>DB: Update status to SCRIPT_GENERATION_IN_PROGRESS
-            opt If generatedScript not pre-supplied
-                Worker->>LocalAI: LLM: Generate script using persona writing DNA & script prompt guidelines
-                LocalAI-->>Worker: Return Script
-            end
-            Worker->>LocalAI: LLM: Split script into ~20-25 word complete statements (splitScriptIntoChapters)
-            LocalAI-->>Worker: Return Split Chapters Array
-            Worker->>LocalAI: LLM: Rewrite entire script for TTS in 1 request (Fish Speech S2 Pro tags)
-            LocalAI-->>Worker: Return Full TTS Script
-            Worker->>Worker: Align TTS script with chapters via word matching (alignTtsToChapters)
-            Worker->>DB: Save split chapter parts (partText & ttsText) to VideoPart table (chapterPrompt: null, audioStatus: PENDING)
-            Worker->>DB: Update Project status to PARTS_CREATION_COMPLETED
-        else VIDEO_PLANNING_PENDING Project Found
-            Worker->>GPU: ensurePhaseEnvironment('LLM')
-            Worker->>DB: Update status to VIDEO_PLANNING_IN_PROGRESS
-            Worker->>LocalAI: LLM: Generate video chapters in batches (generateVideoChapters) using persona visual DNA, video prompt guidelines & TTS audio timing bounds
-            LocalAI-->>Worker: Return Chapter JSON Array Batches
-            Worker->>DB: Save chapter prompts & create VideoPartAsset (assetType: VIDEO/IMAGE, prompt: chapter JSON)
-            Worker->>DB: Update Project status to VIDEO_PLANNING_COMPLETED -> ASSET_GENERATION_IN_PROGRESS
-        else Missing Asset Prompt Found
-            Worker->>GPU: ensurePhaseEnvironment('LLM')
-            Worker->>LocalAI: LLM: Generate 16:9 cinematic prompt from partText
-            LocalAI-->>Worker: Return prompt
-            Worker->>DB: Update VideoPartAsset with generated prompt
-        end
-
-        Note over Worker,GPU: Phase 2: TTS Tasks (Runs only when ALL LLM tasks complete)
-        Worker->>DB: Poll for 1 VideoPart with audioStatus PENDING/FAILED
-        alt Audio Task Found
-            Worker->>GPU: ensurePhaseEnvironment('TTS')
-            GPU->>LocalAI: Unload Lemonade models & start Fish Speech Docker (--compile enabled, poll 10s health check)
-            Worker->>DB: Update audioStatus to GENERATING
-            Worker->>LocalAI: Call TTS API (Fish Speech S2 Pro) with ttsText & persona referenceAudioPath
-            LocalAI-->>Worker: Return audio file
-            Worker->>LocalAI: Whisper Transcribe audio file for word-level timestamps & exact audio duration
-            LocalAI-->>Worker: Return wordTimestamps JSON (formatted via formatWordTimestamps) & audioDuration
-            Worker->>Worker: Save audio file (aud_00X.mp3), record audioGenSec, audioDuration & wordTimestamps
-            Worker->>DB: Set audioStatus COMPLETED
-            opt All Audio Parts Completed for Project
-                Worker->>DB: Update Project status to VIDEO_PLANNING_PENDING
-            end
-        end
-
-        Note over Worker,GPU: Phase 3: ImageGen Tasks (Runs only when ALL LLM & TTS tasks complete)
-        Worker->>DB: Poll for 1 VideoPartAsset with status PENDING/FAILED and assetType = IMAGE
-        alt Image Asset Task Found
-            Worker->>GPU: ensurePhaseEnvironment('IMAGEGEN')
-            GPU->>LocalAI: Stop Fish Speech & ComfyUI Docker, unload non-ImageGen models & load ImageGen model (poll 10s)
-            Worker->>DB: Update VideoPartAsset status to GENERATING
-            Worker->>LocalAI: Call ImageGen API with prompt (16:9 ratio) & reference images
-            LocalAI-->>Worker: Return image file
-            Worker->>Worker: Save image file (img_00X.png), record genSec & generationPromptText
-            Worker->>DB: Set VideoPartAsset status COMPLETED
-        end
-
-        Note over Worker,GPU: Phase 4: VideoGen Tasks (Runs only when ALL LLM, TTS & ImageGen tasks complete)
-        Worker->>DB: Poll for 1 VideoPartAsset with status PENDING/FAILED and assetType = VIDEO
-        alt Video Asset Task Found
-            Worker->>GPU: ensurePhaseEnvironment('VIDEOGEN')
-            GPU->>LocalAI: Stop Fish Speech Docker, unload Lemonade models & start ComfyUI Docker (poll 10s health check)
-            Worker->>DB: Update VideoPartAsset status to GENERATING
-            Worker->>LocalAI: Call ComfyUI API (MiniMax H3) passing prompt & generated voiceover audio (aud_00X.mp3)
-            LocalAI-->>Worker: Return video file
-            Worker->>Worker: Save video file (vid_00X_X.mp4), record genSec & generationPromptText
-            Worker->>DB: Set VideoPartAsset status COMPLETED
-        end
-
-        alt Project Completed
-            Worker->>DB: Check if all parts audio & assets for Project are COMPLETED
-            DB-->>Worker: Yes, all completed
-            Worker->>DB: Calculate totalAudioGenSec & totalVideoGenSec, update Project status to COMPLETED and set exportDirectory
-        end
+    loop Background Daemon Single-GPU Cycle
+        Worker->>DB: Query for next PENDING task (Script, TTS, Image, Video, FlashHead, Stitching)
+        Worker->>GPU: ensurePhaseEnvironment(targetPhase)
+        GPU->>Models: Manage containers & model VRAM loading (10s health check polling)
+        Worker->>Models: Invoke Local AI service request
+        Models-->>Worker: Return generated script / asset / transcription payload
+        Worker->>DB: Save asset file & update database state (atomic progress persist)
     end
 ```
 
+For full phase-by-phase single-GPU execution details, see [Pipeline Execution & Single-GPU Workflow](file:///e:/Video%20creation/.ai/pipeline-execution.md).
+
+---
+
 ## Database Schema & Tables
 
-Below is the Prisma-compatible database schema design for Postgres.
+PostgreSQL schema managed via Prisma (`prisma/schema.prisma`).
 
 ```mermaid
 erDiagram
@@ -124,18 +62,21 @@ erDiagram
     Persona ||--o{ VideoPart : "owns"
     VideoProject ||--|{ VideoPart : "has"
     VideoProject ||--|{ VideoPartAsset : "has"
+    VideoProject ||--o{ ScriptIterationLog : "logs"
     VideoPart ||--|{ VideoPartAsset : "has"
 
     Persona {
         Int id PK
         String name
         String[] topics
-        String[] referenceImages
+        String characterSheetPath
+        String headPicturePath
         String referenceAudioPath
         String writingDnaPath
         String visualDnaPath
         String scriptPromptPath
         String videoPromptPath
+        String scriptJudgePath
         DateTime createdAt
         DateTime updatedAt
     }
@@ -143,13 +84,13 @@ erDiagram
     VideoProject {
         Int id PK
         Int personaId FK
-        String rawInputText "optional"
+        String rawInputText
         Float roughLengthInMins
-        String generatedScript "optional"
+        String generatedScript
         Int wordCount
-        ProjectType type "default: FULL_AI_GENERATED_VIDEO"
-        ProjectLanguage language "default: ENGLISH"
-        String status
+        ProjectType type
+        ProjectLanguage language
+        VideoProjectStatus status
         Float scriptGenSec
         Float partsSplittingSec
         Float ttsRewriteSec
@@ -169,7 +110,7 @@ erDiagram
         String partText
         String ttsText
         String audioPath
-        String audioStatus
+        PartAssetStatus audioStatus
         Float audioGenSec
         Float audioDuration
         String wordTimestamps
@@ -182,114 +123,108 @@ erDiagram
         Int id PK
         Int projectId FK
         Int videoPartId FK
-        String assetType
+        AssetType assetType
         String prompt
         String generationPromptText
         String path
-        String status
+        PartAssetStatus status
         Float desiredDuration
         Float genSec
         Int retryCount
         DateTime createdAt
         DateTime updatedAt
     }
+
+    ScriptIterationLog {
+        Int id PK
+        Int projectId FK
+        Int attemptNumber
+        String scriptText
+        String verdict
+        Int score
+        String judgeFeedback
+        DateTime createdAt
+    }
 ```
 
 ### 1. `Persona` Table
-Stores details of the content creator personas.
-- **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
-- **`name`** (String): Name of the persona.
-- **`topics`** (String[] / JSON): List of topics or niches the persona writes about.
-- **`referenceImages`** (String[] / JSON): Local file paths or URLs to reference images used to maintain visual consistency.
-- **`referenceAudioPath`** (String, Optional): Local file path to the reference audio file used for persona voice cloning in TTS synthesis.
-- **`writingDnaPath`** (String, Optional): Local file path / URL to the persona writing DNA file.
-- **`visualDnaPath`** (String, Optional): Local file path / URL to the persona visual DNA file.
-- **`scriptPromptPath`** (String, Optional): Local file path / URL to the persona script prompt file.
-- **`videoPromptPath`** (String, Optional): Local file path / URL to the persona video prompt file.
-- **`createdAt`** (DateTime): Timestamp of creation.
-- **`updatedAt`** (DateTime): Timestamp of the last update.
+Stores content creator persona guidelines and asset paths.
+* **`id`** (Int, PK): Unique identifier.
+* **`name`** (String): Persona name.
+* **`topics`** (String[]): Topics/niches for script generation.
+* **`characterSheetPath`** (String, Optional): File path to primary character reference sheet.
+* **`headPicturePath`** (String, Optional): File path to head portrait image for talking head generation (falls back to `characterSheetPath`).
+* **`referenceAudioPath`** (String, Optional): File path to voice reference audio file for TTS voice cloning.
+* **`writingDnaPath`** (String, Optional): Path to writing DNA style guidelines file.
+* **`visualDnaPath`** (String, Optional): Path to visual DNA style guidelines file.
+* **`scriptPromptPath`** (String, Optional): Path to script generation prompt file.
+* **`videoPromptPath`** (String, Optional): Path to video planning prompt file.
+* **`scriptJudgePath`** (String, Optional): Path to LLM script judge evaluation prompt file.
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
 ### 2. `VideoProject` Table
-Tracks the high-level video generation tasks.
-- **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
-- **`personaId`** (Int, Foreign Key): Reference to the active [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table).
-- **`rawInputText`** (String): The original topic, ideas, or script prompt provided by the user.
-- **`roughLengthInMins`** (Float, Optional): Target video duration in minutes requested by the user.
-- **`generatedScript`** (String, Optional): The complete, refined script generated by the LLM.
-- **`wordCount`** (Int, Optional): Total target word count calculated for the script based on duration.
-- **`status`** (Enum / String): Represents the current step in the pipeline.
-  - `PENDING`
-  - `SCRIPT_GENERATION_IN_PROGRESS`
-  - `SCRIPT_GENERATION_COMPLETED`
-  - `PARTS_SPLITTING_IN_PROGRESS`
-  - `PARTS_SPLITTING_COMPLETED`
-  - `TTS_SCRIPT_REWRITING_IN_PROGRESS`
-  - `TTS_SCRIPT_REWRITING_COMPLETED`
-  - `PARTS_CREATION_IN_PROGRESS`
-  - `PARTS_CREATION_COMPLETED`
-  - `VIDEO_PLANNING_PENDING`
-  - `VIDEO_PLANNING_IN_PROGRESS`
-  - `VIDEO_PLANNING_COMPLETED`
-  - `ASSET_GENERATION_IN_PROGRESS`
-  - `COMPLETED`
-  - `FAILED`
-- **`scriptGenSec`** (Float, Optional): Time in seconds for script generation.
-- **`partsSplittingSec`** (Float, Optional): Time in seconds for chapter splitting.
-- **`ttsRewriteSec`** (Float, Optional): Time in seconds for TTS script rewriting.
-- **`partsCreationSec`** (Float, Optional): Time in seconds for initial parts database creation.
-- **`totalAudioGenSec`** (Float, Optional): Aggregate time in seconds across all TTS audio generation tasks.
-- **`totalVideoGenSec`** (Float, Optional): Aggregate time in seconds across all visual asset generation tasks.
-- **`exportDirectory`** (String, Optional): Local file system path where the completed audio and image assets are saved.
-- **`createdAt`** (DateTime): Timestamp of project creation.
-- **`updatedAt`** (DateTime): Timestamp of the last status update.
+Tracks video generation project lifecycle and aggregate execution telemetry.
+* **`id`** (Int, PK): Unique identifier.
+* **`personaId`** (Int, FK): Reference to parent [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table).
+* **`rawInputText`** (String, Optional): Original topic or raw user input prompt.
+* **`roughLengthInMins`** (Float, Optional): User-requested video duration target in minutes.
+* **`generatedScript`** (String, Optional): LLM-generated or pre-supplied script.
+* **`wordCount`** (Int, Optional): Calculated target word count.
+* **`type`** (Enum: `FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`): Project variant.
+* **`language`** (Enum: `ENGLISH`, `GERMAN`, `SPANISH`): Project script language.
+* **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `COMPLETED` / `FAILED`).
+* **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
+* **`totalAudioGenSec`, `totalVideoGenSec`** (Float, Optional): Aggregate audio and video synthesis metrics.
+* **`exportDirectory`** (String, Optional): Output directory path for exported files.
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
 ### 3. `VideoPart` Table
-Represents each split section/sentence of the script with its corresponding audio asset and associated multi-asset references (`assets`).
-- **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
-- **`projectId`** (Int, Foreign Key): Reference to the parent [VideoProject](file:///e:/Video%20creation/.ai/architecture.md#2-videoproject-table).
-- **`personaId`** (Int, Foreign Key): Reference to the [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table) (copied from project for direct querying/consistency).
-- **`sequenceNumber`** (Int): Order of the part in the video (e.g., 1, 2, 3) for numbered sequencing.
-- **`partText`** (String): The specific subsection or sentence of the script.
-- **`ttsText`** (String, Optional): LLM-refined text optimized for speech synthesis with Fish Speech S2 Pro inline tags, generated via a single LLM request (`rewriteTextForTts`) and aligned with chapter script lines (`alignTtsToChapters`).
-- **`audioPath`** (String, Optional): Local file path to the generated audio file.
-- **`audioStatus`** (Enum / String): Status of the audio generation for this part (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
-- **`audioGenSec`** (Float, Optional): Duration in seconds it took to generate the audio asset.
-- **`audioDuration`** (Float, Optional): Length of the generated audio track in seconds.
-- **`wordTimestamps`** (String / JSON, Optional): JSON payload containing word-level timestamps extracted via Whisper transcription, formatted into word-by-word timestamp intervals via `formatWordTimestamps` for downstream video planning prompts.
-- **`retryCount`** (Int, Default 0): Number of attempts made to generate audio for this part.
-- **`createdAt`** (DateTime): Timestamp of part creation.
-- **`updatedAt`** (DateTime): Timestamp of the last update.
+Represents each split chapter (~20-25 words) of the script, its TTS text, and generated audio track.
+* **`id`** (Int, PK): Unique identifier.
+* **`projectId`** (Int, FK): Foreign key to [VideoProject](file:///e:/Video%20creation/.ai/architecture.md#2-videoproject-table).
+* **`personaId`** (Int, FK): Foreign key to [Persona](file:///e:/Video%20creation/.ai/architecture.md#1-persona-table).
+* **`sequenceNumber`** (Int): Chapter index order.
+* **`partText`** (String): Exact split chapter script text.
+* **`ttsText`** (String, Optional): Speech synthesis optimized text with Fish Speech inline tags.
+* **`audioPath`** (String, Optional): Path to generated audio file (`aud_00X.mp3`).
+* **`audioStatus`** (Enum `PartAssetStatus`): Audio generation status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
+* **`audioGenSec`** (Float, Optional): Duration of TTS synthesis in seconds.
+* **`audioDuration`** (Float, Optional): Length of voiceover audio in seconds.
+* **`wordTimestamps`** (JSON String, Optional): Whisper word-level timing intervals (`formatWordTimestamps`).
+* **`retryCount`** (Int): Attempt counter.
 
 ### 4. `VideoPartAsset` Table (`VideoPartAssets`)
-Represents visual/media assets attached to a `VideoPart`.
-- **`id`** (Int, Primary Key, Auto-increment): Unique identifier.
-- **`projectId`** (Int, Foreign Key): Direct reference to the parent `VideoProject`.
-- **`videoPartId`** (Int, Foreign Key): Reference to the parent `VideoPart`.
-- **`assetType`** (Enum / String): Type of asset (`IMAGE`, `VIDEO`).
-- **`prompt`** (String, Optional): LLM-generated visual prompt (or JSON video animation prompt for `VIDEO` assetType) for generating the asset.
-- **`generationPromptText`** (String, Optional): The final expanded visual prompt text submitted to ImageGen/VideoGen AI models.
-- **`path`** (String, Optional): Local file path to the generated asset file.
-- **`status`** (Enum / String): Asset status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
-- **`desiredDuration`** (Float, Optional): Target duration in seconds for video asset generation.
-- **`genSec`** (Float, Optional): Time in seconds taken to generate the asset.
-- **`retryCount`** (Int, Default 0): Number of retry attempts.
-- **`createdAt`** (DateTime): Creation timestamp.
-- **`updatedAt`** (DateTime): Last update timestamp.
+Represents visual assets (images, videos, talking head clips) attached to a `VideoPart`.
+* **`id`** (Int, PK): Unique identifier.
+* **`projectId`** (Int, FK): Foreign key to `VideoProject`.
+* **`videoPartId`** (Int, FK): Foreign key to `VideoPart`.
+* **`assetType`** (Enum `AssetType`: `IMAGE`, `VIDEO`, `TALKING_HEAD`): Media asset type.
+* **`prompt`** (String, Optional): Structured visual planning prompt.
+* **`generationPromptText`** (String, Optional): Final expanded prompt sent to AI generation engines.
+* **`path`** (String, Optional): File path to generated asset (`img_00X.png` / `vid_00X_X.mp4`).
+* **`status`** (Enum `PartAssetStatus`): Generation status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
+* **`desiredDuration`** (Float, Optional): Target duration in seconds for video clips.
+* **`genSec`** (Float, Optional): Time taken to synthesize asset in seconds.
+* **`retryCount`** (Int): Attempt counter.
 
-## Cron Recovery & GPU Coordination Flow
+### 5. `ScriptIterationLog` Table (`ScriptIterationLogs`)
+Logs script judge evaluation scores and feedback during script improvement iterations.
+* **`id`** (Int, PK): Unique identifier.
+* **`projectId`** (Int, FK): Foreign key to `VideoProject`.
+* **`attemptNumber`** (Int): Judge iteration attempt count (1..3).
+* **`scriptText`** (String): Evaluated script content.
+* **`verdict`** (String, Optional): Evaluation decision (`APPROVED` / `NEEDS_REVISION`).
+* **`score`** (Int, Optional): Numerical score (0-100).
+* **`judgeFeedback`** (String, Optional): Detailed judge critique and feedback.
+* **`createdAt`** (DateTime): Timestamp of evaluation.
 
-To ensure robustness against model timeouts, API limits, or process crashes on single-GPU setups:
-1. **GPU Environment Coordination**: Prior to processing task workloads, `WorkerDaemon` calls `gpuCoordinator.ensurePhaseEnvironment(phase)` to dynamically allocate GPU VRAM:
-   - **LLM Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers. If `LLM_PROVIDER` is `'lemonade'`, unloads non-LLM models on Lemonade Server and loads `LLM_MODEL` (defaulting to `Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL`) with 10-second recursive verification polling (`/v1/health` and `/api/v1/health` verifying `all_models_loaded`, `loaded_models`, or `model_loaded`); if using external/omniroute LLM providers (`LLM_PROVIDER != 'lemonade'`), skips Lemonade model load/unload calls.
-   - **TTS Phase**: Stops `comfyui-minimax-h3` Docker container, unloads all Lemonade models, starts `fish-speech-s2pro` Docker container, and polls HTTP health every 10 seconds until ready.
-   - **ImageGen Phase**: Stops `fish-speech-s2pro` and `comfyui-minimax-h3` Docker containers, unloads non-ImageGen models on Lemonade Server, and loads `IMAGEGEN_MODEL` with 10-second recursive verification.
-   - **VideoGen Phase**: Stops `fish-speech-s2pro` Docker container, unloads all Lemonade models, starts `comfyui-minimax-h3` Docker container, and polls HTTP health every 10 seconds until ready.
-2. **Phased Single-GPU Polling**: Tasks are strictly processed phase-by-phase across the database:
-   - **Phase 1 (LLM)**: Script generation (`PENDING` projects) incorporating persona writing DNA and script prompt guidelines, script chapter splitting (`splitScriptIntoChapters`), batched video asset planning (`planVideoAssetsForProject` / `generateVideoChapters`) for `VIDEO_PLANNING_PENDING` projects incorporating audio timing bounds, and `prompt` generation for `VideoPartAsset` entries lacking prompt.
-   - **Phase 2 (TTS)**: Audio synthesis for all pending audio parts (`aud_00X.mp3`) using persona reference audio (`Persona.referenceAudioPath`) when available for voice cloning. Transcribes completed audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` (formatted into word-by-word intervals via `formatWordTimestamps`) and `audioDuration`. Upon completing all audio parts for a project, updates project status to `VIDEO_PLANNING_PENDING`.
-   - **Phase 3 (ImageGen)**: Image synthesis for all pending image assets (`img_00X.png`) in `VideoPartAsset` with 16:9 YouTube widescreen format (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`), storing expanded `generationPromptText`.
-   - **Phase 4 (VideoGen)**: Video synthesis for all pending video assets (`vid_00X_X.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) via ComfyUI MiniMax H3 Text-to-Video API, storing expanded `generationPromptText`.
-3. **Immediate Task Recurrence**: When tasks exist in the database (`didWork == true`), the worker loops immediately with `0ms` delay to process tasks back-to-back. When no tasks remain, it sleeps until the next cron interval.
-4. **Sequential Processing**: Exactly 1 task is executed per tick to prevent GPU memory contention between LLM, TTS, ImageGen, and VideoGen models.
-5. **Atomic Updates & Resiliency**: Once the AI server returns successfully, the file is saved locally, and DB status is updated to `COMPLETED`. If a failure or exit occurs, completed parts and assets remain saved, while failed parts/assets enter retry backoff.
-6. **Project Completion**: When all parts audio statuses and all `VideoPartAsset` statuses reach `COMPLETED` for a `VideoProject`, the worker calculates aggregate metrics (`totalAudioGenSec`, `totalVideoGenSec`), updates project status to `COMPLETED`, and sets `exportDirectory`.
+---
+
+## Single-GPU Architecture & Resource Isolation
+
+To optimize GPU hardware utilization and avoid out-of-memory crashes:
+1. **Isolated Phases**: Models (LLM, TTS, ImageGen, VideoGen MiniMax H3, FlashHead) are dynamically loaded and unloaded in strictly sequential phases by `GpuCoordinator`.
+2. **Container Lifecycle**: Docker containers (`fish-speech-s2pro`, `comfyui-minimax-h3`, `comfyui-flashhead`) are started and stopped on demand, verified via recursive 10-second HTTP health checks.
+3. **Atomic Resilience**: Task execution updates DB status per item, enabling seamless background recovery if an AI service fails or is interrupted.
+
+For complete execution logic, refer to [Pipeline Execution & Single-GPU Workflow](file:///e:/Video%20creation/.ai/pipeline-execution.md).
