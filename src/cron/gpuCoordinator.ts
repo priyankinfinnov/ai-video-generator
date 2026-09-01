@@ -4,7 +4,7 @@ import { config } from "../config/env";
 
 const execAsync = promisify(exec);
 
-export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN" | "VIDEOGEN";
+export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN" | "VIDEOGEN" | "FLASHHEAD";
 
 const POLL_INTERVAL_MS = 10000; // 10 seconds polling interval
 
@@ -12,12 +12,14 @@ export class GpuCoordinator {
   private currentPhase: PipelinePhase | null = null;
   private containerName: string;
   private comfyUiContainerName: string;
+  private flashHeadContainerName: string;
   private llmModelName: string;
   private imageGenModelName: string;
 
   constructor() {
     this.containerName = process.env.FISH_SPEECH_CONTAINER || "fish-speech-s2pro";
     this.comfyUiContainerName = process.env.COMFYUI_CONTAINER || "comfyui_minimax_h3_api";
+    this.flashHeadContainerName = process.env.COMFYUI_FLASHHEAD_CONTAINER || "comfyui_flashhead_api";
     this.llmModelName = config.LLM_MODEL;
     this.imageGenModelName = config.IMAGEGEN_MODEL;
   }
@@ -84,6 +86,22 @@ export class GpuCoordinator {
   }
 
   /**
+   * Performs an HTTP health check against the ComfyUI FlashHead server.
+   */
+  async checkFlashHeadHealth(): Promise<boolean> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return true;
+    }
+
+    try {
+      const response = await fetch(config.COMFYUI_FLASHHEAD_API_URL);
+      return response.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Starts a Docker container if not running, and recursively polls every 10 seconds
    * until the container is running and passing health checks.
    */
@@ -94,9 +112,13 @@ export class GpuCoordinator {
     }
 
     const checkHealth = async () => {
-      return containerName === this.comfyUiContainerName
-        ? await this.checkComfyUiHealth()
-        : await this.checkTtsHealth();
+      if (containerName === this.comfyUiContainerName) {
+        return await this.checkComfyUiHealth();
+      } else if (containerName === this.flashHeadContainerName) {
+        return await this.checkFlashHeadHealth();
+      } else {
+        return await this.checkTtsHealth();
+      }
     };
 
     let isRunning = await this.isContainerRunning(containerName);
@@ -318,7 +340,7 @@ export class GpuCoordinator {
       console.log("[GpuCoordinator]: ⏸️ Audio generation is paused via PAUSE_AUDIO_GENERATION. Skipping phase environment switch.");
       return;
     }
-    if ((phase === "IMAGEGEN" || phase === "VIDEOGEN") && config.PAUSE_VIDEO_GENERATION) {
+    if ((phase === "IMAGEGEN" || phase === "VIDEOGEN" || phase === "FLASHHEAD") && config.PAUSE_VIDEO_GENERATION) {
       console.log(`[GpuCoordinator]: ⏸️ Video generation is paused via PAUSE_VIDEO_GENERATION. Skipping phase environment switch for '${phase}'.`);
       return;
     }
@@ -332,9 +354,10 @@ export class GpuCoordinator {
     console.log(`[GpuCoordinator]: 🔄 Coordinating GPU environment for phase '${phase}'...`);
 
     if (phase === "LLM") {
-      // 1. Stop Fish Speech and ComfyUI docker containers if running to free VRAM
+      // 1. Stop Fish Speech, ComfyUI, and FlashHead docker containers if running to free VRAM
       await this.stopContainer(this.containerName);
       await this.stopContainer(this.comfyUiContainerName);
+      await this.stopContainer(this.flashHeadContainerName);
 
       // 2. Manage Lemonade model lifecycle only if LLM_PROVIDER is lemonade
       if (config.LLM_PROVIDER === "lemonade") {
@@ -354,8 +377,9 @@ export class GpuCoordinator {
         console.log(`[GpuCoordinator]: LLM provider is '${config.LLM_PROVIDER}'. Skipping Lemonade Server model load/unload for LLM phase.`);
       }
     } else if (phase === "TTS") {
-      // 1. Stop ComfyUI container
+      // 1. Stop ComfyUI and FlashHead containers
       await this.stopContainer(this.comfyUiContainerName);
+      await this.stopContainer(this.flashHeadContainerName);
 
       // 2. Unload all models on Lemonade Server to free VRAM
       const loadedModels = await this.getLoadedModels();
@@ -371,9 +395,10 @@ export class GpuCoordinator {
       // 3. Start Fish Speech docker container if not running (with 10s recursive health check polling)
       await this.startContainer(this.containerName);
     } else if (phase === "IMAGEGEN") {
-      // 1. Stop Fish Speech and ComfyUI docker containers if running
+      // 1. Stop Fish Speech, ComfyUI, and FlashHead docker containers if running
       await this.stopContainer(this.containerName);
       await this.stopContainer(this.comfyUiContainerName);
+      await this.stopContainer(this.flashHeadContainerName);
 
       // 2. Unload any loaded models that are NOT the ImageGen model
       const loadedModels = await this.getLoadedModels();
@@ -389,8 +414,9 @@ export class GpuCoordinator {
         await this.loadModel(this.imageGenModelName);
       }
     } else if (phase === "VIDEOGEN") {
-      // 1. Stop Fish Speech docker container if running
+      // 1. Stop Fish Speech and FlashHead docker containers if running
       await this.stopContainer(this.containerName);
+      await this.stopContainer(this.flashHeadContainerName);
 
       // 2. Unload all models on Lemonade Server to free VRAM
       const loadedModels = await this.getLoadedModels();
@@ -405,6 +431,24 @@ export class GpuCoordinator {
 
       // 3. Start ComfyUI docker container if not running
       await this.startContainer(this.comfyUiContainerName);
+    } else if (phase === "FLASHHEAD") {
+      // 1. Stop Fish Speech and MiniMax H3 docker containers if running
+      await this.stopContainer(this.containerName);
+      await this.stopContainer(this.comfyUiContainerName);
+
+      // 2. Unload all models on Lemonade Server to free VRAM
+      const loadedModels = await this.getLoadedModels();
+      if (loadedModels.length > 0) {
+        console.log(`[GpuCoordinator]: Unloading all Lemonade models for FLASHHEAD phase...`);
+        for (const loaded of loadedModels) {
+          await this.unloadModel(loaded);
+        }
+      } else {
+        await this.unloadModel();
+      }
+
+      // 3. Start FlashHead docker container if not running
+      await this.startContainer(this.flashHeadContainerName);
     }
 
     this.currentPhase = phase;

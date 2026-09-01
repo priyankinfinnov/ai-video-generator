@@ -52,6 +52,7 @@ model VideoProject {
 enum ProjectType {
   FULL_AI_GENERATED_VIDEO
   AUDIOBOOK
+  TALKING_HEAD_VIDEO
 }
 
 enum ProjectLanguage {
@@ -117,6 +118,7 @@ model ScriptIterationLog {
 enum AssetType {
   IMAGE
   VIDEO
+  TALKING_HEAD
 }
 
 

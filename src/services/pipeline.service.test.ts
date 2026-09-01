@@ -878,5 +878,45 @@ describe("PipelineService", () => {
       jest.restoreAllMocks();
     });
   });
+
+  describe("createTalkingHeadAssetsForProject", () => {
+    it("should create TALKING_HEAD VideoPartAsset for each part of a project", async () => {
+      const mockProject = {
+        id: 70,
+        type: ProjectType.TALKING_HEAD_VIDEO,
+        parts: [
+          { id: 701, audioDuration: 4.5, assets: [] },
+          { id: 702, audioDuration: 6.0, assets: [] },
+        ],
+      };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({ id: 999 });
+
+      const count = await pipelineService.createTalkingHeadAssetsForProject(70);
+
+      expect(count).toBe(2);
+      expect(prisma.videoPartAsset.create).toHaveBeenNthCalledWith(1, {
+        data: {
+          projectId: 70,
+          videoPartId: 701,
+          assetType: AssetType.TALKING_HEAD,
+          prompt: undefined,
+          desiredDuration: 4.5,
+          status: PartAssetStatus.PENDING,
+        },
+      });
+      expect(prisma.videoPartAsset.create).toHaveBeenNthCalledWith(2, {
+        data: {
+          projectId: 70,
+          videoPartId: 702,
+          assetType: AssetType.TALKING_HEAD,
+          prompt: undefined,
+          desiredDuration: 6.0,
+          status: PartAssetStatus.PENDING,
+        },
+      });
+    });
+  });
 });
 

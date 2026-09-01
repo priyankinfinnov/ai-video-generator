@@ -84,9 +84,10 @@ export async function stitchProjectVideo(projectId: number, projectAssetDir: str
     await runWithConcurrency(parts, MAX_CONCURRENT_STITCHING_TASKS, async (part, i) => {
         const audioPath = part.audioPath;
 
-        // Locate completed visual asset (prefer VIDEO, fallback to IMAGE)
+        // Locate completed visual asset (prefer VIDEO / TALKING_HEAD, fallback to IMAGE)
         const visualAsset =
           part.assets.find((a) => a.assetType === AssetType.VIDEO && a.status === PartAssetStatus.COMPLETED && a.path) ||
+          part.assets.find((a) => a.assetType === AssetType.TALKING_HEAD && a.status === PartAssetStatus.COMPLETED && a.path) ||
           part.assets.find((a) => a.assetType === AssetType.IMAGE && a.status === PartAssetStatus.COMPLETED && a.path);
 
         const visualPath = visualAsset?.path;

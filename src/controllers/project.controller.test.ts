@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { ProjectType } from "@prisma/client";
 import { projectController } from "./project.controller";
 import { pipelineService } from "../services/pipeline.service";
 
@@ -122,6 +123,30 @@ describe("ProjectController", () => {
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
 
+    it("should successfully create project with custom type TALKING_HEAD_VIDEO", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "Talking head intro",
+        type: ProjectType.TALKING_HEAD_VIDEO,
+      };
+
+      const mockProject = {
+        id: 14,
+        personaId: 1,
+        rawInputText: "Talking head intro",
+        type: ProjectType.TALKING_HEAD_VIDEO,
+        status: "PENDING",
+      };
+
+      (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Talking head intro", undefined, undefined, ProjectType.TALKING_HEAD_VIDEO, undefined);
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
+    });
+
     it("should return 400 if invalid type is provided", async () => {
       mockRequest.body = {
         personaId: 1,
@@ -133,7 +158,7 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: type must be one of FULL_AI_GENERATED_VIDEO, AUDIOBOOK",
+        error: "Invalid field: type must be one of FULL_AI_GENERATED_VIDEO, AUDIOBOOK, TALKING_HEAD_VIDEO",
       });
     });
 

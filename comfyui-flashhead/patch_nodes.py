@@ -6,16 +6,20 @@ if os.path.exists(nodes_path):
     with open(nodes_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Add OUTPUT_NODE = True to RunningHub_FlashHead_Sampler
+    # Add OUTPUT_NODE = True and UI output format to RunningHub_FlashHead_Sampler
     if "OUTPUT_NODE" not in content:
         content = re.sub(
             r'class RunningHub_FlashHead_Sampler:([^\n]*\n)',
             r'class RunningHub_FlashHead_Sampler:\1    OUTPUT_NODE = True\n',
             content
         )
-        with open(nodes_path, "w", encoding="utf-8") as f:
-            f.write(content)
-        print("[PATCH] Successfully added OUTPUT_NODE = True to RunningHub_FlashHead_Sampler!")
+    content = content.replace(
+        "return (self.create_video_object(output_path), )",
+        'return {"ui": {"videos": [{"filename": os.path.basename(output_path), "subfolder": "", "type": "output"}]}}'
+    )
+    with open(nodes_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    print("[PATCH] Successfully patched RunningHub_FlashHead_Sampler node for ComfyUI API outputs!")
 
 pipeline_path = "/app/ComfyUI/custom_nodes/ComfyUI_RH_FlashHead/flash_head/src/pipeline/flash_head_pipeline.py"
 if os.path.exists(pipeline_path):

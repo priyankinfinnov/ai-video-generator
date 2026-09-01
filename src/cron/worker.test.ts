@@ -92,10 +92,17 @@ jest.mock("../services/ai/videogen.client", () => ({
   },
 }));
 
+jest.mock("../services/ai/flashhead.client", () => ({
+  flashHeadClient: {
+    generateVideo: jest.fn(),
+  },
+}));
+
 jest.mock("../services/pipeline.service", () => ({
   pipelineService: {
     processPendingProject: jest.fn(),
     planVideoAssetsForProject: jest.fn().mockResolvedValue(1),
+    createTalkingHeadAssetsForProject: jest.fn().mockResolvedValue(1),
   },
 }));
 
@@ -606,6 +613,105 @@ describe("WorkerDaemon Phased Execution", () => {
     delete process.env.PAUSE_LLM_GENERATION;
     delete process.env.PAUSE_AUDIO_GENERATION;
     delete process.env.PAUSE_VIDEO_GENERATION;
+  });
+
+  it("should create talking head assets directly and set status to ASSET_GENERATION_IN_PROGRESS when all audio parts finish for TALKING_HEAD_VIDEO project", async () => {
+    const mockTtsPart = {
+      id: 220,
+      projectId: 25,
+      personaId: 1,
+      persona: {
+        id: 1,
+        name: "Test Creator",
+        topics: ["tech"],
+        referenceImages: ["ref.png"],
+      },
+      sequenceNumber: 1,
+      partText: "Testing talking head TTS phase.",
+      ttsText: "Testing talking head TTS phase.",
+      audioStatus: PartAssetStatus.PENDING,
+      audioPath: null,
+      audioGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockTtsPart);
+    (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue({ type: ProjectType.TALKING_HEAD_VIDEO });
+
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockTtsPart);
+    (prisma.videoPart.count as jest.Mock)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
+
+    (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(pipelineService.createTalkingHeadAssetsForProject).toHaveBeenCalledWith(25);
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 25 },
+      data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+    });
+  });
+
+  it("should process FlashHead task in FLASHHEAD phase for TALKING_HEAD asset", async () => {
+    const { flashHeadClient } = jest.requireMock("../services/ai/flashhead.client");
+
+    const mockTalkingHeadAsset = {
+      id: 701,
+      projectId: 30,
+      videoPartId: 501,
+      assetType: AssetType.TALKING_HEAD,
+      prompt: "Talking head text",
+      status: PartAssetStatus.PENDING,
+      path: null,
+      genSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+      videoPart: {
+        id: 501,
+        projectId: 30,
+        sequenceNumber: 1,
+        partText: "Testing FlashHead worker phase.",
+        audioPath: "storage/assets/project_30/aud_001.mp3",
+        assets: [],
+        project: {
+          id: 30,
+          persona: {
+            referenceImages: ["ref_portrait.png"],
+          },
+        },
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)             // imagePrompt check in processNextLlmTask
+      .mockResolvedValueOnce(null)             // processNextImageGenTask
+      .mockResolvedValueOnce(null)             // processNextVideoGenTask
+      .mockResolvedValueOnce(mockTalkingHeadAsset); // processNextFlashHeadTask
+
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null); // processNextTtsTask
+
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockTalkingHeadAsset);
+    (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
+    (prisma.videoPartAsset.count as jest.Mock).mockResolvedValue(1);
+
+    (flashHeadClient.generateVideo as jest.Mock).mockResolvedValue(undefined);
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 30, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(flashHeadClient.generateVideo).toHaveBeenCalledWith(
+      "ref_portrait.png",
+      "storage/assets/project_30/aud_001.mp3",
+      expect.stringContaining("vid_001_701.mp4")
+    );
   });
 });
 

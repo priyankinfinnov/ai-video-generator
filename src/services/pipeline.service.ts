@@ -507,6 +507,45 @@ export class PipelineService {
   }
 
   /**
+   * Creates talking head video assets (VideoPartAsset with assetType: TALKING_HEAD) for all parts of a TALKING_HEAD_VIDEO project,
+   * bypassing LLM video prompt planning.
+   */
+  async createTalkingHeadAssetsForProject(projectId: number): Promise<number> {
+    const project = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+      include: {
+        parts: {
+          include: { assets: true },
+          orderBy: { sequenceNumber: "asc" },
+        },
+      },
+    });
+
+    if (!project || !project.parts || project.parts.length === 0) return 0;
+
+    let createdCount = 0;
+    for (const part of project.parts) {
+      const hasTalkingHeadAsset = part.assets.some((a) => a.assetType === AssetType.TALKING_HEAD);
+      if (!hasTalkingHeadAsset) {
+        await prisma.videoPartAsset.create({
+          data: {
+            projectId: projectId,
+            videoPartId: part.id,
+            assetType: AssetType.TALKING_HEAD,
+            prompt: part.partText,
+            desiredDuration: part.audioDuration ?? null,
+            status: PartAssetStatus.PENDING,
+          },
+        });
+        createdCount++;
+      }
+    }
+
+    console.log(`[PipelineService]: Created ${createdCount} talking head assets directly for Project ${projectId}.`);
+    return createdCount;
+  }
+
+  /**
    * Retrieves a project and its parts to check progress.
    */
   async getProjectDetails(projectId: number): Promise<{ project: VideoProject | null; parts: VideoPart[] }> {
