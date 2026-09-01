@@ -138,6 +138,22 @@ python benchmark_flashhead.py
 
 ---
 
+## Multi-Worker vs. Single-Worker Execution Architecture
+
+| Execution Strategy | Wall-Clock Time (2 Videos) | Total Video Duration | Real-Time Factor (RTF) | Overall Throughput | GPU VRAM Used |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **1. Single Worker (Sequential)** | **`55.32 s`** | `22.48 s` | **⚡ `2.460 s` per sec video** | **⚡ `10.16 FPS`** | `~8.2 GB` |
+| **2. Single Container (Internal Queue)** | **`78.66 s`** | `22.48 s` | **`3.499 s` per sec video** | **`7.14 FPS`** | `~8.2 GB` |
+| **3. Dual Containers (Concurrent Parallel)** | **`99.56 s`** | `22.48 s` | **`4.429 s` per sec video** | **`5.65 FPS`** | `~14.8 GB` |
+
+> [!IMPORTANT]
+> **Single GPU Architecture Rule**:
+> - **Single Worker Sequential Execution** is **42% faster** than parallel/queued modes on a single GPU.
+> - While 2 instances fit in VRAM (~14.8 GB out of 24.5 GB), the FlashHead 1.3B DiT + 3D VAE model **100% saturates the GPU's CUDA compute cores**. Parallel execution causes hardware CUDA time-slicing and reduces overall throughput.
+> - **Conclusion**: Always use **1 single worker container per GPU** for maximum throughput (`10.16 FPS` / `2.46s` RTF). Scale parallel containers only across separate physical GPUs.
+
+---
+
 ## VRAM Optimization & Recommended Parameters
 
 | Parameter | Recommended Value | Description |
@@ -147,5 +163,6 @@ python benchmark_flashhead.py
 | **`tgt_fps`** | `25` | Output video frame rate. |
 | **`height` / `width`** | `512x512` | Native resolution for SoulX-FlashHead 1.3B. |
 | **`cached_audio_duration`** | `8` | Sliding audio window duration in seconds. |
+
 
 
