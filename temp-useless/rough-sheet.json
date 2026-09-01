@@ -1,26 +1,53 @@
 {
-    "chapter": 1,
-    "target_duration": "~5s",
-    "script_lines_covered": "Raise your hand if you've ever started a new routine and completely abandoned it by Tuesday. Yeah, same.",
-    "character_lock": "Hybrid minimalist stick-figure face on a fully illustrated cell-shaded body. Head: perfect oval, slightly taller than wide, pure white fill, bold black outline (~3–4px). Eyes: two solid black vertical ovals, small, evenly spaced, upper-middle third. Mouth: single thin black curved line, slight upturn. Neck: single thin black vertical line (~3px). Body: stylized cartoon, realistic-ish proportions, slightly elongated limbs, visible hands, shoes. Cell-shaded with bold black outlines (~3px), full clothing detail. Hair: spiky messy dark brown/black anime-style hair. Outfit: black hoodie (hood down, drawstrings visible, kangaroo pocket), dark grey-blue baggy cargo pants, black canvas Converse-style low-top sneakers with white rubber toe caps and laces. Default pose: standing relaxed in slight contrapposto, hands in pockets, head slightly tilted, eyes forward, slight smile. Reference image: STICKMAN_ref.png — attached to this video model submission.",
-    "style_anchor": "Stylized cartoon illustration animation with hybrid minimalist stick-figure face (oval head, two oval dot eyes, single-line smile, no nose, no brows) on fully illustrated cell-shaded cartoon body. Bold consistent black outlines (~3px) throughout — same weight on face and body. Cell-shaded coloring with one shadow tone per material, crisp white highlights. NO gradients, NO ambient occlusion. 16:9 horizontal, 1920×1080, 24fps. Tone: conversational, relatable. Slow continuous virtual-camera motion, one move per beat.",
-    "environment_lock": "Pure white #FFFFFF background throughout — completely empty, no environment, no scenery, no shadows on the ground. Only props the character is actively interacting with appear in frame, rendered in the same cell-shaded cartoon style as the body.",
-    "beats": [
-        {
-            "timestamp": "00:00–00:05",
-            "category": "HERO",
-            "tag": "ADDRESS",
-            "visual_description": "Character stands in default contrapposto pose, looks directly at camera with default friendly face. Slowly raises right hand to shoulder height, palm open, as if asking a question. Holds for a beat, then lowers hand back toward pocket. Camera slowly pushes in 5%.",
-            "sfx": "soft fabric rustle",
-            "ambient": "near-silence",
-            "music": "warm lo-fi beat, ~80 BPM"
-        }
-    ],
-    "negative_prompt": "photorealistic, 3D render, anime face with full features, pupils inside eyes, white sclera visible, eyebrows, nose, ears visible, cheek lines, chin definition, lips, teeth in default smile, open mouth (unless beat specifies surprised state), inconsistent outline weight between face and body, sketchy linework, multiple primary characters, second figure (unless beat specifies), background scenery, walls, floor lines, ground shadows, gradient shading, soft shading, ambient occlusion, depth of field, watercolor, painterly style, character drift from STATE 1 reference DNA, text on screen, captions, UI elements, dialogue text, on-screen text, brand logos, watermarks. raised hand blur, finger detail drift, hoodie pocket deformation.",
-    "handoff": {
-        "pattern_name": "match-cut on character pose",
-        "match_frame": "Right hand fully lowered, returning to kangaroo pocket. Character weight shifts slightly to left leg.",
-        "transition": "Cross-dissolve 0.5s in editor"
+    "verdict": "PASS",
+    "overall_score": 87,
+    "word_count_analysis": {
+        "actual_words": 146,
+        "target_words": 137,
+        "variance_percentage": "+6.6%",
+        "is_within_tolerance": false
     },
-    "tts_script_lines": "[chuckle] Raise your hand if you've ever started a new routine, [short pause] and completely abandoned it by Tuesday. [pause] Yeah, same. [short pause] [exhale]"
+    "rubric_breakdown": {
+        "hook_cold_open": {
+            "score": 20,
+            "max": 20,
+            "notes": "Perfect Pattern C (Counterintuitive Claim) blended with Pattern A (Personal Empathy). Immediate hook, zero filler, strong credibility move."
+        },
+        "duplication_and_flow": {
+            "score": 19,
+            "max": 20,
+            "notes": "Tight linear progression. Each sentence advances the framework without looping. Minor pacing redundancy with 'Listen closely' right after 'Let the silence hang', but acceptable for vocal emphasis."
+        },
+        "retention_mechanics": {
+            "score": 13,
+            "max": 15,
+            "notes": "Strong early breadcrumb ('More on principle four...') and clear midway pattern interrupt ('Now, here’s where most people mess it up.'). Stakes escalation is present but could be slightly sharper for maximum retention."
+        },
+        "writing_dna_and_tone": {
+            "score": 18,
+            "max": 20,
+            "notes": "Excellent second-person cadence and friend-tone. Uses signature anchors ('Look,', 'Here’s the truth:'). Zero banned AI terms. Slightly misses the exact pivot catchphrases from the lexicon list, but functionally identical."
+        },
+        "spoken_viability": {
+            "score": 9,
+            "max": 10,
+            "notes": "Clean continuous prose optimized for TTS. Slightly over the target word count tolerance, which may compress pacing in short-form delivery."
+        },
+        "closing_and_cta": {
+            "score": 8,
+            "max": 15,
+            "notes": "Includes the mandatory subscribe CTA, but completely misses the required DNA closing structure (three short imperatives + identity-flip declarative). Jumps straight to the CTA."
+        }
+    },
+    "detected_banned_words": [],
+    "detected_duplications": [],
+    "critical_flaws": [
+        "Missing the mandatory DNA closing structure: requires three short imperatives summarizing the action, followed by an identity-flip declarative, before the subscribe CTA."
+    ],
+    "actionable_feedback": [
+        "Insert three punchy imperatives right before the CTA to match the DNA structure (e.g., 'Pause before you speak. Let them fill the silence. Ask the follow-up.').",
+        "Add an identity-flip line immediately after the imperatives to reframe the action (e.g., 'That’s not just listening—that’s leading the room.').",
+        "Keep the existing subscribe CTA as the final sentence; it will naturally follow the new closing structure.",
+        "Trim 5-8 words from the middle section to bring the total count within the ±5% tolerance for optimal short-form pacing."
+    ]
 }
