@@ -1,0 +1,44 @@
+services:
+  comfyui-flashhead:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: comfyui_flashhead_api
+    restart: unless-stopped
+    shm_size: '32g'
+    ipc: host
+    ports:
+      - "8191:8188"
+    volumes:
+      # Mount all ComfyUI models from host E:/Comfy_Data/models into container
+      - E:/Comfy_Data/models:/app/ComfyUI/models
+      # Preserve generated output and input assets on host
+      - E:/Comfy_Data/output:/app/ComfyUI/output
+      - E:/Comfy_Data/input:/app/ComfyUI/input
+      # Caching for HuggingFace, PyTorch, CUDA, & Triton kernel compilations
+      - huggingface_cache:/root/.cache/huggingface
+      - torch_cache:/root/.cache/torch
+      - nv_cache:/root/.nv
+      - triton_cache:/root/.triton
+    tmpfs:
+      # Intermediate ComfyUI generation frames written directly to RAM disk (0 disk latency)
+      - /app/ComfyUI/temp:exec,mode=777,size=8G
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu, utility, compute ]
+    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --fp16-intermediates
+    environment:
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --fp16-intermediates
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - CUDA_MODULE_LOADING=LAZY
+      - PYTHONUNBUFFERED=1
+
+volumes:
+  huggingface_cache:
+  torch_cache:
+  nv_cache:
+  triton_cache:

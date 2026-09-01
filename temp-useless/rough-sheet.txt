@@ -22,7 +22,7 @@ project 75 --- https://www.youtube.com/watch?v=UCP_be8pT50
 The Psychology of People Who Are Lazy but Ambitious
 
 
-echo micmic -- 
+echo micmic v3 flash pro -- 
 302sec -- 9sec -- 003 -- cache off
 238sec -- 9sec -- 004 -- cache on
 240sec -- 9sec -- 005 -- cache on 2nd run

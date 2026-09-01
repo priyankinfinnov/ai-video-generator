@@ -1,0 +1,52 @@
+{
+  "1": {
+    "inputs": {
+      "image": "ref_1.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Reference Image"
+    }
+  },
+  "2": {
+    "inputs": {
+      "audio": "aud_001.mp3"
+    },
+    "class_type": "LoadAudio",
+    "_meta": {
+      "title": "Load Voiceover Audio"
+    }
+  },
+  "3": {
+    "inputs": {
+      "model_type": "pro"
+    },
+    "class_type": "RunningHub SoulX-FlashHead Loader",
+    "_meta": {
+      "title": "FlashHead Model Loader (Pro)"
+    }
+  },
+  "4": {
+    "inputs": {
+      "pipeline": [
+        "3",
+        0
+      ],
+      "avatar_image": [
+        "1",
+        0
+      ],
+      "ref_audio": [
+        "2",
+        0
+      ],
+      "seed": 42,
+      "width": 512,
+      "height": 512
+    },
+    "class_type": "RunningHub SoulX-FlashHead Sampler",
+    "_meta": {
+      "title": "FlashHead Sampler (Pro)"
+    }
+  }
+}
