@@ -3,6 +3,7 @@ node_modules/
 
 # storage
 storage/assets/project*
+storage/benchmarks/minimax_h3_benchmark/*/*.mp4
 
 # Production build output
 build/
