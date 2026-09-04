@@ -436,6 +436,7 @@ export class PipelineService {
 
     const persona = project.persona;
     const generatedVideoChapters: Array<Record<string, unknown>> = [];
+    const partPromptGenSecMap = new Map<number, number>();
 
     if (persona && persona.videoPromptPath && fs.existsSync(persona.videoPromptPath)) {
       let videoPromptGuidelines = "";
@@ -466,9 +467,16 @@ export class PipelineService {
           })
           .join("\n\n");
         try {
+          const batchStartTime = Date.now();
           const batchChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
+          const batchDurationSec = (Date.now() - batchStartTime) / 1000;
+          const perPartGenSec = parseFloat((batchDurationSec / batchParts.length).toFixed(2));
+
           if (Array.isArray(batchChapters)) {
             generatedVideoChapters.push(...batchChapters);
+            for (const p of batchParts) {
+              partPromptGenSecMap.set(p.id, perPartGenSec);
+            }
           }
         } catch (err) {
           console.error(`[PipelineService]: Warning: generateVideoChapters failed for project ${projectId} (batch starting at index ${i}):`, err);
@@ -488,6 +496,7 @@ export class PipelineService {
 
       const hasVideoAsset = part.assets.some((a) => a.assetType === AssetType.VIDEO);
       if (!hasVideoAsset) {
+        const promptGenSec = chapterPromptStr ? (partPromptGenSecMap.get(part.id) ?? 0) : 0;
         await prisma.videoPartAsset.create({
           data: {
             projectId: projectId,
@@ -495,6 +504,7 @@ export class PipelineService {
             assetType: AssetType.VIDEO,
             prompt: chapterPromptStr || part.partText,
             desiredDuration: part.audioDuration ?? null,
+            promptGenSec: promptGenSec,
             status: PartAssetStatus.PENDING,
           },
         });

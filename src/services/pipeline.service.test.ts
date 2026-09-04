@@ -586,6 +586,7 @@ describe("PipelineService", () => {
           assetType: AssetType.VIDEO,
           prompt: JSON.stringify({ prompt: "Scene 1 visual" }),
           desiredDuration: 6.5,
+          promptGenSec: expect.any(Number),
           status: PartAssetStatus.PENDING,
         },
       });

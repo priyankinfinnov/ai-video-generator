@@ -235,12 +235,17 @@ export class WorkerDaemon {
       console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Generating image prompt for Asset ${assetNeedingPrompt.id} of Part ${assetNeedingPrompt.videoPartId} (Seq ${assetNeedingPrompt.videoPart.sequenceNumber}).`);
       try {
         await gpuCoordinator.ensurePhaseEnvironment("LLM");
+        const promptStartTime = Date.now();
         const prompt = await llmClient.generateImagePrompt(assetNeedingPrompt.videoPart.partText);
+        const promptGenSec = parseFloat(((Date.now() - promptStartTime) / 1000).toFixed(2));
         await prisma.videoPartAsset.update({
           where: { id: assetNeedingPrompt.id },
-          data: { prompt }
+          data: {
+            prompt,
+            promptGenSec
+          }
         });
-        console.log(`[WorkerDaemon]: ✅ [LLM COMPLETED] Generated image prompt for Asset ${assetNeedingPrompt.id}.`);
+        console.log(`[WorkerDaemon]: ✅ [LLM COMPLETED] Generated image prompt for Asset ${assetNeedingPrompt.id} in ${promptGenSec}s.`);
       } catch (err) {
         console.error(`[WorkerDaemon]: ❌ [LLM ERROR] Failed to generate image prompt for Asset ${assetNeedingPrompt.id}:`, err);
         // Mark asset status as FAILED and increment retry count so worker won't lock up

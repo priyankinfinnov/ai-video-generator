@@ -2,6 +2,7 @@ import { workerDaemon } from "./worker";
 import { prisma } from "../config/db";
 import { ttsClient } from "../services/ai/tts.client";
 import { imageGenClient } from "../services/ai/imagegen.client";
+import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 
@@ -158,6 +159,38 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(prisma.videoProject.update).toHaveBeenCalledWith({
       where: { id: 100 },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
+    });
+  });
+
+  it("should generate missing image prompt and save promptGenSec in LLM phase", async () => {
+    const mockAssetNeedingPrompt = {
+      id: 301,
+      videoPartId: 10,
+      assetType: AssetType.IMAGE,
+      prompt: null,
+      status: PartAssetStatus.PENDING,
+      retryCount: 0,
+      videoPart: {
+        id: 10,
+        sequenceNumber: 1,
+        partText: "Part text requiring image prompt",
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValueOnce(mockAssetNeedingPrompt);
+    (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockAssetNeedingPrompt);
+    (llmClient.generateImagePrompt as jest.Mock).mockResolvedValue("Part text requiring image prompt [Image Prompt]");
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(prisma.videoPartAsset.update).toHaveBeenCalledWith({
+      where: { id: 301 },
+      data: {
+        prompt: "Part text requiring image prompt [Image Prompt]",
+        promptGenSec: expect.any(Number),
+      },
     });
   });
 
