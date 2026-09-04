@@ -22,7 +22,7 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 * **Database**: PostgreSQL with Prisma ORM
 * **Storage**: Local directory for file assets (`storage/`)
 * **Local AI Models**:
-  * **LLM & ImageGen**: Locally hosted Lemonade Server or Omniroute router (`LLM_PROVIDER`, `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL` defaulting to `Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL`, `LEMONADE_API_URL`)
+  * **LLM & ImageGen**: Locally hosted Lemonade Server or Omniroute router (`LLM_PROVIDER`, `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL` defaulting to `Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-unsloth`, `LEMONADE_API_URL`)
   * **TTS**: Fish Speech S2 Pro server with PyTorch `--compile` acceleration (`TTS_API_URL`)
   * **VideoGen**: ComfyUI MiniMax H3 (`COMFYUI_API_URL`, `comfyui-minimax-h3/patch_turbo.py`, and `comfyui-minimax-h3/workflows/fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`)
   * **Talking Head**: ComfyUI SoulX FlashHead (`COMFYUI_FLASHHEAD_API_URL` and `comfyui-flashhead/workflows/flashhead_pro_workflow_api.json`)

@@ -12,11 +12,11 @@ A Node.js backend service that automates the multi-step pipeline for generating 
 ### Local Model Servers (Docker)
 
 #### Lemonade Server Setup
-LLM optimizations configuration for Lemonade Server (`user.Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL`):
+LLM optimizations configuration for Lemonade Server (`user.Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-unsloth`):
 
 ```json
 {
-    "model_name": "user.Qwen3.6-27B-MTP-GGUF-UD-Q5_K_XL",
+    "model_name": "user.Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-unsloth",
     "recipe": "llamacpp",
     "recipe_options": {
         "ctx_size": 32768,
