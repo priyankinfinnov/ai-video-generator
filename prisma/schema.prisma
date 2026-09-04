@@ -112,6 +112,7 @@ model ScriptIterationLog {
   verdict       String?
   score         Int?
   judgeFeedback String?
+  judgeGenSec   Float?
   createdAt     DateTime     @default(now())
 
   @@map("ScriptIterationLogs")

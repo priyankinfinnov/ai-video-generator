@@ -740,6 +740,7 @@ describe("PipelineService", () => {
           verdict: "PASS",
           score: 95,
           judgeFeedback: JSON.stringify({ verdict: "PASS", overall_score: 95 }),
+          judgeGenSec: expect.any(Number),
         },
       });
       expect(llmClient.splitScriptIntoChapters).toHaveBeenCalledWith("Initial high quality script about discipline. Subscribe for more.");
@@ -805,6 +806,7 @@ describe("PipelineService", () => {
           verdict: "REVISE",
           score: 70,
           judgeFeedback: expect.stringContaining("REVISE"),
+          judgeGenSec: expect.any(Number),
         },
       });
 
@@ -816,6 +818,7 @@ describe("PipelineService", () => {
           verdict: "PASS",
           score: 90,
           judgeFeedback: expect.stringContaining("PASS"),
+          judgeGenSec: expect.any(Number),
         },
       });
 

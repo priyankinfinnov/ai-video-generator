@@ -179,6 +179,7 @@ export class PipelineService {
         const topic = rawInputText || persona.topics.join(", ") || "General Topic";
 
         // Initial evaluation (Attempt 1)
+        const initialJudgeStart = Date.now();
         let judgeResult = await llmClient.evaluateScriptWithJudge({
           script: activeScript,
           judgePromptTemplate,
@@ -186,6 +187,7 @@ export class PipelineService {
           targetWordCount,
           writingDna,
         });
+        const initialJudgeGenSec = parseFloat(((Date.now() - initialJudgeStart) / 1000).toFixed(2));
 
         // Save Attempt 1 to ScriptIterationLog
         await prisma.scriptIterationLog.create({
@@ -196,6 +198,7 @@ export class PipelineService {
             verdict: typeof judgeResult.verdict === "string" ? judgeResult.verdict : null,
             score: typeof judgeResult.overall_score === "number" ? judgeResult.overall_score : null,
             judgeFeedback: JSON.stringify(judgeResult),
+            judgeGenSec: initialJudgeGenSec,
           },
         });
 
@@ -222,6 +225,7 @@ export class PipelineService {
             activeScript = improvedScript;
 
             // Re-evaluate with judge
+            const attemptJudgeStart = Date.now();
             judgeResult = await llmClient.evaluateScriptWithJudge({
               script: activeScript,
               judgePromptTemplate,
@@ -229,6 +233,7 @@ export class PipelineService {
               targetWordCount,
               writingDna,
             });
+            const attemptJudgeGenSec = parseFloat(((Date.now() - attemptJudgeStart) / 1000).toFixed(2));
 
             // Save improvement attempt to ScriptIterationLog (attemptNumber = attempt + 1)
             await prisma.scriptIterationLog.create({
@@ -239,6 +244,7 @@ export class PipelineService {
                 verdict: typeof judgeResult.verdict === "string" ? judgeResult.verdict : null,
                 score: typeof judgeResult.overall_score === "number" ? judgeResult.overall_score : null,
                 judgeFeedback: JSON.stringify(judgeResult),
+                judgeGenSec: attemptJudgeGenSec,
               },
             });
 
