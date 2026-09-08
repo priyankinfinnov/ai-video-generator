@@ -5,7 +5,7 @@ import { pipelineService } from "../services/pipeline.service";
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { personaId, rawInputText, generatedScript, roughLengthInMins, type, language, isPublished } = req.body as {
+      const { personaId, rawInputText, generatedScript, roughLengthInMins, type, language, isPublished, publishedLink } = req.body as {
         personaId?: number;
         rawInputText?: string;
         generatedScript?: string;
@@ -13,6 +13,7 @@ export class ProjectController {
         type?: ProjectType;
         language?: ProjectLanguage;
         isPublished?: boolean;
+        publishedLink?: string;
       };
 
       if (personaId === undefined || typeof personaId !== "number" || isNaN(personaId)) {
@@ -48,6 +49,11 @@ export class ProjectController {
         return;
       }
 
+      if (publishedLink !== undefined && (typeof publishedLink !== "string" || publishedLink.trim() === "")) {
+        res.status(400).json({ error: "Invalid field: publishedLink must be a non-empty string" });
+        return;
+      }
+
       const project = await pipelineService.createProject(
         personaId,
         hasRawInput ? rawInputText.trim() : undefined,
@@ -55,7 +61,8 @@ export class ProjectController {
         hasGeneratedScript ? generatedScript.trim() : undefined,
         type,
         language,
-        isPublished
+        isPublished,
+        publishedLink ? publishedLink.trim() : undefined
       );
       res.status(201).json({ project });
     } catch (error) {
@@ -90,6 +97,54 @@ export class ProjectController {
     } catch (error) {
       console.error("[ProjectController.getProjectDetails error]:", error);
       res.status(500).json({ error: "Failed to retrieve project details" });
+    }
+  }
+
+  async updateProject(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: "Invalid project ID" });
+        return;
+      }
+
+      const { isPublished, publishedLink } = req.body as {
+        isPublished?: boolean;
+        publishedLink?: string | null;
+      };
+
+      if (isPublished === undefined && publishedLink === undefined) {
+        res.status(400).json({ error: "At least one field (isPublished or publishedLink) must be provided" });
+        return;
+      }
+
+      if (isPublished !== undefined && typeof isPublished !== "boolean") {
+        res.status(400).json({ error: "Invalid field: isPublished must be a boolean" });
+        return;
+      }
+
+      if (publishedLink !== undefined && publishedLink !== null && typeof publishedLink !== "string") {
+        res.status(400).json({ error: "Invalid field: publishedLink must be a string or null" });
+        return;
+      }
+
+      const updatedProject = await pipelineService.updateProject(id, {
+        ...(isPublished !== undefined ? { isPublished } : {}),
+        ...(publishedLink !== undefined ? { publishedLink: publishedLink === null ? null : publishedLink.trim() } : {}),
+      });
+
+      res.status(200).json({ project: updatedProject });
+    } catch (error) {
+      console.error("[ProjectController.updateProject error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage.includes("not found")) {
+        res.status(404).json({ error: errorMessage });
+        return;
+      }
+      res.status(500).json({
+        error: "Failed to update video project",
+        message: errorMessage,
+      });
     }
   }
 }

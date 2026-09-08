@@ -92,6 +92,7 @@ erDiagram
         ProjectLanguage language
         VideoProjectStatus status
         Boolean isPublished
+        String publishedLink
         Float scriptGenSec
         Float partsSplittingSec
         Float ttsRewriteSec
@@ -175,6 +176,7 @@ Tracks video generation project lifecycle and aggregate execution telemetry.
 * **`language`** (Enum: `ENGLISH`, `GERMAN`, `SPANISH`): Project script language.
 * **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `COMPLETED` / `FAILED`).
 * **`isPublished`** (Boolean): Indicates whether the video project has been published (defaults to `false`).
+* **`publishedLink`** (String, Optional): External URL of the published video for future reference.
 * **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
 * **`totalAudioGenSec`, `totalVideoGenSec`** (Float, Optional): Aggregate audio and video synthesis metrics.
 * **`exportDirectory`** (String, Optional): Output directory path for exported files.

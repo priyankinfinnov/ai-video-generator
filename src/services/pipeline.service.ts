@@ -23,7 +23,8 @@ export class PipelineService {
     generatedScript?: string,
     type?: ProjectType,
     language?: ProjectLanguage,
-    isPublished?: boolean
+    isPublished?: boolean,
+    publishedLink?: string
   ): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
@@ -51,6 +52,7 @@ export class PipelineService {
         language: language ?? ProjectLanguage.ENGLISH,
         status: VideoProjectStatus.PENDING,
         isPublished: isPublished ?? false,
+        publishedLink: publishedLink ?? null,
       },
     });
   }
@@ -578,6 +580,29 @@ export class PipelineService {
     });
 
     return { project, parts };
+  }
+
+  /**
+   * Updates mutable fields on an existing video project (e.g. publication status and published link).
+   */
+  async updateProject(
+    projectId: number,
+    data: {
+      isPublished?: boolean;
+      publishedLink?: string | null;
+    }
+  ): Promise<VideoProject> {
+    const existingProject = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+    });
+    if (!existingProject) {
+      throw new Error(`Video project with ID ${projectId} not found`);
+    }
+
+    return await prisma.videoProject.update({
+      where: { id: projectId },
+      data,
+    });
   }
 }
 

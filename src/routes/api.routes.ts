@@ -22,5 +22,8 @@ router.post("/projects", (req, res, next) => {
 router.get("/projects/:id", (req, res, next) => {
   projectController.getProjectDetails(req, res).catch(next);
 });
+router.patch("/projects/:id", (req, res, next) => {
+  projectController.updateProject(req, res).catch(next);
+});
 
 export default router;

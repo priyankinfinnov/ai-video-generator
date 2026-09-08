@@ -37,6 +37,7 @@ model VideoProject {
   language            ProjectLanguage      @default(ENGLISH)
   status              VideoProjectStatus   @default(PENDING)
   isPublished         Boolean              @default(false)
+  publishedLink       String?
   scriptGenSec        Float?
   partsSplittingSec   Float?
   ttsRewriteSec       Float?

@@ -230,6 +230,7 @@ describe("PipelineService", () => {
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
           isPublished: false,
+          publishedLink: null,
         },
       });
 
@@ -380,6 +381,7 @@ describe("PipelineService", () => {
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
           isPublished: false,
+          publishedLink: null,
         },
       });
 
@@ -449,6 +451,7 @@ describe("PipelineService", () => {
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
           isPublished: false,
+          publishedLink: null,
         },
       });
 
@@ -927,6 +930,67 @@ describe("PipelineService", () => {
           status: PartAssetStatus.PENDING,
         },
       });
+    });
+  });
+
+  describe("createProject and updateProject with publishedLink", () => {
+    it("should pass publishedLink when creating project via createProject", async () => {
+      const mockPersona = { id: 1, name: "Test" };
+      const mockCreated = { id: 80, personaId: 1, publishedLink: "https://youtu.be/test1234" };
+
+      (prisma.persona.findUnique as jest.Mock).mockResolvedValue(mockPersona);
+      (prisma.videoProject.create as jest.Mock).mockResolvedValue(mockCreated);
+
+      const res = await pipelineService.createProject(
+        1,
+        "Custom raw input",
+        undefined,
+        undefined,
+        ProjectType.FULL_AI_GENERATED_VIDEO,
+        ProjectLanguage.ENGLISH,
+        true,
+        "https://youtu.be/test1234"
+      );
+
+      expect(prisma.videoProject.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          personaId: 1,
+          isPublished: true,
+          publishedLink: "https://youtu.be/test1234",
+        }),
+      });
+      expect(res).toEqual(mockCreated);
+    });
+
+    it("should update project with isPublished and publishedLink", async () => {
+      const existing = { id: 80, personaId: 1, isPublished: false, publishedLink: null };
+      const updated = { id: 80, personaId: 1, isPublished: true, publishedLink: "https://youtube.com/watch?v=xyz" };
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(existing);
+      (prisma.videoProject.update as jest.Mock).mockResolvedValue(updated);
+
+      const res = await pipelineService.updateProject(80, {
+        isPublished: true,
+        publishedLink: "https://youtube.com/watch?v=xyz",
+      });
+
+      expect(prisma.videoProject.findUnique).toHaveBeenCalledWith({ where: { id: 80 } });
+      expect(prisma.videoProject.update).toHaveBeenCalledWith({
+        where: { id: 80 },
+        data: {
+          isPublished: true,
+          publishedLink: "https://youtube.com/watch?v=xyz",
+        },
+      });
+      expect(res).toEqual(updated);
+    });
+
+    it("should throw error if project to update does not exist", async () => {
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(
+        pipelineService.updateProject(999, { publishedLink: "https://youtube.com" })
+      ).rejects.toThrow("Video project with ID 999 not found");
     });
   });
 });
