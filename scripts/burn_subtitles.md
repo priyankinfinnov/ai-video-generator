@@ -1,0 +1,50 @@
+# YouTube-Style Video Subtitle Burner CLI
+
+Full feature documentation, styling presets, programmatic API reference, and architecture details are documented in:
+
+👉 **[Subtitle Burner Documentation (`src/utils/subtitleBurner.md`)](file:///e:/Video%20creation/src/utils/subtitleBurner.md)**
+
+---
+
+## Quick Reference
+
+### Command Syntax
+
+```bash
+# Auto-transcribe video & burn dynamic word-highlight subtitles:
+npx tsx scripts/burn_subtitles.ts <path-to-video> [options]
+```
+
+### Popular Examples
+
+```bash
+# 1. YouTube boxed style with vibrant yellow highlight (recommended):
+npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video.mp4" --style youtube-box --highlight-color yellow
+
+# 2. Force fresh Whisper re-transcription (ignores existing .ass/.srt files):
+npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video.mp4" --style youtube-box --highlight-color yellow --force
+
+# 3. Electric green highlight with punchy TikTok style:
+npx tsx scripts/burn_subtitles.ts "video.mp4" --style tiktok --highlight-color green
+
+# 4. Burn using existing subtitle file (skips Whisper):
+npx tsx scripts/burn_subtitles.ts "video.mp4" --subtitles "subtitles.srt"
+
+# 5. Burn static subtitles without per-word highlight:
+npx tsx scripts/burn_subtitles.ts "video.mp4" --no-highlight --style youtube-box
+```
+
+### Summary of CLI Options
+
+| Flag | Shorthand | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `--subtitles` | `-s` | Path to existing `.srt`, `.ass`, or `.vtt` file. | Auto-transcribes with Whisper if omitted |
+| `--output` | `-o` | Custom output path for subtitled video. | `<basename>_subtitled.<ext>` in same folder |
+| `--style` | | Style preset: `youtube`, `youtube-box`, `yellow`, `tiktok`, `classic`. | `youtube` |
+| `--highlight-color`| | Spoken word highlight: `yellow`, `green`, `cyan`, `orange`, `pink`, `#RRGGBB`. | `yellow` |
+| `--force` | `-f` | Force re-transcription with Whisper even if `.ass`/`.srt` exists. | `false` |
+| `--highlight` | | Enable dynamic per-word highlighting. | `true` |
+| `--no-highlight` | | Disable dynamic word highlighting (static cues). | `false` |
+| `--font-size` | | Override font size. | `22` (SRT) / `48` (ASS) |
+| `--font-name` | | Override font family name. | `Arial` |
+| `--model` | | Whisper ONNX model for transcription. | `Xenova/whisper-tiny` |

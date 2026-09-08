@@ -16,7 +16,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "monitor:perf": "powershell -ExecutionPolicy Bypass -File ./scripts/performance/monitor_performance.ps1",
     "analyze:perf": "tsx scripts/performance/analyze_performance.ts",
-    "clean:logs": "powershell -Command \"Remove-Item -Path storage/logs/* -Force -ErrorAction SilentlyContinue\""
+    "clean:logs": "powershell -Command \"Remove-Item -Path storage/logs/* -Force -ErrorAction SilentlyContinue\"",
+    "subtitles:burn": "tsx scripts/burn_subtitles.ts"
   },
   "keywords": [],
   "author": "",

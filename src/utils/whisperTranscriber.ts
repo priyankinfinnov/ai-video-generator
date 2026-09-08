@@ -22,6 +22,8 @@ export interface AudioTranscriptionResult {
 
 export interface WhisperTimestampOptions {
   modelName?: string;
+  chunkLengthS?: number;
+  strideLengthS?: number;
 }
 
 /**
@@ -79,7 +81,7 @@ export async function getTranscriberPipeline(modelName: string = "Xenova/whisper
  */
 export async function convertTo16kHzWav(inputPath: string, outputPath: string): Promise<void> {
   const resolvedFfmpeg = (ffmpegPath as unknown as string) || config.FFMPEG_PATH || "ffmpeg";
-  const args = ["-y", "-i", inputPath, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", outputPath];
+  const args = ["-y", "-i", inputPath, "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", outputPath];
   await execFileAsync(resolvedFfmpeg, args);
 }
 
@@ -133,13 +135,15 @@ export async function extractWordTimestamps(
     // Step 2: Read audio as Float32 array
     const audioData = readWavAudioAsFloat32(tempWavPath);
 
-    // Step 3: Run native ONNX Whisper ASR pipeline with word-level timestamps
+    // Step 3: Run native ONNX Whisper ASR pipeline with word-level timestamps and chunking for long audio
     const transcriber = await getTranscriberPipeline(modelName);
     const output = (await transcriber(audioData as unknown as Float32Array, {
       return_timestamps: "word",
+      chunk_length_s: options?.chunkLengthS ?? 30,
+      stride_length_s: options?.strideLengthS ?? 0,
     })) as { text?: string; chunks?: Array<{ text?: string; timestamp?: [number, number] }> };
 
-    const words: WordTimestamp[] = [];
+    const rawWords: WordTimestamp[] = [];
     const chunks = output.chunks || [];
 
     for (const chunk of chunks) {
@@ -151,21 +155,49 @@ export async function extractWordTimestamps(
 
       if (Array.isArray(chunk.timestamp)) {
         if (typeof chunk.timestamp[0] === "number") {
-          start = chunk.timestamp[0];
+          start = Math.max(0, chunk.timestamp[0]);
         }
         if (typeof chunk.timestamp[1] === "number") {
-          end = chunk.timestamp[1];
+          end = Math.max(start, chunk.timestamp[1]);
         } else {
-          end = start;
+          end = start + 0.2;
         }
       }
 
-      words.push({
+      rawWords.push({
         word: wordText,
         start: Math.round(start * 100) / 100,
         end: Math.round(end * 100) / 100,
         probability: 1.0,
       });
+    }
+
+    // Sort words strictly by start time (and end time as secondary tie-breaker)
+    rawWords.sort((a, b) => a.start - b.start || a.end - b.end);
+
+    // Filter duplicates/hallucination loops and guarantee strictly non-decreasing monotonic timestamps
+    const words: WordTimestamp[] = [];
+    let lastStart = 0;
+    let lastWordText = "";
+    for (const w of rawWords) {
+      const text = (w.word || "").trim();
+      if (!text) continue;
+
+      // Filter out rapid duplicate token hallucinations (same word at exact same timestamp)
+      if (text.toLowerCase() === lastWordText.toLowerCase() && Math.abs(w.start - lastStart) < 0.05) {
+        continue;
+      }
+
+      const wordStart = Math.max(lastStart, w.start);
+      const wordEnd = Math.max(wordStart + 0.05, w.end);
+      words.push({
+        word: text,
+        start: Math.round(wordStart * 100) / 100,
+        end: Math.round(wordEnd * 100) / 100,
+        probability: w.probability ?? 1.0,
+      });
+      lastStart = wordStart;
+      lastWordText = text;
     }
 
     return {
