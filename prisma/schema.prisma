@@ -36,6 +36,7 @@ model VideoProject {
   type                ProjectType          @default(FULL_AI_GENERATED_VIDEO)
   language            ProjectLanguage      @default(ENGLISH)
   status              VideoProjectStatus   @default(PENDING)
+  isPublished         Boolean              @default(false)
   scriptGenSec        Float?
   partsSplittingSec   Float?
   ttsRewriteSec       Float?

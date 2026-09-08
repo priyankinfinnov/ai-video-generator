@@ -229,6 +229,7 @@ describe("PipelineService", () => {
           type: ProjectType.FULL_AI_GENERATED_VIDEO,
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
+          isPublished: false,
         },
       });
 
@@ -378,6 +379,7 @@ describe("PipelineService", () => {
           type: ProjectType.FULL_AI_GENERATED_VIDEO,
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
+          isPublished: false,
         },
       });
 
@@ -446,6 +448,7 @@ describe("PipelineService", () => {
           type: ProjectType.FULL_AI_GENERATED_VIDEO,
           language: ProjectLanguage.ENGLISH,
           status: VideoProjectStatus.PENDING,
+          isPublished: false,
         },
       });
 

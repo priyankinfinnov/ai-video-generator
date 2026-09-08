@@ -5,13 +5,14 @@ import { pipelineService } from "../services/pipeline.service";
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { personaId, rawInputText, generatedScript, roughLengthInMins, type, language } = req.body as {
+      const { personaId, rawInputText, generatedScript, roughLengthInMins, type, language, isPublished } = req.body as {
         personaId?: number;
         rawInputText?: string;
         generatedScript?: string;
         roughLengthInMins?: number;
         type?: ProjectType;
         language?: ProjectLanguage;
+        isPublished?: boolean;
       };
 
       if (personaId === undefined || typeof personaId !== "number" || isNaN(personaId)) {
@@ -42,13 +43,19 @@ export class ProjectController {
         return;
       }
 
+      if (isPublished !== undefined && typeof isPublished !== "boolean") {
+        res.status(400).json({ error: "Invalid field: isPublished must be a boolean" });
+        return;
+      }
+
       const project = await pipelineService.createProject(
         personaId,
         hasRawInput ? rawInputText.trim() : undefined,
         roughLengthInMins,
         hasGeneratedScript ? generatedScript.trim() : undefined,
         type,
-        language
+        language,
+        isPublished
       );
       res.status(201).json({ project });
     } catch (error) {

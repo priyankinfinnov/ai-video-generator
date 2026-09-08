@@ -22,7 +22,8 @@ export class PipelineService {
     roughLengthInMins?: number,
     generatedScript?: string,
     type?: ProjectType,
-    language?: ProjectLanguage
+    language?: ProjectLanguage,
+    isPublished?: boolean
   ): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
@@ -49,6 +50,7 @@ export class PipelineService {
         type: type ?? ProjectType.FULL_AI_GENERATED_VIDEO,
         language: language ?? ProjectLanguage.ENGLISH,
         status: VideoProjectStatus.PENDING,
+        isPublished: isPublished ?? false,
       },
     });
   }

@@ -43,7 +43,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined, undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined, undefined, undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -60,13 +60,14 @@ describe("ProjectController", () => {
         rawInputText: null,
         generatedScript: "Custom pre-written script lines.",
         status: "PENDING",
+        isPublished: false,
       };
 
       (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.", undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.", undefined, undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -86,13 +87,14 @@ describe("ProjectController", () => {
         generatedScript: "Pre-written script content.",
         roughLengthInMins: 2,
         status: "PENDING",
+        isPublished: false,
       };
 
       (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.", undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.", undefined, undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -112,13 +114,14 @@ describe("ProjectController", () => {
         type: "AUDIOBOOK",
         language: "GERMAN",
         status: "PENDING",
+        isPublished: false,
       };
 
       (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Audiobook chapter idea", undefined, undefined, "AUDIOBOOK", "GERMAN");
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Audiobook chapter idea", undefined, undefined, "AUDIOBOOK", "GERMAN", undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -136,15 +139,55 @@ describe("ProjectController", () => {
         rawInputText: "Talking head intro",
         type: ProjectType.TALKING_HEAD_VIDEO,
         status: "PENDING",
+        isPublished: false,
       };
 
       (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Talking head intro", undefined, undefined, ProjectType.TALKING_HEAD_VIDEO, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Talking head intro", undefined, undefined, ProjectType.TALKING_HEAD_VIDEO, undefined, undefined);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
+    });
+
+    it("should successfully create project with isPublished set to true", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "Publish ready video",
+        isPublished: true,
+      };
+
+      const mockProject = {
+        id: 15,
+        personaId: 1,
+        rawInputText: "Publish ready video",
+        status: "PENDING",
+        isPublished: true,
+      };
+
+      (pipelineService.createProject as jest.Mock).mockResolvedValue(mockProject);
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Publish ready video", undefined, undefined, undefined, undefined, true);
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
+    });
+
+    it("should return 400 if invalid isPublished is provided", async () => {
+      mockRequest.body = {
+        personaId: 1,
+        rawInputText: "AI video",
+        isPublished: "yes",
+      };
+
+      await projectController.createProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: isPublished must be a boolean",
+      });
     });
 
     it("should return 400 if invalid type is provided", async () => {

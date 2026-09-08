@@ -91,6 +91,7 @@ erDiagram
         ProjectType type
         ProjectLanguage language
         VideoProjectStatus status
+        Boolean isPublished
         Float scriptGenSec
         Float partsSplittingSec
         Float ttsRewriteSec
@@ -173,6 +174,7 @@ Tracks video generation project lifecycle and aggregate execution telemetry.
 * **`type`** (Enum: `FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`): Project variant.
 * **`language`** (Enum: `ENGLISH`, `GERMAN`, `SPANISH`): Project script language.
 * **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `COMPLETED` / `FAILED`).
+* **`isPublished`** (Boolean): Indicates whether the video project has been published (defaults to `false`).
 * **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
 * **`totalAudioGenSec`, `totalVideoGenSec`** (Float, Optional): Aggregate audio and video synthesis metrics.
 * **`exportDirectory`** (String, Optional): Output directory path for exported files.
