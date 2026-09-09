@@ -163,7 +163,7 @@ def main():
         ov = next((o for o in overlays if o["in"] <= a + 1e-6 and b <= o["out"] + 1e-6), None)
         sp_ = next((s for s in splits if s["in"] <= a + 1e-6 and a < s["out"] - 1e-6), None)
 
-        common_vf = f"scale={W}:{H}:force_original_aspect_ratio=disable,fps={FPS},tpad=stop_mode=clone:stop_duration=1,format=yuv420p"
+        common_vf = f"scale=w={W}:h={H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,fps={FPS},tpad=stop_mode=clone:stop_duration=1,format=yuv420p"
 
         if sp_:
             off = a - sp_["in"]
@@ -196,7 +196,7 @@ def main():
         elif ov:
             off = a - ov["in"]
             kind = f"master+overlay:{ov['id']} @+{off:.2f}s"
-            fc = (f"[0:v]scale={W}:{H},fps={FPS},format=yuv420p[bg];"
+            fc = (f"[0:v]scale=w={W}:h={H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,fps={FPS},format=yuv420p[bg];"
                   f"[1:v]scale={W}:{H},fps={FPS}[ov];"
                   f"[bg][ov]overlay=0:0:format=auto,"
                   f"tpad=stop_mode=clone:stop_duration=1,format=yuv420p[v]")

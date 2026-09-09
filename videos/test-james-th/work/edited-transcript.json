@@ -1,0 +1,801 @@
+{
+  "project": "videos/test-james-th",
+  "master": "output/master-tight-h264.mp4",
+  "words": [
+    {
+      "text": "What",
+      "start": 96,
+      "end": 256
+    },
+    {
+      "text": "if",
+      "start": 256,
+      "end": 304
+    },
+    {
+      "text": "I",
+      "start": 416,
+      "end": 464
+    },
+    {
+      "text": "told",
+      "start": 577,
+      "end": 993
+    },
+    {
+      "text": "you",
+      "start": 993,
+      "end": 1154
+    },
+    {
+      "text": "the",
+      "start": 1234,
+      "end": 1298
+    },
+    {
+      "text": "most",
+      "start": 1298,
+      "end": 1570
+    },
+    {
+      "text": "magnetic",
+      "start": 1619,
+      "end": 2420
+    },
+    {
+      "text": "person",
+      "start": 2500,
+      "end": 2885
+    },
+    {
+      "text": "in",
+      "start": 2997,
+      "end": 3045
+    },
+    {
+      "text": "the",
+      "start": 3141,
+      "end": 3222
+    },
+    {
+      "text": "room",
+      "start": 3318,
+      "end": 3654
+    },
+    {
+      "text": "is",
+      "start": 3799,
+      "end": 3847
+    },
+    {
+      "text": "usually",
+      "start": 4103,
+      "end": 4568
+    },
+    {
+      "text": "the",
+      "start": 4600,
+      "end": 4680
+    },
+    {
+      "text": "one",
+      "start": 4760,
+      "end": 4889
+    },
+    {
+      "text": "saying",
+      "start": 5001,
+      "end": 5354
+    },
+    {
+      "text": "the",
+      "start": 5482,
+      "end": 5674
+    },
+    {
+      "text": "least?",
+      "start": 5706,
+      "end": 6027
+    },
+    {
+      "text": "Look,",
+      "start": 6267,
+      "end": 6460
+    },
+    {
+      "text": "I",
+      "start": 6604,
+      "end": 6636
+    },
+    {
+      "text": "used",
+      "start": 6748,
+      "end": 6876
+    },
+    {
+      "text": "to",
+      "start": 6908,
+      "end": 7005
+    },
+    {
+      "text": "do",
+      "start": 7005,
+      "end": 7133
+    },
+    {
+      "text": "the",
+      "start": 7165,
+      "end": 7325
+    },
+    {
+      "text": "exact",
+      "start": 7325,
+      "end": 7870
+    },
+    {
+      "text": "opposite.",
+      "start": 8031,
+      "end": 8415
+    },
+    {
+      "text": "I'd",
+      "start": 8592,
+      "end": 8656
+    },
+    {
+      "text": "talk",
+      "start": 8688,
+      "end": 8944
+    },
+    {
+      "text": "too",
+      "start": 9008,
+      "end": 9169
+    },
+    {
+      "text": "much,",
+      "start": 9169,
+      "end": 9377
+    },
+    {
+      "text": "fill",
+      "start": 9634,
+      "end": 9842
+    },
+    {
+      "text": "every",
+      "start": 9954,
+      "end": 10179
+    },
+    {
+      "text": "pause,",
+      "start": 10211,
+      "end": 10579
+    },
+    {
+      "text": "and",
+      "start": 10692,
+      "end": 10756
+    },
+    {
+      "text": "watch",
+      "start": 10836,
+      "end": 11028
+    },
+    {
+      "text": "people",
+      "start": 11092,
+      "end": 11381
+    },
+    {
+      "text": "search",
+      "start": 11413,
+      "end": 11782
+    },
+    {
+      "text": "for",
+      "start": 11878,
+      "end": 11974
+    },
+    {
+      "text": "the",
+      "start": 11974,
+      "end": 12118
+    },
+    {
+      "text": "exit.",
+      "start": 12198,
+      "end": 12503
+    },
+    {
+      "text": "Here's",
+      "start": 12615,
+      "end": 12936
+    },
+    {
+      "text": "the",
+      "start": 13000,
+      "end": 13048
+    },
+    {
+      "text": "truth:",
+      "start": 13096,
+      "end": 13465
+    },
+    {
+      "text": "weight",
+      "start": 13962,
+      "end": 14346
+    },
+    {
+      "text": "doesn't",
+      "start": 14363,
+      "end": 14699
+    },
+    {
+      "text": "come",
+      "start": 14699,
+      "end": 14972
+    },
+    {
+      "text": "from",
+      "start": 15084,
+      "end": 15228
+    },
+    {
+      "text": "being",
+      "start": 15260,
+      "end": 15469
+    },
+    {
+      "text": "louder;",
+      "start": 15661,
+      "end": 16110
+    },
+    {
+      "text": "it",
+      "start": 16527,
+      "end": 16575
+    },
+    {
+      "text": "comes",
+      "start": 16623,
+      "end": 16991
+    },
+    {
+      "text": "from",
+      "start": 17024,
+      "end": 17168
+    },
+    {
+      "text": "knowing",
+      "start": 17264,
+      "end": 17553
+    },
+    {
+      "text": "when",
+      "start": 17665,
+      "end": 17793
+    },
+    {
+      "text": "to",
+      "start": 17905,
+      "end": 18033
+    },
+    {
+      "text": "shut",
+      "start": 18049,
+      "end": 18386
+    },
+    {
+      "text": "up.",
+      "start": 18450,
+      "end": 18611
+    },
+    {
+      "text": "Real",
+      "start": 18787,
+      "end": 18979
+    },
+    {
+      "text": "connection",
+      "start": 19027,
+      "end": 19556
+    },
+    {
+      "text": "isn't",
+      "start": 19893,
+      "end": 20133
+    },
+    {
+      "text": "about",
+      "start": 20230,
+      "end": 20566
+    },
+    {
+      "text": "addition;",
+      "start": 20566,
+      "end": 21079
+    },
+    {
+      "text": "it's",
+      "start": 21336,
+      "end": 21464
+    },
+    {
+      "text": "about",
+      "start": 21512,
+      "end": 21784
+    },
+    {
+      "text": "subtraction.",
+      "start": 21849,
+      "end": 22762
+    },
+    {
+      "text": "More",
+      "start": 23195,
+      "end": 23612
+    },
+    {
+      "text": "on",
+      "start": 23740,
+      "end": 23804
+    },
+    {
+      "text": "Principle",
+      "start": 23916,
+      "end": 24462
+    },
+    {
+      "text": "4",
+      "start": 24462,
+      "end": 24750
+    },
+    {
+      "text": "in",
+      "start": 24862,
+      "end": 24910
+    },
+    {
+      "text": "a",
+      "start": 24958,
+      "end": 24974
+    },
+    {
+      "text": "minute",
+      "start": 24974,
+      "end": 25343
+    },
+    {
+      "text": "because",
+      "start": 25343,
+      "end": 25664
+    },
+    {
+      "text": "if",
+      "start": 25664,
+      "end": 25760
+    },
+    {
+      "text": "you",
+      "start": 25760,
+      "end": 25856
+    },
+    {
+      "text": "skip",
+      "start": 25856,
+      "end": 26305
+    },
+    {
+      "text": "it,",
+      "start": 26305,
+      "end": 26369
+    },
+    {
+      "text": "the",
+      "start": 26545,
+      "end": 26706
+    },
+    {
+      "text": "rest",
+      "start": 26706,
+      "end": 27026
+    },
+    {
+      "text": "won't",
+      "start": 27026,
+      "end": 27267
+    },
+    {
+      "text": "matter.",
+      "start": 27267,
+      "end": 27619
+    },
+    {
+      "text": "So",
+      "start": 27764,
+      "end": 27924
+    },
+    {
+      "text": "how",
+      "start": 27924,
+      "end": 28084
+    },
+    {
+      "text": "do",
+      "start": 28084,
+      "end": 28148
+    },
+    {
+      "text": "you",
+      "start": 28148,
+      "end": 28309
+    },
+    {
+      "text": "get",
+      "start": 28309,
+      "end": 28485
+    },
+    {
+      "text": "them",
+      "start": 28485,
+      "end": 28645
+    },
+    {
+      "text": "to",
+      "start": 28645,
+      "end": 28742
+    },
+    {
+      "text": "lean",
+      "start": 28966,
+      "end": 29255
+    },
+    {
+      "text": "in",
+      "start": 29351,
+      "end": 29415
+    },
+    {
+      "text": "instantly?",
+      "start": 29671,
+      "end": 30136
+    },
+    {
+      "text": "You",
+      "start": 30329,
+      "end": 30409
+    },
+    {
+      "text": "start",
+      "start": 30409,
+      "end": 30681
+    },
+    {
+      "text": "with",
+      "start": 30713,
+      "end": 30825
+    },
+    {
+      "text": "Phrase",
+      "start": 30874,
+      "end": 31098
+    },
+    {
+      "text": "#1:",
+      "start": 31515,
+      "end": 31659
+    },
+    {
+      "text": "Tell",
+      "start": 32076,
+      "end": 32269
+    },
+    {
+      "text": "me",
+      "start": 32269,
+      "end": 32429
+    },
+    {
+      "text": "more",
+      "start": 32429,
+      "end": 32686
+    },
+    {
+      "text": "about",
+      "start": 32798,
+      "end": 33103
+    },
+    {
+      "text": "that.",
+      "start": 33135,
+      "end": 33312
+    },
+    {
+      "text": "It",
+      "start": 33761,
+      "end": 33922
+    },
+    {
+      "text": "flips",
+      "start": 33922,
+      "end": 34275
+    },
+    {
+      "text": "the",
+      "start": 34323,
+      "end": 34403
+    },
+    {
+      "text": "script.",
+      "start": 34403,
+      "end": 34868
+    },
+    {
+      "text": "They",
+      "start": 35205,
+      "end": 35382
+    },
+    {
+      "text": "talk,",
+      "start": 35382,
+      "end": 35847
+    },
+    {
+      "text": "you",
+      "start": 36104,
+      "end": 36216
+    },
+    {
+      "text": "listen,",
+      "start": 36329,
+      "end": 36634
+    },
+    {
+      "text": "and",
+      "start": 36826,
+      "end": 36890
+    },
+    {
+      "text": "suddenly",
+      "start": 36987,
+      "end": 37436
+    },
+    {
+      "text": "you",
+      "start": 37548,
+      "end": 37677
+    },
+    {
+      "text": "hold",
+      "start": 37709,
+      "end": 38126
+    },
+    {
+      "text": "the",
+      "start": 38126,
+      "end": 38271
+    },
+    {
+      "text": "attention.",
+      "start": 38271,
+      "end": 38800
+    },
+    {
+      "text": "Now,",
+      "start": 38913,
+      "end": 39025
+    },
+    {
+      "text": "here's",
+      "start": 39378,
+      "end": 39635
+    },
+    {
+      "text": "where",
+      "start": 39635,
+      "end": 39859
+    },
+    {
+      "text": "most",
+      "start": 39859,
+      "end": 40116
+    },
+    {
+      "text": "people",
+      "start": 40116,
+      "end": 40485
+    },
+    {
+      "text": "mess",
+      "start": 40517,
+      "end": 40822
+    },
+    {
+      "text": "it",
+      "start": 40822,
+      "end": 40919
+    },
+    {
+      "text": "up.",
+      "start": 40919,
+      "end": 41079
+    },
+    {
+      "text": "They",
+      "start": 41480,
+      "end": 41705
+    },
+    {
+      "text": "jump",
+      "start": 41705,
+      "end": 42026
+    },
+    {
+      "text": "right",
+      "start": 42026,
+      "end": 42202
+    },
+    {
+      "text": "back",
+      "start": 42267,
+      "end": 42539
+    },
+    {
+      "text": "in.",
+      "start": 42588,
+      "end": 42652
+    },
+    {
+      "text": "Don't",
+      "start": 42844,
+      "end": 43165
+    },
+    {
+      "text": "do",
+      "start": 43165,
+      "end": 43374
+    },
+    {
+      "text": "that.",
+      "start": 43406,
+      "end": 43695
+    },
+    {
+      "text": "Let",
+      "start": 43968,
+      "end": 44273
+    },
+    {
+      "text": "the",
+      "start": 44273,
+      "end": 44353
+    },
+    {
+      "text": "silence",
+      "start": 44353,
+      "end": 45091
+    },
+    {
+      "text": "hang.",
+      "start": 45155,
+      "end": 45460
+    },
+    {
+      "text": "Listen",
+      "start": 45637,
+      "end": 45861
+    },
+    {
+      "text": "closely.",
+      "start": 45894,
+      "end": 46423
+    },
+    {
+      "text": "Ask",
+      "start": 46776,
+      "end": 47017
+    },
+    {
+      "text": "the",
+      "start": 47017,
+      "end": 47065
+    },
+    {
+      "text": "follow-up.",
+      "start": 47097,
+      "end": 47659
+    },
+    {
+      "text": "You",
+      "start": 48124,
+      "end": 48269
+    },
+    {
+      "text": "just",
+      "start": 48285,
+      "end": 48542
+    },
+    {
+      "text": "stopped",
+      "start": 48542,
+      "end": 48943
+    },
+    {
+      "text": "chasing",
+      "start": 48943,
+      "end": 49312
+    },
+    {
+      "text": "approval",
+      "start": 49360,
+      "end": 49825
+    },
+    {
+      "text": "and",
+      "start": 49825,
+      "end": 49970
+    },
+    {
+      "text": "started",
+      "start": 49970,
+      "end": 50355
+    },
+    {
+      "text": "commanding",
+      "start": 50387,
+      "end": 50933
+    },
+    {
+      "text": "it.",
+      "start": 51013,
+      "end": 51077
+    },
+    {
+      "text": "Hit",
+      "start": 51430,
+      "end": 51607
+    },
+    {
+      "text": "subscribe",
+      "start": 51607,
+      "end": 52393
+    },
+    {
+      "text": "to",
+      "start": 52393,
+      "end": 52554
+    },
+    {
+      "text": "keep",
+      "start": 52554,
+      "end": 52778
+    },
+    {
+      "text": "building",
+      "start": 52858,
+      "end": 53147
+    },
+    {
+      "text": "better",
+      "start": 53260,
+      "end": 53484
+    },
+    {
+      "text": "habits",
+      "start": 53500,
+      "end": 53918
+    },
+    {
+      "text": "with",
+      "start": 53918,
+      "end": 54094
+    },
+    {
+      "text": "us.",
+      "start": 54142,
+      "end": 54287
+    }
+  ]
+}

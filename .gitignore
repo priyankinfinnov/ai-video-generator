@@ -5,6 +5,19 @@ node_modules/
 storage/assets/project*
 storage/benchmarks/minimax_h3_benchmark/*/*.mp4
 
+# videos
+videos/*/output/*
+videos/*/work/audio/*
+videos/*/work/editor/*.mp4
+videos/*/work/editor/*.png
+videos/*/work/render/*
+
+#remotion
+remotion/out/*.png
+remotion/out/*.mp4
+
+tools/__pycache__*
+
 # Production build output
 build/
 .dist/

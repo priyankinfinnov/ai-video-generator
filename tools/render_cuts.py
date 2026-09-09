@@ -78,7 +78,7 @@ def video_duration(path: Path) -> float:
 def render_audio_segment(src: Path, start: float, dur: float, out: Path) -> None:
     """Raw audio cut to a SAMPLE-EXACT length matching the segment's video."""
     n = round(dur * SR)
-    fades = (f"atrim=end_sample={n},"
+    fades = (f"aresample={SR},atrim=end_sample={n},"
              f"afade=t=in:d=0.01,afade=t=out:st={max(n / SR - 0.01, 0):.4f}:d=0.01")
     cmd = ["ffmpeg", "-y", "-loglevel", "error",
            "-ss", f"{start:.3f}", "-t", f"{dur + 0.2:.3f}", "-i", str(src),

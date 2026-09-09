@@ -1,0 +1,77 @@
+{
+  "master": "videos/test-james-th/output/master-tight-h264.mp4",
+  "master_fps": 25,
+  "remotion_out": "remotion/out",
+  "shots": [
+    {
+      "id": "P1MagneticParadox",
+      "type": "cutaway",
+      "master_in_s": 1.234,
+      "master_out_s": 6.027,
+      "cue": "the most magnetic person in the room is usually the one saying the least?"
+    },
+    {
+      "id": "P2ChatterTrap",
+      "type": "cutaway",
+      "master_in_s": 8.592,
+      "master_out_s": 12.503,
+      "cue": "I'd talk too much, fill every pause, and watch people search for the exit."
+    },
+    {
+      "id": "P3WeightOfSilence",
+      "type": "cutaway",
+      "master_in_s": 13.962,
+      "master_out_s": 18.611,
+      "cue": "weight doesn't come from being louder; it comes from knowing when to shut up."
+    },
+    {
+      "id": "P4SubtractionFormula",
+      "type": "cutaway",
+      "master_in_s": 18.787,
+      "master_out_s": 22.762,
+      "cue": "Real connection isn't about addition; it's about subtraction."
+    },
+    {
+      "id": "P5Principle4Tease",
+      "type": "cutaway",
+      "master_in_s": 23.195,
+      "master_out_s": 27.619,
+      "cue": "More on Principle 4 in a minute because if you skip it, the rest won't matter."
+    },
+    {
+      "id": "P6LeanInQuestion",
+      "type": "cutaway",
+      "master_in_s": 27.764,
+      "master_out_s": 30.136,
+      "cue": "So how do you get them to lean in instantly?"
+    },
+    {
+      "id": "P7Phrase1Flip",
+      "type": "cutaway",
+      "master_in_s": 30.329,
+      "master_out_s": 38.8,
+      "cue": "You start with Phrase #1: Tell me more about that. It flips the script. They talk, you listen, and suddenly you hold the attention."
+    },
+    {
+      "id": "P8SilenceHang",
+      "type": "cutaway",
+      "master_in_s": 38.913,
+      "master_out_s": 45.46,
+      "cue": "Now, here's where most people mess it up. They jump right back in. Don't do that. Let the silence hang."
+    },
+    {
+      "id": "P9CommandAndSubscribe",
+      "type": "cutaway",
+      "master_in_s": 45.637,
+      "master_out_s": 54.287,
+      "cue": "Listen closely. Ask the follow-up. You just stopped chasing approval and started commanding it. Hit subscribe to keep building better habits with us."
+    }
+  ],
+  "preview": {
+    "end_s": 54.528,
+    "out": "videos/test-james-th/output/test-james-th-preview.mp4",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  }
+}

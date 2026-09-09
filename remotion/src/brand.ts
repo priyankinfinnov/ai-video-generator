@@ -30,6 +30,11 @@ export const COLORS = {
   paper: '#fffef7', // light surface / bg
   cream: '#faf8f5', // alt light band
   line: '#e7e3da', // 1px borders on light
+  // semantic color aliases
+  indigo: '#6366F1',
+  teal: '#4db8a8',
+  pink: '#e8879f',
+  yellow: '#f5d76e',
   // dark UI / terminal scale (GitHub-ink)
   d900: '#0d1117',
   d800: '#161b22',

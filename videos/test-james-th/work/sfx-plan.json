@@ -1,0 +1,168 @@
+{
+  "master": "videos/test-james-th/output/master-tight-h264.mp4",
+  "master_fps": 25,
+  "catalog": "media/library/sfx/catalog.json",
+  "render": {
+    "preview": "videos/test-james-th/output/test-james-th-preview.mp4",
+    "out": "videos/test-james-th/output/test-james-th-sfx.mp4",
+    "end_s": 54.528,
+    "duck": true
+  },
+  "events": [
+    {
+      "at_s": 1.23,
+      "sfx_id": "whoosh-soft",
+      "gain_db": -3,
+      "shot": "P1MagneticParadox",
+      "cue": "Cutaway entrance into P1 Magnetic Paradox",
+      "note": "smooth visual transition"
+    },
+    {
+      "at_s": 5.7,
+      "sfx_id": "pop-reveal",
+      "gain_db": 1,
+      "shot": "P1MagneticParadox",
+      "cue": "Highlight wipe completes on 'saying the least?'",
+      "note": "emphasis on core premise"
+    },
+    {
+      "at_s": 8.59,
+      "sfx_id": "whoosh-soft",
+      "gain_db": -3,
+      "shot": "P2ChatterTrap",
+      "cue": "Cutaway entrance into P2 Chatter Trap",
+      "note": "scene transition after bridge"
+    },
+    {
+      "at_s": 10.23,
+      "sfx_id": "ui-send",
+      "gain_db": -2,
+      "shot": "P2ChatterTrap",
+      "cue": "Chat bubble 2 pops 'fill every pause'",
+      "note": "escalating message stack",
+      "optional": true
+    },
+    {
+      "at_s": 12.09,
+      "sfx_id": "trap-snap",
+      "gain_db": 2,
+      "shot": "P2ChatterTrap",
+      "cue": "Audience exit warning alert card pops on 'exit'",
+      "note": "sharp warning snap"
+    },
+    {
+      "at_s": 13.96,
+      "sfx_id": "whoosh-soft",
+      "gain_db": -3,
+      "shot": "P3WeightOfSilence",
+      "cue": "Cutaway into P3 Weight of Silence",
+      "note": "scene transition after 'Here's the truth'"
+    },
+    {
+      "at_s": 16.8,
+      "sfx_id": "riser-soft",
+      "gain_db": 1,
+      "shot": "P3WeightOfSilence",
+      "cue": "Riser building into COMMANDS RESPECT stamp (HERO MOMENT)",
+      "note": "anticipation swell leading to drop"
+    },
+    {
+      "at_s": 18.06,
+      "sfx_id": "stamp-hit",
+      "gain_db": 3,
+      "shot": "P3WeightOfSilence",
+      "cue": "'COMMANDS RESPECT' victory stamp drops on 'shut up'",
+      "note": "heavy affirmative impact"
+    },
+    {
+      "at_s": 20.55,
+      "sfx_id": "ui-click-soft",
+      "gain_db": -2,
+      "shot": "P4SubtractionFormula",
+      "cue": "Addition crossed out on 'isn't about addition'",
+      "note": "formula negation snap",
+      "optional": true
+    },
+    {
+      "at_s": 21.85,
+      "sfx_id": "pop-reveal",
+      "gain_db": 2,
+      "shot": "P4SubtractionFormula",
+      "cue": "Subtraction card illuminates on 'subtraction'",
+      "note": "clean reveal"
+    },
+    {
+      "at_s": 23.93,
+      "sfx_id": "impact-soft",
+      "gain_db": 1,
+      "shot": "P5Principle4Tease",
+      "cue": "Principle 4 locked badge card reveal",
+      "note": "solid teaser impact"
+    },
+    {
+      "at_s": 27.76,
+      "sfx_id": "whoosh-soft",
+      "gain_db": -3,
+      "shot": "P6LeanInQuestion",
+      "cue": "Cutaway into P6 Lean-In Question",
+      "note": "question transition",
+      "optional": true
+    },
+    {
+      "at_s": 32.06,
+      "sfx_id": "pop-reveal",
+      "gain_db": 1,
+      "shot": "P7Phrase1Flip",
+      "cue": "Quote card lands on 'Tell me more about that'",
+      "note": "unlock phrase reveal"
+    },
+    {
+      "at_s": 33.93,
+      "sfx_id": "ui-toggle-on",
+      "gain_db": 4,
+      "shot": "P7Phrase1Flip",
+      "cue": "Conversation meter flips dynamically on 'flips the script'",
+      "note": "signature toggle flip"
+    },
+    {
+      "at_s": 38.26,
+      "sfx_id": "chime-reward",
+      "gain_db": 0,
+      "shot": "P7Phrase1Flip",
+      "cue": "'You hold attention' badge lights on 'hold the attention'",
+      "note": "reward chime"
+    },
+    {
+      "at_s": 41.71,
+      "sfx_id": "trap-snap",
+      "gain_db": 1,
+      "shot": "P8SilenceHang",
+      "cue": "Mistake banner pops on 'They jump right back in'",
+      "note": "caution snap"
+    },
+    {
+      "at_s": 44.35,
+      "sfx_id": "whoosh-reverse",
+      "gain_db": 0,
+      "shot": "P8SilenceHang",
+      "cue": "Teal card 'LET THE SILENCE HANG' reveals & waveform flatlines",
+      "note": "air suction / silence fall"
+    },
+    {
+      "at_s": 50.37,
+      "sfx_id": "impact-soft",
+      "gain_db": 2,
+      "shot": "P9CommandAndSubscribe",
+      "cue": "Mindset crown scales up on 'commanding it'",
+      "note": "authority impact"
+    },
+    {
+      "at_s": 51.7,
+      "sfx_id": "chime-magic",
+      "gain_db": 1,
+      "shot": "P9CommandAndSubscribe",
+      "cue": "Subscribe banner pops & notification bell rings",
+      "note": "closing payoff / subscribe chime"
+    }
+  ]
+}

@@ -328,6 +328,78 @@
   "transparent": false
  },
  {
+  "id": "P1MagneticParadox",
+  "durationInSeconds": 4.8,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P2ChatterTrap",
+  "durationInSeconds": 3.92,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P3WeightOfSilence",
+  "durationInSeconds": 4.65,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P4SubtractionFormula",
+  "durationInSeconds": 3.98,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P5Principle4Tease",
+  "durationInSeconds": 4.43,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P6LeanInQuestion",
+  "durationInSeconds": 2.38,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P7Phrase1Flip",
+  "durationInSeconds": 8.48,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P8SilenceHang",
+  "durationInSeconds": 6.55,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
+  "id": "P9CommandAndSubscribe",
+  "durationInSeconds": 8.65,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "transparent": false
+ },
+ {
   "id": "B10AssembleContext",
   "durationInSeconds": 11.7,
   "fps": 30,
@@ -1146,78 +1218,6 @@
  {
   "id": "RuleCard",
   "durationInSeconds": 5.5,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P1MagneticParadox",
-  "durationInSeconds": 4.45,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P2ChatterTrap",
-  "durationInSeconds": 4,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P3WeightOfSilence",
-  "durationInSeconds": 5,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P4SubtractionFormula",
-  "durationInSeconds": 4,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P5Principle4Tease",
-  "durationInSeconds": 4.4,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P6LeanInQuestion",
-  "durationInSeconds": 2.5,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P7Phrase1Flip",
-  "durationInSeconds": 8.7,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P8SilenceHang",
-  "durationInSeconds": 7.1,
-  "fps": 30,
-  "width": 1920,
-  "height": 1080,
-  "transparent": false
- },
- {
-  "id": "P9CommandAndSubscribe",
-  "durationInSeconds": 8.8,
   "fps": 30,
   "width": 1920,
   "height": 1080,

@@ -36,7 +36,8 @@
         "short-11-map",
         "ch-5-three-skills",
         "blue-man-1-door",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -97,7 +98,8 @@
         "short-12-orbit",
         "ch-5-three-skills",
         "blue-man-1-door",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -132,7 +134,8 @@
         "vox-1-coffee",
         "short-11-map",
         "short-12-orbit",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -201,7 +204,8 @@
         "short-11-map",
         "short-12-orbit",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -236,7 +240,8 @@
         "vox-1-coffee",
         "short-12-orbit",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -261,7 +266,8 @@
       "prompt": "A soft, satisfying toggle switch flipping on. Gentle rounded click with a tiny positive upward tail, premium product UI sound. Short and clean, minimal, dry, no music.",
       "used_in": [
         "ch-3-honeypot",
-        "short-5-prob"
+        "short-5-prob",
+        "test-james-th"
       ]
     },
     {
@@ -286,7 +292,8 @@
       "used_in": [
         "ch-3-honeypot",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -341,7 +348,8 @@
         "short-5-prob",
         "short-12-orbit",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -420,7 +428,8 @@
         "short-11-map",
         "short-12-orbit",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -550,7 +559,8 @@
       "prompt": "A metallic trap snapping shut once: a fast sharp mechanical snap with a solid latch click at the end. Tight and decisive, close-mic, short, dry, not cartoonish, no music.",
       "used_in": [
         "ch-3-honeypot",
-        "ch-5-three-skills"
+        "ch-5-three-skills",
+        "test-james-th"
       ]
     },
     {
@@ -579,7 +589,8 @@
         "short-11-map",
         "short-12-orbit",
         "ch-5-three-skills",
-        "video-2"
+        "video-2",
+        "test-james-th"
       ]
     },
     {
@@ -629,7 +640,7 @@
       "source": "elevenlabs:sound-generation",
       "model": "eleven_text_to_sound_v2",
       "license": "ElevenLabs generated (text-to-sfx); owner: the repo author, commercial use per the account's ElevenLabs plan",
-      "prompt": "A light delicate magical sparkle twinkle — a soft shimmering glisten of tiny bright bell-like particles, gentle airy and warm, whimsical and quick, storybook, no harshness, no music.",
+      "prompt": "A light delicate magical sparkle twinkle \u2014 a soft shimmering glisten of tiny bright bell-like particles, gentle airy and warm, whimsical and quick, storybook, no harshness, no music.",
       "used_in": [
         "short-7-kids",
         "ch-5-three-skills"
@@ -653,10 +664,11 @@
       "source": "elevenlabs:sound-generation",
       "model": "eleven_text_to_sound_v2",
       "license": "ElevenLabs generated (text-to-sfx); owner: the repo author, commercial use per the account's ElevenLabs plan",
-      "prompt": "A gentle magical chime — a soft warm bell and glockenspiel twinkle that gently rises and sparkles, wondrous tender and comforting like a firefly's glow appearing in the dark, delicate, no harshness, no music.",
+      "prompt": "A gentle magical chime \u2014 a soft warm bell and glockenspiel twinkle that gently rises and sparkles, wondrous tender and comforting like a firefly's glow appearing in the dark, delicate, no harshness, no music.",
       "used_in": [
         "short-7-kids",
-        "blue-man-1-door"
+        "blue-man-1-door",
+        "test-james-th"
       ]
     },
     {
@@ -677,7 +689,7 @@
       "source": "elevenlabs:sound-generation",
       "model": "eleven_text_to_sound_v2",
       "license": "ElevenLabs generated (text-to-sfx); owner: the repo author, commercial use per the account's ElevenLabs plan",
-      "prompt": "A soft gentle breeze moving through trees at dusk — a light airy wind rustling leaves, calm and natural, a little hushed and lonely, no howling, no gusts, no music.",
+      "prompt": "A soft gentle breeze moving through trees at dusk \u2014 a light airy wind rustling leaves, calm and natural, a little hushed and lonely, no howling, no gusts, no music.",
       "used_in": [
         "short-7-kids",
         "blue-man-1-door"
@@ -724,7 +736,7 @@
       "source": "elevenlabs:sound-generation",
       "model": "eleven_text_to_sound_v2",
       "license": "ElevenLabs generated (text-to-sfx); owner: the repo author, commercial use per the account's ElevenLabs plan",
-      "prompt": "A gentle babbling forest brook — soft trickling water flowing over small stones, calm continuous and soothing, close but gentle, natural, no music.",
+      "prompt": "A gentle babbling forest brook \u2014 soft trickling water flowing over small stones, calm continuous and soothing, close but gentle, natural, no music.",
       "used_in": [
         "short-7-kids"
       ]
@@ -747,7 +759,7 @@
       "source": "elevenlabs:sound-generation",
       "model": "eleven_text_to_sound_v2",
       "license": "ElevenLabs generated (text-to-sfx); owner: the repo author, commercial use per the account's ElevenLabs plan",
-      "prompt": "A warm tender shimmer swell — a soft glowing rise of gentle bell and harp-like sparkle blooming warmly, heartfelt and comforting like a loving embrace, emotional and soft, no drums, no music.",
+      "prompt": "A warm tender shimmer swell \u2014 a soft glowing rise of gentle bell and harp-like sparkle blooming warmly, heartfelt and comforting like a loving embrace, emotional and soft, no drums, no music.",
       "used_in": [
         "short-7-kids",
         "blue-man-1-door"
@@ -874,7 +886,7 @@
     {
       "id": "piano-c-maj",
       "file": "clips/piano-c-maj.mp3",
-      "desc": "C major triad (I) — warm electric-piano voicing",
+      "desc": "C major triad (I) \u2014 warm electric-piano voicing",
       "function": "content",
       "source": "gen_chords.py (deterministic additive synth, equal temperament A4=440)",
       "duration_s": 2.6,
