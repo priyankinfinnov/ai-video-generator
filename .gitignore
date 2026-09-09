@@ -11,6 +11,7 @@ videos/*/work/audio/*
 videos/*/work/editor/*.mp4
 videos/*/work/editor/*.png
 videos/*/work/render/*
+videos/*/*.mp4
 
 #remotion
 remotion/out/*.png
