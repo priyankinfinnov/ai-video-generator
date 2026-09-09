@@ -5,6 +5,7 @@ import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
+import path from "path";
 
 // Mock services
 jest.mock("../config/db", () => ({
@@ -107,10 +108,20 @@ jest.mock("../services/pipeline.service", () => ({
   },
 }));
 
+jest.mock("../utils/ffmpegStitcher", () => ({
+  stitchProjectVideo: jest.fn().mockImplementation((_projectId: number, projectAssetDir: string) =>
+    Promise.resolve(path.join(projectAssetDir, "stitched_video.mp4"))
+  ),
+  stitchProjectAudio: jest.fn().mockImplementation((_projectId: number, projectAssetDir: string) =>
+    Promise.resolve(path.join(projectAssetDir, "stitched_audio.mp3"))
+  ),
+}));
+
 describe("WorkerDaemon Phased Execution", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue({ type: ProjectType.FULL_AI_GENERATED_VIDEO });
     (prisma.videoPart.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPart.aggregate as jest.Mock).mockResolvedValue({ _sum: { audioGenSec: 10.5 } });

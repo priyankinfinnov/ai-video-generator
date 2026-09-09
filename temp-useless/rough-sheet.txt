@@ -29,6 +29,10 @@ project 81 -- https://www.youtube.com/watch?v=yX1g-OrgV5g
 Psychology Of Men Who Don't Chase Women
 
 
+project 82 -- https://www.youtube.com/watch?v=f1gkkzHZxNg
+Psychology of Intelligence: Learn Anything So Fast It's Almost Unfair
+
+
 echo micmic v3 flash pro -- 
 302sec -- 9sec -- 003 -- cache off
 238sec -- 9sec -- 004 -- cache on

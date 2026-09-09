@@ -950,7 +950,10 @@ export class WorkerDaemon {
       where: { id: projectId },
       select: { type: true }
     });
-    const projectType = project?.type ?? ProjectType.FULL_AI_GENERATED_VIDEO;
+    if (!project) {
+      return;
+    }
+    const projectType = project.type;
 
     const totalPartsCount = await prisma.videoPart.count({
       where: { projectId }
