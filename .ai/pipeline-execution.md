@@ -18,11 +18,13 @@ graph TD
     D --> G[Phase 3: ImageGen Synthesis]
     D --> H[Phase 4: VideoGen MiniMax H3]
     D --> I[Phase 5: FlashHead Talking Head]
-    E --> J[5. Automated FFmpeg Stitching & Export]
+    E --> J[5. Automated FFmpeg Stitching]
     F --> J
     G --> J
     H --> J
     I --> J
+    J --> K[Phase 6: AI 1440p Upscaling]
+    K --> L[6. 1440p Master Video Export & Completion]
 ```
 
 ---
@@ -107,18 +109,24 @@ To prevent GPU VRAM contention on single-GPU hardware, `WorkerDaemon` delegates 
 │ Phase 5      │ Unload Lemonade models;       │ Talking head synthesis       │
 │ (FlashHead)  │ Start comfyui-flashhead       │ using persona head picture   │
 │              │ container.                    │ & voiceover audio.           │
+├──────────────┼───────────────────────────────┼──────────────────────────────┤
+│ Phase 6      │ Stop TTS/MiniMax/FlashHead;   │ High-throughput AI super-    │
+│ (Upscaling)  │ Unload Lemonade models;       │ resolution (SRVGGNetCompact  │
+│              │ Start video_upscaler_api      │ realesr-general-x4v3.pth) +  │
+│              │ container (/app/storage,      │ inline GPU bicubic scaling to│
+│              │ /app/scripts, /app/models).   │ 1440p (2560x1440) @ >35 FPS. │
 └──────────────┴───────────────────────────────┴──────────────────────────────┘
 ```
 
 ### Detailed Phase Execution & State Transitions
 
 * **Phase 1 (LLM)**:
-  * Stops `fish-speech-s2pro`, `comfyui-minimax-h3`, and `comfyui-flashhead` containers.
+  * Stops `fish-speech-s2pro`, `comfyui_minimax_h3_api`, `comfyui_flashhead_api`, and `video_upscaler_api` containers.
   * Unloads non-LLM models from Lemonade Server (when `LLM_PROVIDER = lemonade`) and loads `LLM_MODEL`.
   * Completes script generation and chapter splitting for `PENDING` projects.
   * Executes video asset planning (`planVideoAssetsForProject`) in batches for `VIDEO_PLANNING_PENDING` projects using persona visual DNA (`visualDnaPath`), video prompt (`videoPromptPath`), and audio timing bounds (`generateVideoChapters`), populating `VideoPartAsset` prompt fields.
 * **Phase 2 (TTS)**:
-  * Stops ComfyUI containers and unloads Lemonade models to free GPU VRAM.
+  * Stops ComfyUI, FlashHead, and Upscaler containers, and unloads Lemonade models to free GPU VRAM.
   * Starts optimized `fish-speech-s2pro` Docker container (with `--compile` PyTorch JIT acceleration enabled) and polls HTTP health.
   * Invokes TTS sequentially for pending audio parts (`aud_001.mp3`, `aud_002.mp3`) using `Persona.referenceAudioPath` for voice cloning.
   * Transcribes generated audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` (formatted via `formatWordTimestamps`) and `audioDuration` on `VideoPart`.
@@ -130,15 +138,19 @@ To prevent GPU VRAM contention on single-GPU hardware, `WorkerDaemon` delegates 
   * Stops non-ImageGen containers, loads `IMAGEGEN_MODEL` on Lemonade Server.
   * Invokes ImageGen sequentially for image assets (`img_001.png`) using configured dimensions (`IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`), saving expanded visual prompts to `VideoPartAsset.generationPromptText`.
 * **Phase 4 (VideoGen - MiniMax H3)**:
-  * Stops TTS/FlashHead containers, unloads Lemonade models, starts `comfyui-minimax-h3` container.
+  * Stops TTS, FlashHead, and Upscaler containers, unloads Lemonade models, starts `comfyui-minimax-h3` container (`comfyui_minimax_h3_api`).
   * Invokes `videoGenClient` sequentially for video assets (`vid_001_1.mp4`) in `VideoPartAsset` (`assetType = VIDEO`) using ComfyUI API workflows (`fin-api-in-t-minimax_h3_t2v-gguf.json` or `fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`), passing generated voiceover audio files alongside visual prompts.
 * **Phase 5 (FlashHead / TalkingHeadGen)**:
-  * Stops TTS/VideoGen containers, unloads Lemonade models, starts `comfyui-flashhead` container (`comfyui_flashhead_api`).
+  * Stops TTS, MiniMax H3, and Upscaler containers, unloads Lemonade models, starts `comfyui-flashhead` container (`comfyui_flashhead_api`).
   * Invokes `flashHeadClient` sequentially for talking head video assets (`vid_001_1.mp4`) in `VideoPartAsset` (`assetType = TALKING_HEAD`) using `flashhead_pro_workflow_api.json` driven by persona head picture (`Persona.headPicturePath`, fallback to `Persona.characterSheetPath`) and voiceover audio.
+* **Phase 6 (Upscaling)**:
+  * Stops `fish-speech-s2pro`, `comfyui_minimax_h3_api`, and `comfyui_flashhead_api` containers, and unloads all Lemonade models to free maximum GPU VRAM.
+  * Starts and verifies dedicated `video_upscaler_api` container (`video-upscaler/`), leveraging its isolated PyTorch GPU runtime, CUDA environment, and mounted directories (`/app/storage`, `/app/scripts`, and `/app/models`).
+  * `WorkerDaemon` queries projects in `UPSCALING_PENDING`, transitions status to `UPSCALING_IN_PROGRESS`, and triggers `FFmpegStitcher.upscaleProjectVideo`.
 
 ### Workload Loop & Failure Resilience
 * **Immediate Recurrence**: When work exists in the database (`didWork == true`), tasks execute back-to-back immediately with `0ms` delay. When all active work completes, the worker sleeps until the next cron interval.
-* **Telemetry & Auto-Recovery**: Records per-part execution times (`audioGenSec`, `genSec`) and aggregate project telemetry (`totalAudioGenSec`, `totalVideoGenSec`). If an API times out or container process exits, `retryCount` manages retries, while database persistence allows resume-polling to pick up remaining pending items without losing progress.
+* **Telemetry & Auto-Recovery**: Records per-part execution times (`audioGenSec`, `genSec`) and aggregate project telemetry (`totalAudioGenSec`, `totalVideoGenSec`, `upscaleGenSec`). If an API times out or container process exits, `retryCount` manages retries, while database persistence allows resume-polling to pick up remaining pending items without losing progress.
 
 ---
 
@@ -148,7 +160,29 @@ When all audio parts and visual assets reach `COMPLETED` status:
 
 1. **`FFmpegStitcher` Utility**: Invoked via `src/utils/ffmpegStitcher.ts` with configurable concurrency limit (`MAX_CONCURRENT_STITCHING_TASKS`).
 2. **`AUDIOBOOK` Projects**: `stitchProjectAudio` concatenates TTS voiceover files (`aud_001.mp3` .. `aud_00N.mp3`) into `stitched_audio.mp3` in `storage/assets/project_<id>/` and marks the project `COMPLETED`.
-3. **`FULL_AI_GENERATED_VIDEO` & `TALKING_HEAD_VIDEO` Projects**: `stitchProjectVideo` combines visual tracks (VIDEO, IMAGE, or TALKING_HEAD) with TTS voiceovers to render 3 export variants:
-   * **`stitched_video.mp4`**: Full video with 100% voiceover audio.
+3. **`FULL_AI_GENERATED_VIDEO` & `TALKING_HEAD_VIDEO` Projects**: `stitchProjectVideo` combines visual tracks (VIDEO, IMAGE, or TALKING_HEAD) with TTS voiceovers to render the initial 480p output variants:
+   * **`stitched_video_480p.mp4`**: Base stitched video with 100% voiceover audio (internal asset audio discarded), serving as the immutable input source for upscaling.
+   * **`stitched_video_only_480p.mp4`**: Visual track with audio streams stripped (`-an -c:v copy`).
+   * **`stitched_video.mp4`** & **`stitched_video_only.mp4`**: Default playable copies for immediate access prior to upscaling.
    * **`stitched_audio.mp3`**: Concatenated voiceover audio track.
-   * **`stitched_video_only.mp4`**: Visual track with audio streams stripped (`-an -c:v copy`).
+4. **Transition to Upscaling**: Upon successful stitching of video projects, the system updates `VideoProject.status` to `UPSCALING_PENDING` (instead of immediately completing), enqueueing the project for Phase 6 single-GPU neural upscaling.
+
+---
+
+## 6. Automated Post-Stitch AI 1440p Upscaling
+
+To ensure optimal YouTube playback quality and VP09/AV01 codec allocation on YouTube without pixel blurriness, the system executes an automated two-stage upscaling pipeline:
+
+1. **Idempotent Input Architecture**:
+   * The upscaler always reads from immutable `storage/assets/project_<id>/stitched_video_480p.mp4`, preventing accidental re-upscaling if re-run.
+2. **Neural Super-Resolution & GPU Scaling Engine (`scripts/upscale_video.py`)**:
+   * Executed via `docker exec video_upscaler_api python /app/scripts/upscale_video.py`.
+   * **Stage 1 (Lightweight Compact Super-Resolution)**: Loads `realesr-general-x4v3.pth` (SRVGGNetCompact) into CUDA in FP16 precision using `spandrel` ModelLoader with batch size 16. Frames are read continuously via FFmpeg stdout rawvideo pipe and processed in GPU batches from native 480p (e.g., 864x480).
+   * **Stage 2 (Inline GPU Bicubic Interpolation)**: Directly interpolates tensors in CUDA memory (`torch.nn.functional.interpolate`) to standard YouTube 1440p QHD (2560x1440) in <0.5ms per batch, bypassing CPU scaling bottlenecks.
+   * **Audio Lossless Preservation**: Voiceover audio from the original video is muxed via `-c:a copy` directly into the container without re-encoding, ensuring sample-accurate sync.
+   * **Hardware Acceleration**: Video encoding uses `h264_nvenc` (with fallback to `libx264 -preset ultrafast`), `-pix_fmt yuv420p`, delivering ~35–60+ FPS high-throughput rendering on RTX 4090 hardware (<5 GB VRAM).
+3. **Artifact Output & Stripping**:
+   * Generates `stitched_video_1440p.mp4` and strips audio to create `stitched_video_only_1440p.mp4`.
+   * Copies 1440p outputs to `stitched_video.mp4` and `stitched_video_only.mp4` for standard master playback.
+4. **Completion**:
+   * Transitions `VideoProject.status` from `UPSCALING_IN_PROGRESS` to `COMPLETED` and records the total upscaling duration in `VideoProject.upscaleGenSec`.

@@ -11,8 +11,8 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 1. **Persona Configuration**: Retrieves persona guidelines (`topics`, `writingDnaPath`, `visualDnaPath`, `scriptPromptPath`, `videoPromptPath`, `scriptJudgePath`, `referenceAudioPath`, `characterSheetPath`, and `headPicturePath`).
 2. **Project Creation (Detached API)**: Accepts requests (`POST /api/projects`) with raw topics or pre-supplied scripts, project types (`FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`), and target languages (`ENGLISH`, `GERMAN`, `SPANISH`), returning immediately while project status is `PENDING`.
 3. **Script Generation, Verification, Judge Loop & Splitting**: Generates/translates scripts, evaluates quality via LLM judge loop (up to 3 attempts, logged to `ScriptIterationLog`), splits into ~20-25 word chapters, rewrites text for speech synthesis, and populates initial `VideoPart` DB records.
-4. **Phased Single-GPU Asset Generation**: Dynamically coordinates single-GPU VRAM across 5 execution phases (LLM planning, TTS voiceover with Whisper word-timestamps, ImageGen widescreen visual synthesis, VideoGen MiniMax H3 video synthesis, and FlashHead talking head synthesis) with 10-second health polling and immediate recurrence (`0ms` delay).
-5. **Automated FFmpeg Stitching & Export**: Combines generated audio tracks and visual assets into output files (`stitched_video.mp4`, `stitched_audio.mp3`, `stitched_video_only.mp4`) in `storage/assets/project_<id>/`.
+4. **Phased Single-GPU Asset Generation**: Dynamically coordinates single-GPU VRAM across 6 execution phases (LLM planning, TTS voiceover with Whisper word-timestamps, ImageGen widescreen visual synthesis, VideoGen MiniMax H3 video synthesis, FlashHead talking head synthesis, and Post-Stitch AI 1440p upscaling) with 10-second health polling and immediate recurrence (`0ms` delay).
+5. **Automated FFmpeg Stitching & 1440p Upscaling Pipeline**: Combines generated audio tracks and visual assets into base 480p output files (`stitched_video_480p.mp4`, `stitched_video_only_480p.mp4`, `stitched_audio.mp3`) in `storage/assets/project_<id>/`, transitions project status to `UPSCALING_PENDING`, executes high-throughput AI super-resolution (`realesr-general-x4v3.pth` SRVGGNetCompact) with inline GPU bicubic 1440p scaling via dedicated `video-upscaler` Docker (`scripts/upscale_video.py`) to produce a final 1440p QHD master (`stitched_video_1440p.mp4` and `stitched_video.mp4`), and marks the project `COMPLETED`.
 
 ---
 
@@ -26,6 +26,7 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
   * **TTS**: Fish Speech S2 Pro server with PyTorch `--compile` acceleration (`TTS_API_URL`)
   * **VideoGen**: ComfyUI MiniMax H3 (`COMFYUI_API_URL`, `comfyui-minimax-h3/patch_turbo.py`, and `comfyui-minimax-h3/workflows/fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`)
   * **Talking Head**: ComfyUI SoulX FlashHead (`COMFYUI_FLASHHEAD_API_URL` and `comfyui-flashhead/workflows/flashhead_pro_workflow_api.json`)
+  * **Video Upscaler**: Dedicated Docker container (`video-upscaler/`, `video_upscaler_api`) running SRVGGNetCompact (`realesr-general-x4v3.pth`) with inline GPU bicubic scaling to 1440p master
 * **Audio Transcription**: Whisper (`src/utils/whisperTranscriber.ts`) for speech-to-text word timestamp extraction (`formatWordTimestamps`)
 * **Performance Telemetry**: Hardware monitoring & log correlation suite (`scripts/performance/PERFORMANCE_MONITORING.md`)
 * **Frontend / Auth**: None (runs locally; database-driven workflow)
@@ -60,5 +61,6 @@ For specific implementation details and specifications, refer to:
 * [scripts/performance/PERFORMANCE_MONITORING.md](file:///e:/Video%20creation/scripts/performance/PERFORMANCE_MONITORING.md) — Performance monitoring & telemetry analysis guide
 * [comfyui-minimax-h3/setup-minimax-h3.md](file:///e:/Video%20creation/comfyui-minimax-h3/setup-minimax-h3.md) — ComfyUI MiniMax H3 setup guide and workflow execution steps
 * [comfyui-flashhead/setup-flashhead.md](file:///e:/Video%20creation/comfyui-flashhead/setup-flashhead.md) — ComfyUI SoulX FlashHead talking head setup guide and workflow execution steps
+* [video-upscaler/setup-upscaler.md](file:///e:/Video%20creation/video-upscaler/setup-upscaler.md) — Dedicated Video Upscaler setup guide and workflow execution steps
 * [comfyui-echomimic/setup-echomimic-v3.md](file:///e:/Video%20creation/comfyui-echomimic/setup-echomimic-v3.md) — ComfyUI EchoMimic V3 setup guide and workflow execution steps
 * [comfyui-ltx/setup-ltx.md](file:///e:/Video%20creation/comfyui-ltx/setup-ltx.md) — ComfyUI setup guide and workflow execution steps

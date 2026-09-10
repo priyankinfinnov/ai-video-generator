@@ -1,0 +1,35 @@
+services:
+  video-upscaler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: video_upscaler_api
+    restart: unless-stopped
+    shm_size: '16g'
+    ipc: host
+    volumes:
+      # Project workspace mounts for post-processing and pipeline utilities
+      - E:/Video creation/storage:/app/storage
+      - E:/Video creation/scripts:/app/scripts
+      # Direct mount for upscale neural models
+      - E:/Comfy_Data/models/upscale_models:/app/models
+      # Caching for PyTorch & CUDA kernel compilations
+      - torch_cache:/root/.cache/torch
+      - nv_cache:/root/.nv
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu, utility, compute, video ]
+    environment:
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - NVIDIA_VISIBLE_DEVICES=all
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - CUDA_MODULE_LOADING=LAZY
+      - PYTHONUNBUFFERED=1
+
+volumes:
+  torch_cache:
+  nv_cache:

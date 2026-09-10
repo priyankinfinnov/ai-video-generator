@@ -13,10 +13,12 @@ The codebase follows a modular layout organized by layer and domain concern:
 * **`src/routes/`**: Express router definitions (`projectRoutes.ts`).
 * **`src/services/`**: Core business services including script generation, translation, LLM judging, chapter splitting, Whisper transcription, and local model API clients.
 * **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), and cron execution documentation (`crons.md`).
-* **`scripts/performance/`**: Hardware performance monitoring scripts and telemetry analysis suite (`monitor_performance.ps1`, `analyze_performance.ts`, `PERFORMANCE_MONITORING.md`).
+* **`src/utils/`**: Media utilities including automated FFmpeg video/audio segment stitching and post-stitch 1440p upscaling orchestration (`ffmpegStitcher.ts`).
+* **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), subtitle burning (`burn_subtitles.ps1`), and hardware telemetry analysis (`performance/`).
 * **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
 * **`storage/`**: Local filesystem storage containing generated assets, persona presets, and export outputs.
-* **`comfyui-minimax-h3/`**: Setup guide (`setup-minimax-h3.md`), node patch (`patch_turbo.py`), and API workflows for MiniMax H3 video generation.
+* **`video-upscaler/`**: Dedicated Docker container setup (`setup-upscaler.md`), Dockerfile, and docker-compose for high-throughput Phase 6 video super-resolution (`realesr-general-x4v3.pth` SRVGGNetCompact) to 1440p master resolution.
+* **`comfyui-minimax-h3/`**: Setup guide (`setup-minimax-h3.md`), docker compose, node patch (`patch_turbo.py`), and API workflows for MiniMax H3 video generation.
 * **`comfyui-flashhead/`**: Setup guide (`setup-flashhead.md`) and API workflow for SoulX FlashHead talking head video generation.
 * **`comfyui-ltx/`**: Setup guide (`setup-ltx.md`) and workflow files for LTX video generation.
 
@@ -39,7 +41,7 @@ sequenceDiagram
     API-->>User: Return Project (status: PENDING)
 
     loop Background Daemon Single-GPU Cycle
-        Worker->>DB: Query for next PENDING task (Script, TTS, Image, Video, FlashHead, Stitching)
+        Worker->>DB: Query for next PENDING task (Script, TTS, Image, Video, FlashHead, Stitching, Upscaling)
         Worker->>GPU: ensurePhaseEnvironment(targetPhase)
         GPU->>Models: Manage containers & model VRAM loading (10s health check polling)
         Worker->>Models: Invoke Local AI service request
@@ -99,6 +101,7 @@ erDiagram
         Float partsCreationSec
         Float totalAudioGenSec
         Float totalVideoGenSec
+        Float upscaleGenSec
         String exportDirectory
         DateTime createdAt
         DateTime updatedAt
@@ -174,11 +177,11 @@ Tracks video generation project lifecycle and aggregate execution telemetry.
 * **`wordCount`** (Int, Optional): Calculated target word count.
 * **`type`** (Enum: `FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`): Project variant.
 * **`language`** (Enum: `ENGLISH`, `GERMAN`, `SPANISH`): Project script language.
-* **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `COMPLETED` / `FAILED`).
+* **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `VIDEO_PLANNING_PENDING` .. `ASSET_GENERATION_IN_PROGRESS` .. `UPSCALING_PENDING` .. `UPSCALING_IN_PROGRESS` .. `COMPLETED` / `FAILED`).
 * **`isPublished`** (Boolean): Indicates whether the video project has been published (defaults to `false`).
 * **`publishedLink`** (String, Optional): External URL of the published video for future reference.
 * **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
-* **`totalAudioGenSec`, `totalVideoGenSec`** (Float, Optional): Aggregate audio and video synthesis metrics.
+* **`totalAudioGenSec`, `totalVideoGenSec`, `upscaleGenSec`** (Float, Optional): Aggregate audio, video synthesis, and 1440p upscaling metrics.
 * **`exportDirectory`** (String, Optional): Output directory path for exported files.
 * **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
@@ -227,8 +230,8 @@ Logs script judge evaluation scores and feedback during script improvement itera
 ## Single-GPU Architecture & Resource Isolation
 
 To optimize GPU hardware utilization and avoid out-of-memory crashes:
-1. **Isolated Phases**: Models (LLM, TTS, ImageGen, VideoGen MiniMax H3, FlashHead) are dynamically loaded and unloaded in strictly sequential phases by `GpuCoordinator`.
-2. **Container Lifecycle**: Docker containers (`fish-speech-s2pro`, `comfyui-minimax-h3`, `comfyui-flashhead`) are started and stopped on demand, verified via recursive 10-second HTTP health checks.
+1. **Isolated Phases**: Models (LLM, TTS, ImageGen, VideoGen MiniMax H3, FlashHead, AI 1440p Upscaling) are dynamically loaded and unloaded in strictly sequential phases by `GpuCoordinator`.
+2. **Container Lifecycle**: Docker containers (`fish-speech-s2pro`, `comfyui_minimax_h3_api`, `comfyui_flashhead_api`, `video_upscaler_api`) are started and stopped on demand, verified via recursive 10-second health checks. Phase 6 video super-resolution runs in the isolated `video_upscaler_api` container with `/app/storage`, `/app/scripts`, and `/app/models` mounts.
 3. **Atomic Resilience**: Task execution updates DB status per item, enabling seamless background recovery if an AI service fails or is interrupted.
 
 For complete execution logic, refer to [Pipeline Execution & Single-GPU Workflow](file:///e:/Video%20creation/.ai/pipeline-execution.md).

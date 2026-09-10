@@ -115,6 +115,9 @@ jest.mock("../utils/ffmpegStitcher", () => ({
   stitchProjectAudio: jest.fn().mockImplementation((_projectId: number, projectAssetDir: string) =>
     Promise.resolve(path.join(projectAssetDir, "stitched_audio.mp3"))
   ),
+  upscaleProjectVideo: jest.fn().mockImplementation((_projectId: number, projectAssetDir: string) =>
+    Promise.resolve(path.join(projectAssetDir, "stitched_video.mp4"))
+  ),
 }));
 
 describe("WorkerDaemon Phased Execution", () => {
@@ -362,7 +365,7 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(prisma.videoProject.update).toHaveBeenCalledWith({
       where: { id: 6 },
       data: {
-        status: VideoProjectStatus.COMPLETED,
+        status: VideoProjectStatus.UPSCALING_PENDING,
         exportDirectory: expect.stringContaining("project_6"),
         totalAudioGenSec: 10.5,
         totalVideoGenSec: 25.0,
@@ -816,6 +819,38 @@ describe("WorkerDaemon Phased Execution", () => {
       "storage/assets/project_31/aud_001.mp3",
       expect.stringContaining("vid_001_702.mp4")
     );
+  });
+
+  it("should process UPSCALING_PENDING project in UPSCALING phase and update status to COMPLETED", async () => {
+    const mockUpscalingProject = {
+      id: 40,
+      personaId: 1,
+      status: VideoProjectStatus.UPSCALING_PENDING,
+      exportDirectory: "storage/assets/project_40",
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockImplementation((args) => {
+      if (args?.where?.status === VideoProjectStatus.UPSCALING_PENDING) {
+        return Promise.resolve(mockUpscalingProject);
+      }
+      return Promise.resolve(null);
+    });
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 40, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 40 },
+      data: { status: VideoProjectStatus.UPSCALING_IN_PROGRESS },
+    });
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 40 },
+      data: {
+        status: VideoProjectStatus.COMPLETED,
+        upscaleGenSec: expect.any(Number),
+      },
+    });
   });
 });
 

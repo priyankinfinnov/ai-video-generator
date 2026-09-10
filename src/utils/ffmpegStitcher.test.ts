@@ -1,4 +1,4 @@
-import { stitchProjectVideo, stitchProjectAudio } from "./ffmpegStitcher";
+import { stitchProjectVideo, stitchProjectAudio, upscaleProjectVideo } from "./ffmpegStitcher";
 import { prisma } from "../config/db";
 import { PartAssetStatus, AssetType } from "@prisma/client";
 import fs from "fs";
@@ -38,10 +38,12 @@ describe("ffmpegStitcher Utility", () => {
 
     const result = await stitchProjectVideo(1, testProjectDir);
 
-    expect(result).toBe(path.join(testProjectDir, "stitched_video.mp4"));
+    expect(result).toBe(path.join(testProjectDir, "stitched_video_480p.mp4"));
     expect(fs.existsSync(result)).toBe(true);
-    expect(fs.existsSync(path.join(testProjectDir, "stitched_audio.mp3"))).toBe(true);
+    expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only_480p.mp4"))).toBe(true);
+    expect(fs.existsSync(path.join(testProjectDir, "stitched_video.mp4"))).toBe(true);
     expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only.mp4"))).toBe(true);
+    expect(fs.existsSync(path.join(testProjectDir, "stitched_audio.mp3"))).toBe(true);
     expect(fs.readFileSync(result, "utf-8")).toBe("MOCK_STITCHED_VIDEO_CONTENT");
   });
 
@@ -79,15 +81,15 @@ describe("ffmpegStitcher Utility", () => {
         if (match && match[1]) {
           fs.writeFileSync(match[1], "dummy temp segment");
         }
-      } else if (cmd.includes("stitched_video.mp4") && !cmd.includes("stitched_video_only.mp4")) {
-        const match = cmd.match(/"([^"]*stitched_video\.mp4)"/);
+      } else if (cmd.includes("stitched_video_only_480p.mp4")) {
+        const match = cmd.match(/"([^"]*stitched_video_only_480p\.mp4)"/);
         if (match && match[1]) {
-          fs.writeFileSync(match[1], "dummy final stitched video");
+          fs.writeFileSync(match[1], "dummy video only 480p");
         }
-      } else if (cmd.includes("stitched_video_only.mp4")) {
-        const match = cmd.match(/"([^"]*stitched_video_only\.mp4)"/);
+      } else if (cmd.includes("stitched_video_480p.mp4")) {
+        const match = cmd.match(/"([^"]*stitched_video_480p\.mp4)"/);
         if (match && match[1]) {
-          fs.writeFileSync(match[1], "dummy video only");
+          fs.writeFileSync(match[1], "dummy final stitched video 480p");
         }
       } else if (cmd.includes("stitched_audio.mp3")) {
         const match = cmd.match(/"([^"]*stitched_audio\.mp3)"/);
@@ -100,9 +102,11 @@ describe("ffmpegStitcher Utility", () => {
 
     const resultPath = await stitchProjectVideo(1, testProjectDir);
 
-    expect(resultPath).toBe(path.join(testProjectDir, "stitched_video.mp4"));
+    expect(resultPath).toBe(path.join(testProjectDir, "stitched_video_480p.mp4"));
     expect(child_process.exec).toHaveBeenCalledTimes(4); // 1 segment + 1 video concat + 1 video-only + 1 audio concat
     expect(fs.existsSync(resultPath)).toBe(true);
+    expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only_480p.mp4"))).toBe(true);
+    expect(fs.existsSync(path.join(testProjectDir, "stitched_video.mp4"))).toBe(true);
     expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only.mp4"))).toBe(true);
     expect(fs.existsSync(path.join(testProjectDir, "stitched_audio.mp3"))).toBe(true);
   });
@@ -164,6 +168,28 @@ describe("ffmpegStitcher Utility", () => {
       expect(resultPath).toBe(path.join(testProjectDir, "stitched_audio.mp3"));
       expect(child_process.exec).toHaveBeenCalledTimes(1);
       expect(fs.existsSync(resultPath)).toBe(true);
+    });
+  });
+
+  describe("upscaleProjectVideo", () => {
+    it("should generate mock 1440p upscaled files in mock mode (MOCK_AI=true)", async () => {
+      process.env.MOCK_AI = "true";
+
+      const resultPath = await upscaleProjectVideo(1, testProjectDir);
+
+      expect(resultPath).toBe(path.join(testProjectDir, "stitched_video_1440p.mp4"));
+      expect(fs.existsSync(resultPath)).toBe(true);
+      expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only_1440p.mp4"))).toBe(true);
+      expect(fs.existsSync(path.join(testProjectDir, "stitched_video.mp4"))).toBe(true);
+      expect(fs.existsSync(path.join(testProjectDir, "stitched_video_only.mp4"))).toBe(true);
+    });
+
+    it("should throw error if no base stitched video exists", async () => {
+      delete process.env.MOCK_AI;
+
+      await expect(upscaleProjectVideo(1, testProjectDir)).rejects.toThrow(
+        "Cannot upscale: No stitched video found"
+      );
     });
   });
 });

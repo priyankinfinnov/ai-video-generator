@@ -12,10 +12,10 @@ Building a backend-only project for video content creation. The system manages c
   - Calls local TTS and ImageGen APIs (utilizing persona reference images) to generate files.
   - Progressively saves paths and updates statuses to `COMPLETED` or `FAILED`.
   - Supports auto-recovery: on restart or next cron trigger, it continues processing from the last uncompleted segment.
-- **Asset Exporting**: Automatically packages and copies all finalized audio and image assets to a local directory in a clean sequence (`aud_001.mp3`, `img_001.png`) when all segments of a project are done.
+- **Asset Exporting & Automated Stitching**: Automatically packages and concatenates finalized audio and video/image assets into synchronized output formats (`stitched_video.mp4`, `stitched_audio.mp3`, `stitched_video_only.mp4`) when all segments are generated.
+- **Automated AI 1440p Upscaling**: Transitions stitched video projects to `UPSCALING_PENDING`, executing high-throughput 2x AI super-resolution (`realesr-general-x4v3.pth` SRVGGNetCompact) and inline GPU 1440p QHD scaling within the dedicated `video-upscaler` Docker container, preserving lossless audio sync and storing base 480p output in `stitched_video_480p.mp4`.
 
 ## Out of Scope (Do Not Implement)
-- Frontend client interface (database status checks only).
-- User authentication and authorization.
-- Video compilation/rendering (handled by human editors).
-- Hosting the local AI models (assume accessible local endpoints).
+- Frontend client interface (database status checks and Prisma Studio dashboard only).
+- User authentication and authorization (intended for local headless automation).
+- Hosting the local AI models (assume accessible local endpoints and Docker containers).

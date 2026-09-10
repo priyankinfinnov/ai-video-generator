@@ -218,7 +218,7 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: type must be one of FULL_AI_GENERATED_VIDEO, AUDIOBOOK, TALKING_HEAD_VIDEO",
+        error: `Invalid field: type must be one of ${Object.values(ProjectType).join(", ")}`,
       });
     });
 

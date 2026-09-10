@@ -1,6 +1,6 @@
 # AI Video Generator (Backend)
 
-A Node.js backend service that automates the multi-step pipeline for generating video assets (audio and images) using locally hosted AI models. 
+A Node.js backend service that automates the multi-step pipeline for generating full AI video assets, audiobooks, and talking head videos using locally hosted AI models, automated FFmpeg stitching, and automated post-stitch AI 1440p upscaling.
 
 ## Getting Started
 
@@ -37,8 +37,14 @@ docker run --rm -v "E:\Hugging-Face-Models\hub\models--fishaudio--s2-pro\snapsho
 docker run -d --name fish-speech-s2pro --gpus all --restart unless-stopped -p 40001:40001 -v fish_speech_checkpoints:/app/checkpoints/s2-pro --entrypoint /app/.venv/bin/python fishaudio/fish-speech:latest tools/api_server.py --llama-checkpoint-path /app/checkpoints/s2-pro --decoder-checkpoint-path /app/checkpoints/s2-pro/codec.pth --listen 0.0.0.0:40001 --device cuda --compile
 ```
 
+#### ComfyUI MiniMax H3 Server
+For setup instructions, GGUF model links, Docker compose execution (with host storage and scripts volume mounts), Turbo LoRA acceleration, and workflow API export, refer to [setup-minimax-h3.md](file:///e:/Video%20creation/comfyui-minimax-h3/setup-minimax-h3.md).
+
+#### Dedicated Video Upscaler Service
+For setup instructions, Docker compose execution, SRVGGNetCompact (`realesr-general-x4v3.pth`) super-resolution, inline 1440p GPU scaling, and performance benchmarks, refer to [setup-upscaler.md](file:///e:/Video%20creation/video-upscaler/setup-upscaler.md).
+
 #### ComfyUI LTX-2.3 Server
-For detailed one-time setup instructions, GGUF model downloads, Docker container execution, custom node installation, and workflow API exports, refer to [setup-ltx.md](comfyui-ltx/setup-ltx.md).
+For setup instructions, GGUF model downloads, Docker container execution, custom node installation, and workflow API exports, refer to [setup-ltx.md](file:///e:/Video%20creation/comfyui-ltx/setup-ltx.md).
 
 
 ### Installation

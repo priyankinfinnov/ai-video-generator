@@ -17,7 +17,11 @@ videos/*/*.mp4
 remotion/out/*.png
 remotion/out/*.mp4
 
-tools/__pycache__*
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 
 # Production build output
 build/

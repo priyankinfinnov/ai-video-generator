@@ -11,7 +11,7 @@ import { pipelineService } from "../services/pipeline.service";
 import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
-import { stitchProjectVideo, stitchProjectAudio } from "../utils/ffmpegStitcher";
+import { stitchProjectVideo, stitchProjectAudio, upscaleProjectVideo } from "../utils/ffmpegStitcher";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -102,7 +102,10 @@ export class WorkerDaemon {
       const activePhase = gpuCoordinator.getCurrentPhase();
 
       // Stick to active phase first to finish pending batch and avoid model thrashing
-      if (activePhase === "FLASHHEAD") {
+      if (activePhase === "UPSCALING") {
+        const handledUpscaling = await this.processNextUpscalingTask();
+        if (handledUpscaling) return true;
+      } else if (activePhase === "FLASHHEAD") {
         const handledFlashHead = await this.processNextFlashHeadTask();
         if (handledFlashHead) return true;
       } else if (activePhase === "VIDEOGEN") {
@@ -135,6 +138,10 @@ export class WorkerDaemon {
       // --- PHASE 5: FlashHead Tasks (Only if zero LLM, TTS, ImageGen & VideoGen tasks remaining) ---
       const handledFlashHead = await this.processNextFlashHeadTask();
       if (handledFlashHead) return true; // Dedicated FlashHead task processed; exit tick to preserve GPU focus
+
+      // --- PHASE 6: Upscaling Tasks (Only if zero LLM, TTS, ImageGen, VideoGen & FlashHead tasks remaining) ---
+      const handledUpscaling = await this.processNextUpscalingTask();
+      if (handledUpscaling) return true; // Dedicated Upscaling task processed; exit tick to preserve GPU focus
 
       return false; // No tasks were found/processed
     } finally {
@@ -1045,12 +1052,13 @@ export class WorkerDaemon {
         await prisma.videoProject.update({
           where: { id: projectId },
           data: {
-            status: VideoProjectStatus.COMPLETED,
+            status: VideoProjectStatus.UPSCALING_PENDING,
             exportDirectory: projectAssetDir,
             totalAudioGenSec,
             totalVideoGenSec
           }
         });
+        console.log(`[WorkerDaemon]: 🎬 Project ${projectId} stitched successfully. Status transitioned to UPSCALING_PENDING.`);
       } catch (err) {
         console.error(`[WorkerDaemon]: Failed to stitch video or update project status for ${projectId}:`, err);
         // Set project to FAILED status
@@ -1059,6 +1067,63 @@ export class WorkerDaemon {
           data: { status: VideoProjectStatus.FAILED }
         }).catch(dbErr => console.error("Failed to set project status to FAILED:", dbErr));
       }
+    }
+  }
+
+  /**
+   * PHASE 6: Upscaling Tasks Handler
+   * Selects projects in UPSCALING_PENDING status, invokes 2x AI super-resolution + inline 1.5x Lanczos 1440p upscaler,
+   * and transitions status to COMPLETED.
+   */
+  private async processNextUpscalingTask(): Promise<boolean> {
+    if (config.PAUSE_VIDEO_GENERATION) {
+      return false;
+    }
+
+    const pendingProject = await prisma.videoProject.findFirst({
+      where: { status: VideoProjectStatus.UPSCALING_PENDING },
+      orderBy: { createdAt: "asc" }
+    });
+
+    if (!pendingProject) {
+      return false;
+    }
+
+    console.log(`[WorkerDaemon]: 🚀 [UPSCALING PHASE] Starting 1440p upscaling for Project ${pendingProject.id}`);
+
+    // Transition status to UPSCALING_IN_PROGRESS
+    await prisma.videoProject.update({
+      where: { id: pendingProject.id },
+      data: { status: VideoProjectStatus.UPSCALING_IN_PROGRESS }
+    });
+
+    try {
+      // 1. Prepare GPU environment for upscaling (frees VRAM from LLM/TTS/FlashHead, ensures ComfyUI container is running)
+      await gpuCoordinator.ensurePhaseEnvironment("UPSCALING");
+
+      const projectAssetDir = pendingProject.exportDirectory || path.resolve(path.join(config.ASSET_STORE_DIR, `project_${pendingProject.id}`));
+
+      const upscaleStart = Date.now();
+      const upscaledPath = await upscaleProjectVideo(pendingProject.id, projectAssetDir);
+      const upscaleGenSec = Number(((Date.now() - upscaleStart) / 1000).toFixed(2));
+      console.log(`[WorkerDaemon]: ✅ [UPSCALING PHASE] Successfully upscaled Project ${pendingProject.id} to 1440p at ${upscaledPath} (${upscaleGenSec}s)`);
+
+      // Update status to COMPLETED and store upscaleGenSec
+      await prisma.videoProject.update({
+        where: { id: pendingProject.id },
+        data: {
+          status: VideoProjectStatus.COMPLETED,
+          upscaleGenSec
+        }
+      });
+      return true;
+    } catch (err) {
+      console.error(`[WorkerDaemon]: ❌ [UPSCALING ERROR] Failed to upscale Project ${pendingProject.id}:`, err);
+      await prisma.videoProject.update({
+        where: { id: pendingProject.id },
+        data: { status: VideoProjectStatus.FAILED }
+      }).catch(dbErr => console.error("Failed to set project status to FAILED:", dbErr));
+      return true;
     }
   }
 }
