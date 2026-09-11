@@ -1,12 +1,4 @@
 
-1. Does the Duplication Exist?
-The duplication occurs in the VideoPart entries (partText and ttsText) generated during the chapter splitting and repair stage:
-Project 64: Parts 26–28 and Parts 31–33 speak the exact same text ("If you skip this next move, every phrase you learn will sound like a cheap script. Principle number four isn't even a phrase. It's silence...").
-Project 62: Contains 129 parts instead of ~65. Parts 1–66 cover the full script from start to finish, and Parts 67–129 repeat the entire script a second time from paragraph 2 onward.
-
-
-project 64
-JUST SAY THESE 6 WORDS AND YOU’LL ATTRACT ANYONE | Stoicism
 
 
 project 70 -- https://www.youtube.com/watch?v=VD2qmFP2PA0
@@ -32,6 +24,16 @@ Psychology Of Men Who Don't Chase Women
 project 82 -- https://www.youtube.com/watch?v=f1gkkzHZxNg
 Psychology of Intelligence: Learn Anything So Fast It's Almost Unfair
 
+
+project 83 -- https://www.youtube.com/watch?v=0o4fioSErJQ
+10 Psychological Habits That Quietly Make You Happier Than Most People
+
+
+project 84 -- https://www.youtube.com/watch?v=wLVmL34YxLE
+Being Alone Changes You in Ways Most People Never Discover - STOICISM
+
+
+todo? -- https://www.youtube.com/watch?v=iqDP8Y5N10I 
 
 echo micmic v3 flash pro -- 
 302sec -- 9sec -- 003 -- cache off
