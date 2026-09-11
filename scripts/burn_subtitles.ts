@@ -65,6 +65,7 @@ interface ParsedArgs {
   highlightColor?: string;
   forceTranscribe?: boolean;
   whisperModelName?: string;
+  crf?: number;
   help?: boolean;
 }
 
@@ -105,6 +106,8 @@ function parseArgs(args: string[]): ParsedArgs {
       parsed.fontName = args[++i];
     } else if (arg === "--model") {
       parsed.whisperModelName = args[++i];
+    } else if (arg === "--crf") {
+      parsed.crf = parseInt(args[++i], 10);
     } else if (!arg.startsWith("-") && !parsed.videoPath) {
       parsed.videoPath = arg;
     }
@@ -132,6 +135,7 @@ async function main(): Promise<void> {
   console.log(`Input Video:     ${path.resolve(options.videoPath)}`);
   console.log(`Style Preset:    ${options.style || "youtube"}`);
   console.log(`Word Highlight:  ${options.highlightWords ? `ON (${options.highlightColor || "yellow"})` : "OFF"}`);
+  console.log(`Encoding CRF:    ${options.crf ?? 18} (${(options.crf ?? 18) <= 18 ? "Visually Lossless" : "Compressed"})`);
   if (options.subtitlesPath) {
     console.log(`Subtitle Src:    ${path.resolve(options.subtitlesPath)}`);
   } else {
@@ -149,6 +153,7 @@ async function main(): Promise<void> {
       highlightWords: options.highlightWords,
       highlightColor: options.highlightColor,
       whisperModelName: options.whisperModelName,
+      crf: options.crf,
       style: {
         preset: options.style || "youtube",
         fontSize: options.fontSize,

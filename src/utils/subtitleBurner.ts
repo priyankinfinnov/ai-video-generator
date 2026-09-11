@@ -46,6 +46,8 @@ export interface BurnSubtitlesOptions {
   maxWordsPerCue?: number;
   /** Maximum duration in seconds per subtitle cue. Defaults to 3.5. */
   maxDurationPerCue?: number;
+  /** Constant Rate Factor (CRF) for video encoding quality (0-51). Lower is higher quality. Defaults to 18 (visually lossless high quality). */
+  crf?: number;
 }
 
 export interface BurnSubtitlesResult {
@@ -638,7 +640,7 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
     "-preset",
     "fast",
     "-crf",
-    "22",
+    String(options.crf ?? 18),
     "-pix_fmt",
     "yuv420p",
     "-c:a",
