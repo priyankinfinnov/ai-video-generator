@@ -12,7 +12,7 @@ export class VideoGenClient {
       process.cwd(),
       "comfyui-minimax-h3",
       "workflows",
-      "fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json"
+      "h3-singularity-SLA-API.json"
     );
   }
 
@@ -306,48 +306,88 @@ export class VideoGenClient {
       const node = workflow[nodeId];
       if (!node || !node.inputs) continue;
 
-      // Prompt parameter on MiniMaxH3 node (Node "129" in T2V, Node "133" in I2V, Node "131" in Turbo, Node "142" in Ref2VA)
+      // Direct Primitive String / Prompt node (Node "138" PrimitiveStringMultiline in h3-singularity-SLA-API)
+      if (
+        node.class_type === "PrimitiveStringMultiline" ||
+        node.class_type === "PrimitiveString" ||
+        (typeof node.inputs.value === "string" && node._meta?.title?.toLowerCase().includes("prompt"))
+      ) {
+        node.inputs.value = prompt;
+      }
+
+      // Prompt parameter on MiniMaxH3 node (Node "129" in T2V, Node "133" in I2V, Node "131" in Turbo, Node "142" in Ref2VA, Node "136" in SLA-API)
       if (
         node.class_type === "MiniMaxH3ImageToVideo" ||
         node.class_type === "MiniMaxH3TextToVideo" ||
-        node.class_type === "MiniMaxH3ReferenceToVideo" ||
-        typeof node.inputs.prompt === "string"
+        node.class_type === "MiniMaxH3ReferenceToVideo"
       ) {
+        if (Array.isArray(node.inputs.prompt)) {
+          const [linkedNodeId] = node.inputs.prompt as [string, number];
+          if (workflow[linkedNodeId]?.inputs) {
+            if ("value" in workflow[linkedNodeId].inputs) {
+              workflow[linkedNodeId].inputs.value = prompt;
+            } else if ("text" in workflow[linkedNodeId].inputs) {
+              workflow[linkedNodeId].inputs.text = prompt;
+            }
+          }
+        } else {
+          node.inputs.prompt = prompt;
+        }
+      } else if (typeof node.inputs.prompt === "string") {
         node.inputs.prompt = prompt;
       }
 
-      // Noise seed parameter on RandomNoise node (Node "127" in T2V, Node "131" in I2V, Node "129" in Turbo)
+      // Noise seed parameter on RandomNoise node (Node "129" in SLA-API & Turbo, Node "127" in T2V, Node "131" in I2V)
       if (node.class_type === "RandomNoise" || typeof node.inputs.noise_seed === "number") {
         node.inputs.noise_seed = noiseSeed;
       }
 
-      // Reference image parameter on LoadImage node (Node "114" / "141" in I2V, Node "139" in Turbo)
-      if (node.class_type === "LoadImage" && typeof node.inputs.image === "string") {
+      // Reference image parameter on LoadImage node (Node "137" in SLA-API, Node "114" / "141" in I2V, Node "139" in Turbo)
+      if (node.class_type === "LoadImage" && typeof node.inputs.image === "string" && uploadedImageName) {
         node.inputs.image = uploadedImageName;
       }
 
-      // Reference audio parameter on LoadAudio node (Node "143" in Ref2VA)
-      if (node.class_type === "LoadAudio" && typeof node.inputs.audio === "string" && uploadedAudioName) {
-        node.inputs.audio = uploadedAudioName;
-      }
-
-      // Duration parameter on PrimitiveFloat node (Node "134" / "133" in MiniMax H3 workflows)
+      // Duration parameter on PrimitiveFloat node (Node "132" in SLA-API, Node "134" / "133" in MiniMax H3 workflows)
+      // Note: Only target PrimitiveFloat or nodes explicitly titled duration to avoid overwriting PrimitiveInt step counts (e.g. Nodes 143/144)
       if (
-        (node.class_type === "PrimitiveFloat" || typeof node.inputs.value === "number") &&
+        (node.class_type === "PrimitiveFloat" ||
+          (typeof node.inputs.value === "number" && node._meta?.title?.toLowerCase().includes("duration"))) &&
         duration !== undefined &&
         duration !== null
       ) {
-        node.inputs.value = duration;
-      }
-
-      // If reference audio is NOT provided, remove ref_audios.ref_audio_0 from MiniMaxH3ReferenceToVideo if present
-      if (!uploadedAudioName && node.class_type === "MiniMaxH3ReferenceToVideo") {
-        delete node.inputs["ref_audios.ref_audio_0"];
+        node.inputs.value = Number(duration);
       }
     }
 
-    // Remove LoadAudio node if uploadedAudioName is not provided and node is present
-    if (!uploadedAudioName) {
+    // Handle reference audio
+    const refVideoNode = Object.values(workflow).find((n) => n?.class_type === "MiniMaxH3ReferenceToVideo");
+
+    if (uploadedAudioName) {
+      let existingLoadAudioId = Object.keys(workflow).find((id) => workflow[id]?.class_type === "LoadAudio");
+      const existingNode = existingLoadAudioId ? workflow[existingLoadAudioId] : undefined;
+      if (existingLoadAudioId && existingNode) {
+        if (!existingNode.inputs) {
+          existingNode.inputs = {};
+        }
+        existingNode.inputs.audio = uploadedAudioName;
+      } else {
+        const maxId = Math.max(...Object.keys(workflow).map(Number).filter((n) => !isNaN(n)), 0);
+        existingLoadAudioId = String(maxId + 1);
+        workflow[existingLoadAudioId] = {
+          inputs: { audio: uploadedAudioName },
+          class_type: "LoadAudio",
+          _meta: { title: "Load Audio" },
+        };
+      }
+
+      if (refVideoNode && refVideoNode.inputs) {
+        refVideoNode.inputs["ref_audios.ref_audio_0"] = [existingLoadAudioId, 0];
+      }
+    } else {
+      // If reference audio is NOT provided, remove ref_audios.ref_audio_0 and LoadAudio node if present
+      if (refVideoNode && refVideoNode.inputs && refVideoNode.inputs["ref_audios.ref_audio_0"]) {
+        delete refVideoNode.inputs["ref_audios.ref_audio_0"];
+      }
       for (const nodeId of Object.keys(workflow)) {
         if (workflow[nodeId]?.class_type === "LoadAudio") {
           delete workflow[nodeId];

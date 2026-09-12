@@ -24,7 +24,7 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 * **Local AI Models**:
   * **LLM & ImageGen**: Locally hosted Lemonade Server or Omniroute router (`LLM_PROVIDER`, `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL` defaulting to `Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-unsloth`, `LEMONADE_API_URL`)
   * **TTS**: Fish Speech S2 Pro server with PyTorch `--compile` acceleration (`TTS_API_URL`)
-  * **VideoGen**: ComfyUI MiniMax H3 (`COMFYUI_API_URL`, `comfyui-minimax-h3/patch_turbo.py`, and `comfyui-minimax-h3/workflows/fin-api-turbo-cache-in-ti-minimax_h3_ref2va-w4aB.json`)
+  * **VideoGen**: ComfyUI MiniMax H3 (`COMFYUI_API_URL`, `comfyui-minimax-h3/patch_turbo.py`, and `comfyui-minimax-h3/workflows/h3-singularity-SLA-API.json`)
   * **Talking Head**: ComfyUI SoulX FlashHead (`COMFYUI_FLASHHEAD_API_URL` and `comfyui-flashhead/workflows/flashhead_pro_workflow_api.json`)
   * **Video Upscaler**: Dedicated Docker container (`video-upscaler/`, `video_upscaler_api`) running SRVGGNetCompact (`realesr-general-x4v3.pth`) with inline GPU bicubic scaling to 1440p master
 * **Audio Transcription**: Whisper (`src/utils/whisperTranscriber.ts`) for speech-to-text word timestamp extraction (`formatWordTimestamps`)

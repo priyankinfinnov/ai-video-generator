@@ -42,8 +42,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     triton \
     sageattention
 
-# Step 5: Clone ComfyUI core (pinned to stable release tag v0.31.0)
-RUN git clone --depth 1 --branch v0.31.0 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI
+# Step 5: Clone ComfyUI core (pinned to stable release tag v0.33.1)
+RUN git clone --depth 1 --branch v0.33.1 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI
 
 # Step 6: Install ComfyUI core requirements using BuildKit cache mount & fix PyTorch 2.5 type hint bug in comfy_kitchen
 WORKDIR /app/ComfyUI
@@ -51,6 +51,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt \
     && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py ]; then \
        sed -i 's/list\[int\]/List\[int\]/g; s/list\[bool\]/List\[bool\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/na.py || true; \
+    fi \
+    && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/sol_attn.py ]; then \
+       sed -i 's/list\[int\]/List\[int\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/sol_attn.py || true; \
     fi
 
 # Step 7: Install Required Custom Nodes for MiniMax-H3-GGUF Workflows with shallow clones & pip caching
@@ -100,6 +103,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     git clone --depth 1 https://github.com/larryvrh/ComfyUI-MiniMax-H3-Turbo.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo \
     && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-Turbo/requirements.txt || true; fi \
     && python /app/ComfyUI/patch_turbo.py
+
+# 7i. Comfyui-Sparse-SLA-Attention (Provides H3SLAAttention node for MiniMax H3 block-sparse attention acceleration)
+RUN git clone --depth 1 https://github.com/BetaDoggo/Comfyui-Sparse-SLA-Attention.git /app/ComfyUI/custom_nodes/Comfyui-Sparse-SLA-Attention || true
 
 # Step 8: Expose API port
 EXPOSE 8188
