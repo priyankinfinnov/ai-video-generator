@@ -37,8 +37,14 @@ project 85 -- https://www.youtube.com/watch?v=f1gkkzHZxNg
 Psychology of Intelligence: Learn Anything So Fast It's Almost Unfair
 
 
+project 87 -- https://www.youtube.com/watch?v=D0SGbomVuKc
+Psychology of Polymaths: Why Having Multiple Interests Is an Unfair Advantage
 
-todo? -- https://www.youtube.com/watch?v=iqDP8Y5N10I 
+
+project 88 -- https://www.youtube.com/watch?v=iqDP8Y5N10I 
+The Stoic Art of Loving Without Losing Yourself
+
+
 
 echo micmic v3 flash pro -- 
 302sec -- 9sec -- 003 -- cache off
