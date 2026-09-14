@@ -63,7 +63,7 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ## Structural moves
 
-- Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close → mandatory YouTube subscribe CTA
+- Cold open → relatable specific frustration → "but here's the good news" → core idea → 2–4 simple steps or one core framework → motivational landing close → mandatory YouTube subscribe CTA (mentioning the channel name "James The Modern Stoic")
 - "Here's the thing." / "And that's the part nobody tells you." / "So what do you do instead?" pivots
 - Lists of three when listing examples or steps
 - Sponsor sections get STRIPPED in clones (note: YouTube subscription call-to-actions at the end are MANDATORY and must be included)
@@ -81,18 +81,18 @@ Self-help channels in this register use one of these signature opening patterns:
 
 ## Closing pattern — MOTIVATIONAL LANDING WITH MANDATORY YOUTUBE SUBSCRIBE CTA
 
-Self-help channels in this register resolve cleanly with a motivational identity-flip close followed by a natural YouTube subscribe prompt. The structure:
+Self-help channels in this register resolve cleanly with a motivational identity-flip close followed by a natural YouTube subscribe prompt that mentions the channel name **"James The Modern Stoic"**. The structure:
 
 - Three short imperatives — restate the core actions, one short sentence each
 - Identity-flip declarative — one final line reframing what the viewer just did from action language to identity language
-- Mandatory YouTube Subscribe Call to Action — ALWAYS end the script with a brief, natural line asking the viewer to subscribe to the channel.
+- Mandatory YouTube Subscribe Call to Action — ALWAYS end the script with a brief, natural line asking the viewer to subscribe to the channel, explicitly mentioning the channel name "James The Modern Stoic".
 
 ### Examples:
-- "So start your morning right. Plan with intention. And face the hard thing early. That's how your productivity begins. If this helped you, hit subscribe so you don't miss next week's video."
-- "Cut the noise. Pick the one thing. Do it before lunch. You didn't waste the day. You actually owned it. Subscribe to the channel to keep building better habits with us every week."
-- "Stop scrolling. Start moving. Repeat tomorrow. That's not motivation — that's momentum. Hit that subscribe button to join us on the next one."
+- "So start your morning right. Plan with intention. And face the hard thing early. That's how your productivity begins. If this helped you, hit subscribe to James The Modern Stoic so you don't miss next week's video."
+- "Cut the noise. Pick the one thing. Do it before lunch. You didn't waste the day. You actually owned it. Subscribe to James The Modern Stoic to keep building better habits with us every week."
+- "Stop scrolling. Start moving. Repeat tomorrow. That's not motivation — that's momentum. Hit that subscribe button on James The Modern Stoic to join us on the next one."
 
-The script MUST ALWAYS end with an explicit call to subscribe to the YouTube channel.
+The script MUST ALWAYS end with an explicit call to subscribe to the YouTube channel, mentioning the channel name "James The Modern Stoic".
 
 ---
 
