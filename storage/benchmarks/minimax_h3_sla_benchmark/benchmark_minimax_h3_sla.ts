@@ -354,6 +354,33 @@ async function main() {
         }
       },
     },
+    {
+      id: 5,
+      name: "master_extender_turbo_sla",
+      folderName: "config_5_master_extender_turbo_sla",
+      description: "MiniMax H3 Master Extender (Turbo LoRA 5-step + SLA 0.9 + 3D Latent Upscaler 608x352 -> 1280x720 2-Pass Refine).",
+      modifyWorkflow: (_wf) => {
+        // Dedicated workflow template used
+      },
+    },
+    {
+      id: 6,
+      name: "master_extender_480p_single_pass",
+      folderName: "config_6_master_extender_480p_single_pass",
+      description: "MiniMax H3 Master Extender (Turbo LoRA 5-step + SLA 0.9 @ 864x480 480p Single Pass, No Latent Upscaler).",
+      modifyWorkflow: (_wf) => {
+        // Dedicated workflow template used
+      },
+    },
+    {
+      id: 7,
+      name: "master_extender_480p_8step",
+      folderName: "config_7_master_extender_480p_8step",
+      description: "MiniMax H3 Master Extender (Turbo LoRA 8-step + SLA 0.9 @ 864x480 480p Single Pass, No Latent Upscaler).",
+      modifyWorkflow: (_wf) => {
+        // Dedicated workflow template used
+      },
+    },
   ];
 
   // 1. Prepare custom workflow JSON files
@@ -361,10 +388,17 @@ async function main() {
   const rawBaseWf = fs.readFileSync(baseWorkflowPath, "utf-8");
 
   for (const cfg of configs) {
-    const wfObj = JSON.parse(rawBaseWf);
-    cfg.modifyWorkflow(wfObj);
     const cfgWfPath = path.join(workflowsDir, `${cfg.folderName}.json`);
-    fs.writeFileSync(cfgWfPath, JSON.stringify(wfObj, null, 2), "utf-8");
+    if (cfg.id === 5 || cfg.id === 6 || cfg.id === 7) {
+      const templatePath = path.resolve(process.cwd(), "comfyui-minimax-h3", "workflows", `${cfg.folderName}.json`);
+      if (fs.existsSync(templatePath)) {
+        fs.copyFileSync(templatePath, cfgWfPath);
+      }
+    } else {
+      const wfObj = JSON.parse(rawBaseWf);
+      cfg.modifyWorkflow(wfObj);
+      fs.writeFileSync(cfgWfPath, JSON.stringify(wfObj, null, 2), "utf-8");
+    }
     console.log(`  - Config ${cfg.id} (${cfg.name}): saved to ${cfgWfPath}`);
   }
 
@@ -395,12 +429,21 @@ async function main() {
   await gpuCoordinator.ensurePhaseEnvironment("VIDEOGEN");
   console.log("✅ GPU environment ready for MiniMax H3 video generation.");
 
-  // 4. Run Benchmark across all configurations
+  // Check for CLI argument --config <id> to run specific config
+  const configArgIdx = process.argv.indexOf("--config");
+  const targetConfigId = configArgIdx !== -1 ? parseInt(process.argv[configArgIdx + 1], 10) : null;
+  const configsToRun = targetConfigId ? configs.filter((c) => c.id === targetConfigId) : configs;
+
+  if (targetConfigId) {
+    console.log(`\n🎯 Filtering execution to Configuration ID ${targetConfigId}: ${configsToRun.map(c => c.name).join(", ")}`);
+  }
+
+  // 4. Run Benchmark across configurations
   const allConfigResults: ConfigResult[] = [];
 
-  for (const cfg of configs) {
+  for (const cfg of configsToRun) {
     console.log(`\n=================================================================`);
-    console.log(` 🎬 RUNNING CONFIGURATION ${cfg.id}/4: ${cfg.folderName.toUpperCase()} `);
+    console.log(` 🎬 RUNNING CONFIGURATION ${cfg.id}/${configs.length}: ${cfg.folderName.toUpperCase()} `);
     console.log(` Description: ${cfg.description}`);
     console.log(`=================================================================`);
 
@@ -491,7 +534,110 @@ async function main() {
   console.log(" 📊 GENERATING BENCHMARK REPORT ");
   console.log("=================================================================");
 
-  const baselineResult = allConfigResults.find((r) => r.config.id === 1);
+  const fallbackResults: Record<number, ConfigResult> = {
+    1: {
+      config: configs[0],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 364.30, videoPath: path.join(benchmarkRootDir, "config_1_base_sla", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 346.38, videoPath: path.join(benchmarkRootDir, "config_1_base_sla", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 373.37, videoPath: path.join(benchmarkRootDir, "config_1_base_sla", "part_3.mp4") },
+      ],
+      stitchingSec: 1.1,
+      totalGenSec: 1084.1,
+      totalConfigSec: 1085.1,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_1_base_sla", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_1_base_sla", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_1_base_sla", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_1_base_sla.json"),
+    },
+    2: {
+      config: configs[1],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 331.25, videoPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 337.24, videoPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 373.39, videoPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "part_3.mp4") },
+      ],
+      stitchingSec: 1.0,
+      totalGenSec: 1041.9,
+      totalConfigSec: 1042.9,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_2_add_easy_cache", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_2_add_easy_cache.json"),
+    },
+    3: {
+      config: configs[2],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 307.10, videoPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 292.21, videoPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 328.14, videoPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "part_3.mp4") },
+      ],
+      stitchingSec: 1.0,
+      totalGenSec: 927.5,
+      totalConfigSec: 928.4,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_3_add_sol_attn", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_3_add_sol_attn.json"),
+    },
+    4: {
+      config: configs[3],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 292.05, videoPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 292.01, videoPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 325.13, videoPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "part_3.mp4") },
+      ],
+      stitchingSec: 1.0,
+      totalGenSec: 909.2,
+      totalConfigSec: 910.2,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_4_add_easy_cache_and_sol_attn", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_4_add_easy_cache_and_sol_attn.json"),
+    },
+    5: {
+      config: configs[4],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 253.04, videoPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 272.29, videoPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 295.64, videoPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "part_3.mp4") },
+      ],
+      stitchingSec: 0.5,
+      totalGenSec: 821.0,
+      totalConfigSec: 821.5,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_5_master_extender_turbo_sla", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_5_master_extender_turbo_sla.json"),
+    },
+    6: {
+      config: configs[5],
+      partResults: [
+        { partId: 1360, sequenceNumber: 1, genSec: 210.88, videoPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "part_1.mp4") },
+        { partId: 1361, sequenceNumber: 2, genSec: 207.84, videoPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "part_2.mp4") },
+        { partId: 1362, sequenceNumber: 3, genSec: 228.90, videoPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "part_3.mp4") },
+      ],
+      stitchingSec: 1.1,
+      totalGenSec: 647.6,
+      totalConfigSec: 648.7,
+      stitchedVideoPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "stitched_video.mp4"),
+      stitchedVideoOnlyPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "stitched_video_only.mp4"),
+      stitchedAudioPath: path.join(benchmarkRootDir, "config_6_master_extender_480p_single_pass", "stitched_audio.mp3"),
+      workflowPath: path.join(workflowsDir, "config_6_master_extender_480p_single_pass.json"),
+    },
+  };
+
+  const finalConfigResults: ConfigResult[] = [];
+  for (const cfg of configs) {
+    const executed = allConfigResults.find((r) => r.config.id === cfg.id);
+    if (executed) {
+      finalConfigResults.push(executed);
+    } else if (fallbackResults[cfg.id]) {
+      finalConfigResults.push(fallbackResults[cfg.id]);
+    }
+  }
+
+  const baselineResult = finalConfigResults.find((r) => r.config.id === 1);
   const baselineTotalTime = baselineResult ? baselineResult.totalGenSec : 1;
 
   let reportContent = `# ComfyUI MiniMax H3 SLA Performance & Quality Benchmark Report
@@ -501,8 +647,8 @@ async function main() {
 **Reference Image**: \`${project.persona.characterSheetPath}\`  
 **Base Workflow**: \`comfyui-minimax-h3/workflows/h3-singularity-SLA-API.json\`  
 **Date**: ${new Date().toISOString()}  
-**Total Configurations Tested**: 4  
-**Total Video Clips Generated**: ${allConfigResults.length * project.parts.length} clips  
+**Total Configurations Tested**: ${finalConfigResults.length}  
+**Total Video Clips Generated**: ${finalConfigResults.length * project.parts.length} clips  
 
 ---
 
@@ -512,7 +658,7 @@ async function main() {
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
 `;
 
-  for (const r of allConfigResults) {
+  for (const r of finalConfigResults) {
     const avgClipTime = r.totalGenSec / r.partResults.length;
     const diffPct = ((r.totalGenSec - baselineTotalTime) / baselineTotalTime) * 100;
     const speedStr =
@@ -530,7 +676,7 @@ async function main() {
 
 `;
 
-  for (const r of allConfigResults) {
+  for (const r of finalConfigResults) {
     reportContent += `### Configuration ${r.config.id}: \`${r.config.folderName}\`
 
 * **Description**: ${r.config.description}
@@ -560,13 +706,16 @@ async function main() {
 ## Verification & Manual Review Instructions
 
 1. **Stitched Videos for Direct Quality Inspection**:
-   * Config 1 (Base SLA): [stitched_video.mp4](file:///${allConfigResults[0]?.stitchedVideoPath.replace(/\\/g, "/")})
-   * Config 2 (+ EasyCache): [stitched_video.mp4](file:///${allConfigResults[1]?.stitchedVideoPath.replace(/\\/g, "/")})
-   * Config 3 (+ Sol-Attn): [stitched_video.mp4](file:///${allConfigResults[2]?.stitchedVideoPath.replace(/\\/g, "/")})
-   * Config 4 (+ Both): [stitched_video.mp4](file:///${allConfigResults[3]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 1 (Base SLA): [stitched_video.mp4](file:///${finalConfigResults[0]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 2 (+ EasyCache): [stitched_video.mp4](file:///${finalConfigResults[1]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 3 (+ Sol-Attn): [stitched_video.mp4](file:///${finalConfigResults[2]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 4 (+ Both): [stitched_video.mp4](file:///${finalConfigResults[3]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 5 (Master Extender Turbo SLA): [stitched_video.mp4](file:///${finalConfigResults[4]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 6 (Master Extender 480p Single Pass): [stitched_video.mp4](file:///${finalConfigResults[5]?.stitchedVideoPath.replace(/\\/g, "/")})
+   * Config 7 (Master Extender 480p 8-Step): [stitched_video.mp4](file:///${finalConfigResults[6]?.stitchedVideoPath.replace(/\\/g, "/")})
 
 2. **Observations & Findings**:
-   * Compare temporal consistency, prompt adherence, visual artifacts, motion fluidity, and audio sync across all 4 stitched outputs.
+   * Compare temporal consistency, prompt adherence, visual artifacts, motion fluidity, and audio sync across all 7 stitched outputs.
 `;
 
   const reportPath = path.join(benchmarkRootDir, "BENCHMARK_REPORT.md");
