@@ -237,6 +237,7 @@ export class VideoGenClient {
                 {
                   gifs?: Array<{ filename: string; subfolder?: string; type?: string }>;
                   videos?: Array<{ filename: string; subfolder?: string; type?: string }>;
+                  video?: { filename: string; subfolder?: string; type?: string } | Array<{ filename: string; subfolder?: string; type?: string }>;
                   images?: Array<{ filename: string; subfolder?: string; type?: string }>;
                 }
               >;
@@ -251,8 +252,13 @@ export class VideoGenClient {
               // Extract output video from outputs
               const outputs = resultObj.outputs || {};
               for (const nodeId of Object.keys(outputs)) {
-                const nodeOutput = outputs[nodeId];
-                const list = nodeOutput.videos || nodeOutput.gifs || nodeOutput.images;
+                const nodeOutput = outputs[nodeId] as Record<string, any>;
+                const list =
+                  nodeOutput.h3_video ||
+                  nodeOutput.videos ||
+                  (nodeOutput.video ? (Array.isArray(nodeOutput.video) ? nodeOutput.video : [nodeOutput.video]) : null) ||
+                  nodeOutput.gifs ||
+                  nodeOutput.images;
                 if (list && list.length > 0) {
                   outputVideoItem = list[0];
                   break;
@@ -356,6 +362,25 @@ export class VideoGenClient {
         duration !== null
       ) {
         node.inputs.value = Number(duration);
+      }
+
+      // Support for MiniMaxH3MasterExtender clips_json configuration
+      if (node.class_type === "MiniMaxH3MasterExtender") {
+        try {
+          const rawClips = typeof node.inputs.clips_json === "string" ? node.inputs.clips_json : "[]";
+          const clips = JSON.parse(rawClips);
+          if (Array.isArray(clips) && clips.length > 0) {
+            clips[0].prompt = prompt;
+            if (duration !== undefined && duration !== null) {
+              clips[0].duration = Number(duration);
+            }
+            clips[0].seed = noiseSeed;
+            clips[0].validated = false;
+            node.inputs.clips_json = JSON.stringify(clips);
+          }
+        } catch (clipErr) {
+          console.warn("[VideoGenClient]: Could not update clips_json on MiniMaxH3MasterExtender:", clipErr);
+        }
       }
     }
 

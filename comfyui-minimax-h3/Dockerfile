@@ -107,6 +107,21 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # 7i. Comfyui-Sparse-SLA-Attention (Provides H3SLAAttention node for MiniMax H3 block-sparse attention acceleration)
 RUN git clone --depth 1 https://github.com/BetaDoggo/Comfyui-Sparse-SLA-Attention.git /app/ComfyUI/custom_nodes/Comfyui-Sparse-SLA-Attention || true
 
+# 7j. ComfyUI_MiniMax_H3_Master_Extender (Master multishot node with PDD + 3D latent upscaler + continuity architecture)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 -b feat/prompt-editor https://github.com/ganarajpr/ComfyUI-MiniMax-H3-Master-Extender-Custom-built-with-Astra-6-.git /app/ComfyUI/custom_nodes/ComfyUI_MiniMax_H3_Master_Extender \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI_MiniMax_H3_Master_Extender/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI_MiniMax_H3_Master_Extender/requirements.txt || true; fi
+
+# 7k. Comfyui_Minimax_h3_latent_Upscaler (Provides MinimaxH3LatentUpscaler3D and MMH3SplitUpscale nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/xmarre/Comfyui_Minimax_h3_latent_Upscaler.git /app/ComfyUI/custom_nodes/Comfyui_Minimax_h3_latent_Upscaler \
+    && if [ -f /app/ComfyUI/custom_nodes/Comfyui_Minimax_h3_latent_Upscaler/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/Comfyui_Minimax_h3_latent_Upscaler/requirements.txt || true; fi
+
+# 7l. ComfyUI-MiniMax-H3-PDD-Acc (Provides MiniMaxH3PDDAccApply and MiniMaxH3PDDAccScheduler nodes)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    git clone --depth 1 https://github.com/Jalen-Brunson/ComfyUI-MiniMax-H3-PDD-Acc.git /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-PDD-Acc \
+    && if [ -f /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-PDD-Acc/requirements.txt ]; then pip install -r /app/ComfyUI/custom_nodes/ComfyUI-MiniMax-H3-PDD-Acc/requirements.txt || true; fi
+
 # Step 8: Expose API port
 EXPOSE 8188
 
