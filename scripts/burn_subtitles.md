@@ -25,13 +25,13 @@ npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video_1440
 npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video_1440p.mp4" --style youtube-box --highlight-color yellow --force
 
 # 3. Electric green highlight with punchy TikTok style:
-npx tsx scripts/burn_subtitles.ts storage/assets/project_59/stitched_video_1440p.mp4" --style tiktok --highlight-color green
+npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video_1440p.mp4" --style tiktok --highlight-color green
 
 # 4. Burn using existing subtitle file (skips Whisper):
-npx tsx scripts/burn_subtitles.ts storage/assets/project_59/stitched_video_1440p.mp4" --subtitles "subtitles.srt"
+npx tsx scripts/burn_subtitles.ts "storage/assets/project_59/stitched_video_1440p.mp4" --subtitles "subtitles.srt"
 
 # 5. Burn static subtitles without per-word highlight:
-npx tsx scripts/burn_subtitles.ts storage/assets/project_59/stitched_video_1440p.mp4" --no-highlight --style youtube-box
+npx tsx scripts/burn_subtitles.ts "storage/assets/project_75/stitched_video_1440p.mp4" --no-highlight --style youtube-box
 ```
 
 ### Summary of CLI Options
