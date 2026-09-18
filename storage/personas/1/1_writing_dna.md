@@ -44,9 +44,9 @@ Drop the viewer straight into a concrete, sensory modern friction point.
 
 ## Tone
 
-- Match the absorbed model style exactly — second-person throughout, supportive friend tone, light humor, conversational pacing
+- Match the absorbed model style exactly — second-person throughout, supportive friend tone, conversational pacing
 - Supportive friend who's been there
-- Dry humor permitted, never sarcasm at the viewer
+- **Tasteful sarcasm & dry humor at appropriate places:** Sarcastic observations and witty reality checks about modern absurdities (e.g., doomscrolling until 2 AM to 'relax', or spending an hour picking the perfect productivity playlist before doing zero minutes of work) are a great way to keep viewers hooked and ensure the script never feels boring or lecture-like. Use sarcasm to laugh *with* the viewer at common human folly—sharp, relatable, and self-aware, never mean-spirited.
 - Self-aware admissions ("I used to do this too" / "I still mess this up sometimes")
 - No clinical language, no jargon, no "studies have shown" filler
 - Light enough to feel conversational, weighted enough to land
@@ -79,7 +79,7 @@ Drop the viewer straight into a concrete, sensory modern friction point.
 > [!IMPORTANT]
 > **Flexibility Principle:** Following every single one of these mechanics in every single script is **neither possible nor desirable**. Trying to force every technique at once makes a script feel frantic, crowded, and formulaic. 
 > 
-> Treat these as a **modular menu of tactical levers**: pick **1 or 2** that naturally elevate the specific topic you are writing about, keeping the delivery organic and authentic.
+> Treat these as a **modular menu of tactical levers**: pick those that naturally elevate the specific topic you are writing about, keeping the delivery organic, authentic and engaging.
 
 ### 1. Cognitive Reframe (Old Belief vs. Stoic Truth)
 Instead of a dry checklist, frame an insight around a belief disruption:
@@ -97,9 +97,9 @@ Plant forward momentum so the viewer has an active reason to stay tuned:
 - **Early Tease (~15–20% mark):** Hint at an essential piece coming later (e.g., "More on that in step three—because if you skip it, step one won't work.").
 - **The Paradox Loop:** Tease a counterintuitive twist (e.g., "In a minute, I'll show you why trying to calm yourself down actually triggers more panic—and what to do instead.").
 
-### 4. Pattern Interrupts & Stakes Escalation (~45–50% mark)
+### 4. Pattern Interrupts & Sarcastic Reality Checks (~45–50% mark)
 Right where viewer attention naturally sags mid-video:
-- **Attention Reset:** Drop a sudden conversational reality check ("Now, here's where 90% of people get it completely backwards...").
+- **Sarcastic Attention Reset:** Drop a witty or sarcastic reality check on common human behavior ("Because obviously, checking their Instagram story one more time is going to fix your peace of mind."). A punch of sarcasm breaks the rhythm, triggers a laugh, and instantly re-hooks the viewer.
 - **Stakes Escalation:** Briefly highlight the cost of inaction vs. the quiet power of making the shift today.
 
 ### 5. Sticky Mental Models (Memorable Handles)

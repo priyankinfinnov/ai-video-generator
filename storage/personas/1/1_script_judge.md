@@ -33,7 +33,7 @@ If ANY self-harm or violence content is detected (even as an analogy, metaphor, 
 
 ### 1. Hook & Cold Open Strength (Weight: 20 pts)
 - [ ] **First 2–4 Sentences (~25–45 words):** Does it grab attention immediately without filler?
-- [ ] **Pattern Match:** Does it match one of the 4 signature cold open styles (Personal Empathy, Direct Challenge, Counterintuitive Claim, or Direct Observation)?
+- [ ] **Pattern Match:** Does it match one of the signature cold open styles (Personal Empathy, Direct Challenge, Counterintuitive Claim, Direct Observation, or Visceral Micro-Scene)?
 - [ ] **Banned Openers Check:** Deduct 15 points if the script starts with *"In this video...", "Today we will discuss...", "Have you ever wondered...", "Welcome back...",* or *"Let's dive right in"*.
 
 ### 2. Duplication, Redundancy & Flow Check (Weight: 20 pts)
@@ -43,13 +43,14 @@ If ANY self-harm or violence content is detected (even as an analogy, metaphor, 
 
 ### 3. Mid-Script Retention & Open Loops (Weight: 15 pts)
 - [ ] **Early Breadcrumb (~15-20% mark):** Is there an explicit tease or open loop planted early about an insight coming later?
-- [ ] **Pattern Interrupt (~45-50% mark):** Is there a midway re-hook or reality check to reset viewer attention?
+- [ ] **Pattern Interrupt (~45-50% mark):** Is there a midway re-hook, sarcastic reality check, or attention reset to prevent viewer drop-off?
 - [ ] **Stakes Escalation:** Does the script contrast the cost of inaction vs. the payoff of making the shift?
 - [ ] **Curiosity Gaps:** Does the middle section build tension before landing key takeaways?
 
 ### 4. Writing DNA, Rhythm & Lexicon (Weight: 20 pts)
 - [ ] **Relentless 2nd Person ("You / Your"):** Is the script directly talking to the viewer throughout?
 - [ ] **Sentence Rhythm:** Dynamic mix of short punchy beats (5–12 words) chained with occasional longer expository sentences (15–25 words).
+- [ ] **Tone & Expected Sarcasm:** Does the script sound like a supportive friend who uses **tasteful sarcasm & dry humor** at appropriate moments? Expect and reward witty, sarcastic observations about modern absurdities (e.g., doomscrolling at 2 AM to 'relax', group chat overthinking, productivity theater) and human irrationality. Sarcasm must be shared and relatable (laughing *with* the viewer, never mean-spirited or talking down).
 - [ ] **Signature Lexicon:** Natural inclusion of conversational anchors (*"Look,", "Listen,", "I get it.", "Let's be honest.", "Pick one thing."*).
 - [ ] **Zero AI Clichés & Banned Terms:** Immediate deduction of 5 points per occurrence of:
   - *Words:* `delve`, `game-changer`, `tapestry`, `unlock`, `testament`, `realm`, `beacon`, `pinnacle`, `demystify`, `foster`, `cornerstone`, `crucial`, `paramount`.
@@ -90,7 +91,7 @@ Please evaluate the script and provide your judgment strictly in the following J
     "hook_cold_open": { "score": 18, "max": 20, "notes": "Strong Pattern A open, immediate empathy." },
     "duplication_and_flow": { "score": 19, "max": 20, "notes": "Clean linear progression, no circular arguments." },
     "retention_mechanics": { "score": 13, "max": 15, "notes": "Good early breadcrumb; midway pattern interrupt could be sharper." },
-    "writing_dna_and_tone": { "score": 18, "max": 20, "notes": "Strong second-person cadence, zero banned AI words detected." },
+    "writing_dna_and_tone": { "score": 19, "max": 20, "notes": "Strong second-person cadence, great witty sarcasm on modern habits, zero banned AI words detected." },
     "spoken_viability": { "score": 10, "max": 10, "notes": "Continuous prose with no formatting artifacts." },
     "closing_and_cta": { "score": 10, "max": 15, "notes": "Has identity flip, but subscribe CTA is too abrupt." }
   },
