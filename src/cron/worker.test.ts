@@ -120,6 +120,14 @@ jest.mock("../utils/ffmpegStitcher", () => ({
   ),
 }));
 
+jest.mock("../utils/whisperTranscriber", () => ({
+  extractWordTimestamps: jest.fn().mockResolvedValue({
+    text: "Testing worker TTS phase.",
+    words: [{ word: "Testing", start: 0, end: 0.5 }],
+  }),
+  formatWordTimestamps: jest.fn().mockReturnValue("0.00s - 0.50s: Testing"),
+}));
+
 describe("WorkerDaemon Phased Execution", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -254,6 +262,70 @@ describe("WorkerDaemon Phased Execution", () => {
       where: { id: 5 },
       data: { status: VideoProjectStatus.VIDEO_PLANNING_PENDING }
     });
+  });
+
+  it("should detect audio repetition and retry TTS generation with clean plain text", async () => {
+    process.env.MOCK_AI = "true";
+
+    const mockTtsPart = {
+      id: 301,
+      projectId: 55,
+      personaId: 1,
+      persona: {
+        id: 1,
+        name: "Test Creator",
+        topics: ["tech"],
+        characterSheetPath: null,
+        headPicturePath: null,
+        referenceAudioPath: "custom-audio.mp3",
+      },
+      sequenceNumber: 1,
+      partText: "We tell ourselves they were born with a cooler nervous system.",
+      ttsText: "We tell ourselves they were born with a cooler nervous system.[short pause]",
+      audioStatus: PartAssetStatus.PENDING,
+      audioPath: null,
+      audioGenSec: null,
+      retryCount: 0,
+      updatedAt: new Date(),
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(mockTtsPart);
+    (prisma.videoPart.update as jest.Mock).mockResolvedValue(mockTtsPart);
+    (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
+
+    // Mock extractWordTimestamps: 1st returns repeating text, 2nd returns clean text
+    const { extractWordTimestamps } = require("../utils/whisperTranscriber");
+    (extractWordTimestamps as jest.Mock)
+      .mockResolvedValueOnce({
+        text: "We tell ourselves they were born with a cooler nervous system. We tell ourselves they were born with a cooler nervous system.",
+        words: [],
+      })
+      .mockResolvedValueOnce({
+        text: "We tell ourselves they were born with a cooler nervous system.",
+        words: [],
+      });
+
+    (ttsClient.generateAudio as jest.Mock).mockResolvedValue(undefined);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    // Should call generateAudio twice: 1st with sanitized ttsText, 2nd retry with clean plain text
+    expect(ttsClient.generateAudio).toHaveBeenCalledTimes(2);
+    expect(ttsClient.generateAudio).toHaveBeenNthCalledWith(
+      1,
+      "We tell ourselves they were born with a cooler nervous system.",
+      expect.stringContaining("aud_001.mp3"),
+      "custom-audio.mp3"
+    );
+    expect(ttsClient.generateAudio).toHaveBeenNthCalledWith(
+      2,
+      "We tell ourselves they were born with a cooler nervous system.",
+      expect.stringContaining("aud_001.mp3"),
+      "custom-audio.mp3"
+    );
   });
 
   it("should skip video planning and complete project when all audio parts finish for an AUDIOBOOK project", async () => {

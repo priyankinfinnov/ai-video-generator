@@ -12,6 +12,7 @@ import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import { stitchProjectVideo, stitchProjectAudio, upscaleProjectVideo } from "../utils/ffmpegStitcher";
+import { sanitizeTtsText, detectAudioRepetition } from "../utils/ttsSanitizer";
 import path from "path";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
@@ -348,7 +349,7 @@ export class WorkerDaemon {
       data: { audioStatus: PartAssetStatus.GENERATING }
     });
 
-    const textForTts = partForTts.ttsText || partForTts.partText;
+    const textForTts = sanitizeTtsText(partForTts.ttsText || partForTts.partText);
     const textPreview = textForTts.length > 50 ? `${textForTts.substring(0, 50)}...` : textForTts;
 
     console.log(`[WorkerDaemon]: 🎙️ [TTS START] Requesting audio generation for Part ${partForTts.id} | Text: "${textPreview}"`);
@@ -371,6 +372,34 @@ export class WorkerDaemon {
       try {
         const timestampResult = await extractWordTimestamps(audioPath);
         wordTimestampsJson = JSON.stringify(timestampResult);
+
+        // Check for audio repetition or hallucination against partText
+        if (timestampResult?.text) {
+          const repetitionCheck = detectAudioRepetition(timestampResult.text, partForTts.partText);
+          if (repetitionCheck.hasRepetition) {
+            console.warn(
+              `[WorkerDaemon]: ⚠️ Detected TTS audio repetition/hallucination in Part ${partForTts.id} (${repetitionCheck.reason}). Retrying audio generation once with clean plain text...`
+            );
+            const cleanPlainText = sanitizeTtsText(partForTts.partText);
+            await ttsClient.generateAudio(cleanPlainText, audioPath, refAudioPath);
+
+            try {
+              const rawDuration = await getAudioDurationInSeconds(audioPath);
+              audioDuration = Math.round(rawDuration);
+            } catch (durErr) {
+              console.warn(`[WorkerDaemon]: Warning: Failed to re-extract audio duration for ${audioPath}:`, durErr);
+            }
+
+            try {
+              const reTimestampResult = await extractWordTimestamps(audioPath);
+              if (reTimestampResult) {
+                wordTimestampsJson = JSON.stringify(reTimestampResult);
+              }
+            } catch (reTsErr) {
+              console.warn(`[WorkerDaemon]: Warning: Failed to re-extract word timestamps for ${audioPath}:`, reTsErr);
+            }
+          }
+        }
       } catch (tsErr) {
         console.warn(`[WorkerDaemon]: Warning: Failed to extract word timestamps for ${audioPath}:`, tsErr);
       }

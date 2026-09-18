@@ -187,5 +187,24 @@ describe("LlmClient", () => {
 
     expect(improved).toBe("Original weak script [Improved with Judge Feedback]");
   });
+
+  it("should preserve sentences ending inside quotes and brackets during chapter splitting", async () => {
+    const script = "What you usually do next is build a massive story on top of it: 'He hates my work, my job is in jeopardy, I\\'m getting fired.' That whole narrative arrived in three seconds.";
+    const chapters = await llmClient.splitScriptIntoChapters(script);
+    expect(chapters.length).toBeGreaterThan(0);
+    const combined = chapters.map((c) => c.text).join(" ");
+    expect(combined).toContain("He hates my work, my job is in jeopardy");
+    expect(combined).toContain("That whole narrative arrived in three seconds.");
+  });
+
+  it("should preserve quoted sentences in repairMissingTextInChapters", () => {
+    const originalScript = "Before it happened: 'He hates my work.' After it happened.";
+    const chapters = [
+      { chapter: 1, text: "Before it happened: 'He hates my work.'" },
+      { chapter: 2, text: "After it happened." },
+    ];
+    const repaired = llmClient.repairMissingTextInChapters(originalScript, chapters);
+    expect(repaired[0].text).toContain("'He hates my work.'");
+  });
 });
 

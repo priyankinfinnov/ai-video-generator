@@ -4,6 +4,7 @@ import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType, ProjectType, ProjectLanguage } from "@prisma/client";
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
+import { sanitizeTtsText } from "../utils/ttsSanitizer";
 
 
 
@@ -332,9 +333,10 @@ export class PipelineService {
       await prisma.$transaction(
         chaptersWithTts.map((chapterObj, index) => {
           const partText = chapterObj.text || activeScript;
-          const ttsText: string = typeof chapterObj.tts_script_lines === "string" && chapterObj.tts_script_lines
+          const rawTts: string = typeof chapterObj.tts_script_lines === "string" && chapterObj.tts_script_lines
             ? chapterObj.tts_script_lines
             : partText;
+          const ttsText = sanitizeTtsText(rawTts);
           return prisma.videoPart.create({
             data: {
               projectId: projectId,
@@ -394,8 +396,8 @@ export class PipelineService {
       return [];
     }
 
-    // Split by common sentence delimiters: . ! ? followed by space, newline or end of line
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    // Split by common sentence delimiters: . ! ? followed by optional quote/brackets and space, newline or end of line
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
     const sentences = (text.match(sentenceEndRegex) || [])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);

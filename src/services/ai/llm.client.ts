@@ -1,4 +1,5 @@
 import { config } from "../../config/env";
+import { sanitizeTtsText } from "../../utils/ttsSanitizer";
 
 export class LlmClient {
   private apiUrl: string;
@@ -136,7 +137,7 @@ export class LlmClient {
     };
     const langName = langMap[targetLanguage.trim().toUpperCase()] || targetLanguage;
 
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
     const sentences = (script.match(sentenceEndRegex) || [script])
       .map((s) => s.trim())
       .filter(Boolean);
@@ -368,7 +369,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
     };
 
     const maxWords = 30;
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
     const rawSentences = (script.match(sentenceEndRegex) || [script])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
@@ -565,7 +566,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
     };
 
     const splitTextIntoChunkableUnits = (text: string): string[] => {
-      const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+      const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
       const rawSentences = (text.match(sentenceRegex) || [text])
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
@@ -660,7 +661,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
   ): T[] {
     if (!chapters || chapters.length === 0) return chapters;
 
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
     const originalSentences = (originalScript.match(sentenceEndRegex) || [originalScript])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
@@ -788,6 +789,7 @@ S2 Pro supports inline control tags: [pause], [short pause], [emphasis], [inhale
 Rules:
 - For each item in the input JSON array, add inline S2 Pro control tags and fine-tune punctuation to optimize natural speech flow.
 - STRICTLY preserve all original spoken words without omitting or altering the core text.
+- NEVER place pause, breath, or control tags at the very end of a chapter. Control tags belong between phrases or before emphasis, not after the final punctuation.
 - Output ONLY a valid JSON array of objects with format: [{"chapter": 1, "ttsText": "..."}, {"chapter": 2, "ttsText": "..."}]. Do not include markdown formatting or commentary.`,
               },
               {
@@ -829,12 +831,12 @@ Rules:
               if (rewritten && rewritten.trim().length > 0) {
                 resultChapters[targetIdx] = {
                   ...chap,
-                  tts_script_lines: rewritten.trim(),
+                  tts_script_lines: sanitizeTtsText(rewritten),
                 };
               } else {
                 resultChapters[targetIdx] = {
                   ...chap,
-                  tts_script_lines: originalText,
+                  tts_script_lines: sanitizeTtsText(originalText),
                 };
               }
             }
@@ -852,7 +854,7 @@ Rules:
         const originalText = (chap.text || chap.script_lines_covered || "") as string;
         resultChapters[targetIdx] = {
           ...chap,
-          tts_script_lines: originalText,
+          tts_script_lines: sanitizeTtsText(originalText),
         };
       }
     }
