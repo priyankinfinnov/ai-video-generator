@@ -1,251 +1,253 @@
 ---
 name: youtube-packaging
-description: Generates click-optimized YouTube packaging — 3 thumbnail bets under one fixed title, engineered for YouTube's built-in A/B/C thumbnail test, plus a value-forward description, then renders the thumbnails as real images. Use this whenever you want to package a long-form video or turn a video idea into titles and thumbnails. Triggers include how would you package this, title ideas for, thumbnail concept, package this video, A/B variations, and make this clickable. Calibrates to your channel's own CTR data if you have it. Long-form only, never Shorts. Not for non-YouTube copywriting.
+description: Generates click-optimized YouTube packaging (5 high-CTR titles, 5 text-based thumbnail concepts, a full YouTube description, and an interactive 3–5 question multiple-choice quiz) for a video project. Analyzes the script of a given project number directly from the PostgreSQL database, and crafts 5 titles driving curiosity, open questions, or big claims, 5 textual thumbnail ideas paired with titles, a complete value-forward description with timestamps and chapters, and 3–5 script-grounded multiple-choice quiz questions with 4 options, highlighted correct answers, explanations, and exact video timestamps. Strictly provides thumbnail ideas as text and never generates image files. Trigger whenever the user asks to package a project, generate titles, thumbnail ideas, description, or quiz, or package video project N. Long-form only, never Shorts.
 ---
 
-# YouTube Packaging (Title + Thumbnail)
+# YouTube Packaging (Titles, Thumbnail Concepts, Description & Quiz)
 
-Turns a video idea into **one locked title + 3 distinct thumbnail bets** built for YouTube's native
-A/B/C thumbnail test, plus one value-forward description — then **renders the three thumbnails as
-real images** with Nano Banana Pro.
+Generates click-optimized packaging and viewer engagement assets for long-form YouTube videos:
+- **5 High-CTR Titles:** Engineered around proven psychological click triggers (curiosity gaps, open questions, big claims, pattern interrupts, and high-stakes value).
+- **Textual Thumbnail Concepts (Ideas Only):** 5 distinct text-based thumbnail visual concepts paired directly with titles, detailing scene composition, focal hierarchy, subject expression, and punchy on-thumbnail overlay text (1–3 words).
+- **Search-and-Retention-Optimized YouTube Description:** Full description with formatted chapter timestamps, value hooks, key takeaways, and CTAs.
+- **Interactive Viewer Quiz (3–5 Multiple-Choice Questions):** 3 to 5 multiple-choice questions grounded in the video script, each featuring 4 options, highlighted correct answer, brief explanation, and the exact video timestamp where the question/topic arises.
 
-The whole skill optimizes for one number: **CTR** (click-through rate). It's the metric YouTube
-Studio reports per thumbnail, and the only one that isolates *packaging* from topic and algorithm.
+This skill connects directly to the project database to read and analyze the exact video script and chapter parts, guaranteeing that every title, thumbnail concept, description, and quiz question is grounded in the actual content of the video.
 
-## Where these rules come from, and what to do about it
-
-The rules below are not generic YouTube advice — they were derived from Studio CTR data across 20
-long-form videos on a real ~1M-subscriber beginner/AI channel, read in CTR order. That dataset isn't
-shipped (it's another channel's numbers, and its absolutes wouldn't transfer). The **patterns** do
-transfer, and they're a much better prior than guessing.
-
-**But an inherited rule is a bet, not a fact — about YOUR audience.** So:
-
-- **Cold start (no channel data yet).** Use these rules as-is. **Say so when you package**: "these
-  are uncalibrated defaults — your own CTR data will beat them." Then tell the creator to start
-  logging CTR from video 1.
-- **Calibrated (~10+ long-form videos with CTR).** Run `references/channel-calibration.md` first,
-  then follow *that* file's numbers wherever it disagrees with this one. **Their data wins over
-  anything written here.**
-
-Ask which mode you're in if it isn't obvious. Never quote a target CTR the creator hasn't measured.
-
-## The core model — read this first
-
-**Views = Reach × CTR. Two different levers, driven by two different things.**
-
-- **Reach** (how many people YouTube serves it to) comes from the **topic** and from riding **known
-  discovery waves** — a tool everyone's searching, a real news moment, a broad money/free promise.
-  **Packaging cannot fix a low-ceiling topic.**
-- **CTR** comes from **packaging craft** — concrete promise, magnet word, barrier-drop, one bold
-  thumbnail hook. **This is the only lever this skill controls.**
-
-Good packaging on a narrow topic produces good CTR and low views. **That is correct behavior, not a
-packaging failure.** Never blame a title when CTR is healthy and views are small — and never expect a
-title to rescue a topic nobody wants.
-
-**The one guardrail that stops this becoming hollow clickbait:** the promise must be one the video
-actually keeps. Overpromise → the viewer bounces in 30 seconds → retention craters → YouTube chokes
-the exact reach you were chasing. **The widest promise that also holds** is what makes YouTube widen
-distribution. Reality beats expectations.
-
-## The flow
-
-Run it in order. Stages 1–2 are fast; the value is getting the *promise* right before generating,
-because a wrong promise wastes all three bets.
+> [!IMPORTANT]
+> **Thumbnail Ideas as Text Only — Never Generate Images:**
+> This skill produces **textual thumbnail ideas and visual concepts** to pair with the generated titles. It **NEVER generates, renders, or outputs image files**, and **NEVER calls image generation models or APIs**. If the user wants to render actual thumbnail images, they should feed these text concepts into the dedicated `/thumbnail` skill.
 
 ---
 
-### Stage 1 — Intake
+## Invocation Contract
 
-Ask in one message:
+Trigger this skill by providing a **Project Number / ID** from the database (or optionally raw script text if no project exists):
 
-1. **Core idea** — what's the video about / the rabbit hole.
-2. **The concrete takeaway** — the *one clear thing* the viewer walks away with. This becomes the
-   promise. If you can't say it in a sentence, the packaging will be vague — push to name it.
-3. **Audience** — who clicks this: beginners, practitioners, or a mixed/wide audience? This sets how
-   much jargon a title can carry. (A wide/beginner channel should package for the widest clickable
-   promise and do its segmentation *inside* the video, never by narrowing the title.)
-4. **Locked angle or term?** — any angle already committed to, especially a coined/branded phrase.
-5. **Conversion target** — what the video pitches (a course, a tool, a repo, a newsletter, nothing).
-   Needed for the description. "Nothing" is a valid answer.
-6. **Channel data?** — do they have ~10+ long-form videos with Studio CTR? Sets calibrated vs cold
-   start. If calibrated and `references/channel-calibration.md` is still empty, offer to run it first.
+### Example Triggers:
+- "Package project 94"
+- "Generate titles, thumbnail ideas, description, and quiz for project 45"
+- "YouTube packaging for project 88"
+- "/packaging project: 94"
+- "Give me 5 click-worthy titles, thumbnail concepts as text, a description, and an interactive quiz for this script: [paste script]"
 
 ---
 
-### Stage 2 — Ceiling + promise (checkpoint before generating)
+## Execution Workflow
 
-**Gate 1 — Topic ceiling.** Classify honestly:
+When triggered, execute the following stages in order:
 
-- **HIGH** = broad demand riding a known wave (money / save-money, a broadly useful free capability, a
-  major tool everyone knows).
-- **NARROW** = niche format, niche tool, or an insider flex.
+### Stage 1 — Fetch Project Script from Database
 
-If narrow, **say so plainly and reset the view expectation** *before* generating: packaging will
-still maximize CTR, but views are capped by demand. Then decide whether the topic is worth making
-*for conversion* even if reach is low. That's a real strategy, but it should be a choice.
+1. **Run the Database Fetcher CLI:**
+   Execute the project script helper command with the provided project ID:
+   ```bash
+   npx tsx scripts/get_project_script.ts <projectId>
+   ```
 
-**Gate 2 — The promise.** Draft the core promise as the **clearest concrete takeaway, stated
-plainly** — NOT a withheld-drama curiosity gap.
+2. **Extract Key Data Points:**
+   The command returns structured JSON containing:
+   - `fullScript`: The full narration script of the video.
+   - `personaName`: The persona/creator voice used for the project.
+   - `wordCount` & `roughLengthInMins`: Total length of the narration.
+   - `chapters`: Array of parts with calculated `timestamp` (e.g., `0:00`, `0:21`), `duration`, and `textSnippet`.
+   - `type` & `language`: Video type and target language.
 
-- Spell out the takeaway: name the number, the tool, the saving, the outcome.
-- Don't withhold or moralize. "X Can Do More Than You Think" and "X Is Dead" are the classic floor.
-- **If the video is built on a mechanism** — an experiment, a build-off, a comparison — **the lesson
-  is the headline; the mechanism is only how the lesson surfaces.** Never lead with the mechanism.
-
-**CHECKPOINT:** State the ceiling classification and the one-line promise. Confirm or fix the promise
-before generating. Do not skip — three bets off a wrong promise is wasted work.
-
----
-
-### Stage 3 — Generate the packaging
-
-**Structure this correctly, it's the thing people get wrong:** YouTube's Test & Compare is
-**thumbnail-only. The title is FIXED across all three variants.** So the deliverable is **ONE primary
-title × 3 thumbnail bets**, not 3 independent title+thumbnail pairs.
-
-**First, lock ONE title.** It must pass most of the Title Checklist below. Output with it:
-
-- **Implied expectation** — one line: what the viewer expects walking in. The intro must pay this off.
-  Carry it into the script.
-
-**Then 3 thumbnail bets** under that fixed title. Each pulls a **different lever**, so YouTube
-compares real alternatives rather than three flavors of one idea. For each:
-
-- **Thumbnail concept** — composition per the Thumbnail Checklist: face + expression, the *one*
-  dominant hook (word or number), color pop, any object.
-- **Thumbnail text** — a **1–3 word fragment that combines with the title, never repeats it.**
-- **Lever** — which lever it tests, one line on the bet.
-- **Honesty check** — does this frame stay true under the fixed title, and does the video keep it? A
-  thumbnail promising a beat the video doesn't have must be pulled or the beat must be built.
-
-**Lever menu — pick 3 different ones:**
-
-- **Magnet-word lead** — Free / Unlimited / 100% / $0
-- **Number/$ lead** — a specific figure as the hook
-- **Barrier-drop lead** — for beginners / no coding / without [skill]
-- **Object / curiosity-anchored lead** — a tangible thing + a value contrast, or a named valuable
-  thing the viewer wants ("the one skill")
-- **News / "Now" lead** — only if something genuinely changed
-- **Own-term / brand-fit lead** — a coined term. Lower reach (rides no wave) but strong identity —
-  good as *one* of three, rarely all three.
-
-Then close Stage 3 with:
-
-- **One description** (one per video). Save to `videos/<project>/packaging/description.txt`:
-  1. **2-line value hook** — the concrete payoff in plain words; name the *specific* things they'll
-     learn (the real number, the free tool, the exact capability). The title sells the takeaway;
-     these two lines make it specific and undeniable.
-  2. **CTAs** — lead with the one matching the Stage 1 conversion target, then any others (repo,
-     free resources, newsletter). If something is free, say so plainly.
-  3. **Timestamps / chapters** — first chapter at `0:00`, keyword-rich labels. Derive from the edit
-     plan / final cut; re-confirm if the cut length changed.
-  4. Short like/subscribe nudge.
-- **Self-check** — run the title and each thumbnail against both checklists; flag any rule bent and
-  why it's worth it.
-- **Baseline note** — if calibrated, restate their measured median + stretch target. If cold start,
-  say plainly that there's no baseline yet and this is the first data point. You may predict which
-  bet lands highest and why — **but the test decides. Never crown a winner**; the deliverable is 3
-  worth shipping.
+*(If the user provided a raw script instead of a project ID, use the provided text and estimate 3–5 chapter divisions based on natural narrative shifts).*
 
 ---
 
-### Stage 4 — Refine
+### Stage 2 — Script Analysis & Hook Deconstruction
 
-Iterate — tighten the title, swap a lever, adjust a hook. All 3 run live in the A/B/C test, so the
-goal is **3 you're willing to ship**, not one.
-
----
-
-### Stage 5 — Render the thumbnails (Nano Banana Pro)
-
-Turn the 3 locked concepts into actual images. **The dedicated `/thumbnail` skill is the
-interactive render engine for this stage** — it interviews for style elements (environment,
-text budget, extras) with the creator's calibrated defaults (minimal text) and owns the
-verify/iterate loop; use it whenever the creator is in the loop. Mechanics, prompt template,
-and model details live in **`references/thumbnail-generation.md`** — load it before
-generating. The flow:
-
-1. **Build a prompt per concept** from its Stage 3 fields using the template in the reference doc.
-   Nano Banana Pro **renders the hook word itself** (deliberate), so state the exact word, spell it
-   letter-by-letter, and forbid all other text.
-2. **Generate** into `videos/<project>/packaging/thumbs/A|B|C.png` with `tools/gen_thumbnail.py`,
-   passing the `media/library/faces/` kit as reference so the face stays consistent. (You supply that
-   kit — see its README. No face kit, no face renders.)
-3. **Verify every render before showing it** — run the verify checklist in the reference doc (text
-   spelled right + legible, face reads as the creator, one dominant hook, bright/saturated/positive,
-   sane hands, 16:9 <2MB). Regenerate any that fail; only surface passes. This catches the one real
-   risk of model-rendered text: a garbled word.
-4. **Iterate** — review A/B/C together; change one thing at a time, holding `--seed` to keep
-   composition steady. Keep each prompt in `thumbs/A.txt` so refinements are diffs.
-5. **Deliver** the 3 finals to YouTube spec (`--jpg`, ≤2MB) plus prompts/seeds, so any winner is
-   re-renderable later.
-
-Remember the **loud-vs-calm rule**: the thumbnail is intentionally louder than the calm in-video
-brand (`brand.md`) — never tone it down to match. See the reference doc.
+Before writing any titles, thumbnail concepts, or quiz questions, analyze the script to locate the core psychological levers:
+1. **The Core Revelation / Takeaway:** What is the single most valuable or surprising truth revealed in the video?
+2. **The Counterintuitive Insight:** What conventional wisdom or common belief does the script debunk or challenge?
+3. **The Urgent Pain Point / Relatable Tension:** What silent frustration, bad habit, or everyday struggle does the script address?
+4. **The High-Stakes Transformation:** What happens if the viewer applies this advice versus what happens if they ignore it?
+5. **Pivotal Knowledge Anchors (For Quiz):** Identify 3 to 5 key moments or chapters across the timeline where an important concept, distinction, or rule is established.
 
 ---
 
-## Title Checklist
+### Stage 3 — Generate 5 High-CTR Titles
 
-A strong title passes most of these. Use as a generator *and* a filter.
+Generate **exactly 5 distinct, click-worthy titles** crafted to maximize click-through rate. Each title must use a distinct psychological hook so the creator has a variety of angles to choose from:
 
-1. **Concrete promise** — quantified ($ / count) or absolute (Unlimited / 100% / Free)? Vague = dead.
-2. **At least one magnet word** — Free, Unlimited, 100%, Money, Easiest.
-3. **Outcome-framed**, not feature-framed — the viewer's *gain*, not what the tool *does*. Selling a
-   tool's capability instead of the viewer's outcome is a reliable floor.
-4. **Zero unknown / own-product names** — see the self-brand rule below.
-5. **Barrier-drop or authenticity rider** where the topic invites skepticism — "for beginners," "no
-   coding," "without [skill]," "(No BS)."
-6. **News / "Now / New" hook** if something genuinely changed — borrows the discovery wave.
-7. **A specific noun**, not vague curiosity — "the one skill," never "WAY more" / "you won't believe."
-8. **No hot-take / "DEAD" / negative framing** — make/save/build outperforms opinions. (Test this
-   against your own data; it's one of the most channel-dependent rules here.)
-9. **Leads with the takeaway, not the mechanism.**
+#### Title Categories & Frameworks:
+1. **Curiosity Gap / Open Question:**
+   - Opens an irresistible knowledge loop that the viewer's brain needs to close.
+   - *Angles:* "Why [Common Habit] Never Works", "What Really Happens When You...", "The Question That Changed..."
+2. **Big Bold Claim / Provocative Stance:**
+   - Makes an audacious, high-conviction statement that demands proof or triggers productive skepticism.
+   - *Angles:* "You Don't Need [X]. You Need [Y].", "The Only [Skill/Habit] That Matters in 2026", "Stop Doing [X] Completely."
+3. **Counterintuitive Pattern Interrupt:**
+   - Directly attacks a widely accepted truth or cliché in the niche.
+   - *Angles:* "Why Being 'Consistent' Is Ruining Your Progress", "The Problem with Waking Up at 5 AM", "Do It Badly: The Anti-Perfection Rule."
+4. **High-Stakes Value / Tangible Transformation:**
+   - Highlights an immediate, practical benefit with low friction or high urgency.
+   - *Angles:* "The 2-Minute Habit Shift for [Goal]", "How to [Achieve Outcome] When You Feel Like Quitting", "The Simplest Way to [Outcome] (No BS)."
+5. **Intriguing Paradox / The Hidden Trap:**
+   - Exposes a hidden psychological trap or dilemma that the viewer didn't realize they were caught in.
+   - *Angles:* "The 'Tomorrow' Trap (Why You Keep Quitting on Tuesday)", "Consistency Isn't Intensity", "The Silent Reason You Procrastinate."
 
-## Thumbnail Checklist
+#### Required Title Output Format:
+For each of the 5 titles, provide:
+- **Title Text:** Punchy, outcome-focused, under 70 characters when possible.
+- **Hook Category:** (e.g., *Big Bold Claim*, *Curiosity Gap*, etc.)
+- **Why It Clicks:** One sentence explaining the psychological trigger.
+- **Viewer Expectation:** What promise the video must fulfill in the first 30 seconds.
 
-Ranked by signal strength. Re-rank against your own data once calibrated.
+---
 
-1. **One dominant hook — never a busy frame.** One magnet word OR one big number as the focal
-   element. This is the top-tier device. The multi-logo "kill the competitors" graveyard splits
-   attention and reliably lands only mid-tier — even when the enemy-kill works in the *title*, render
-   the *thumbnail* as one clean hook.
-2. **Lead with a number/$ when the topic has one** — huge, bright. Strong but not sufficient: a
-   number in a busy frame on a narrow topic still sinks.
-3. **Big, high-energy *positive* face. Kill negative emotion.** Wide-eyed / excited / shocked,
-   looking at camera, large in frame. Facepalms and flat smiles are the floor.
-4. **Bright saturated color pop** — green (money), yellow (highlight), red (FREE). Dark and muted
-   frames underperform.
-5. **Tangible object in hand for curiosity**, especially a value contrast (a small price pointing at
-   something that looks expensive, or vice versa).
-6. **No DEAD / negative framing visually** — mirrors title rule 8.
-7. **Thumbnail text ≠ title** — a 1–3 word fragment that *combines* with the title, never repeats it.
-   Title and thumbnail are two halves of one message.
+### Stage 4 — Generate Textual Thumbnail Concepts (Ideas Only — Never Generate Images)
 
-## Hard rules
+Generate **5 distinct, high-CTR thumbnail ideas as written text**, each mapped directly to one of the 5 generated titles (1-to-1 pairing) to create 5 complete Title + Thumbnail click packages.
 
-- **Long-form only.** If asked to package a Short, decline and note this skill is long-form; Shorts
-  are a different packaging game.
-- **One title, three thumbnails.** Test & Compare is thumbnail-only. Never ship "3 title+thumbnail
-  pairs" — the test can't measure that.
-- **Clear takeaway over withheld drama — always.** Curiosity is allowed *only* when anchored to a
-  named, valuable thing ("the one skill you need"), never pure mystery.
-- **The self-brand rule:** unknown / own-product names stay OUT of titles. They don't kill clicks —
-  they kill *reach*, because an unknown name rides no discovery wave, so YouTube serves it less.
-  Known brands help and are fine. Own products belong in the thumbnail and the video, never the title.
-- **No hot-take / "DEAD" / negative framing.**
-- **3 distinct bets, never 3 flavors of one frame.**
-- **Never quote a CTR target the creator hasn't measured.** Their median or nothing.
-- **The creator's data beats this file.** When `references/channel-calibration.md` has real numbers
-  that contradict a rule here, the rule is wrong for that channel. Update it.
+> [!WARNING]
+> **Strictly Text Only:** Do not invoke image generation tools, models, or scripts. Never render image files. Deliver these as descriptive text concepts.
 
-## References
+#### Thumbnail Concept Frameworks (Provide 5 Distinct Visual Levers):
+- **Concept 1 (The Provocative Reaction / Confrontation):** Creator face expressing skepticism, surprise, or intense realization reacting to a stark visual metaphor, harsh truth, or contradiction.
+- **Concept 2 (The Visual Contrast / Before-After or Split):** Side-by-side or split visual showing the hidden trap vs. the breakthrough, or the exhausting way vs. the effortless shift.
+- **Concept 3 (The Minimalist Curiosity Anchor):** Clean, high-focus frame with a single prominent hero object or bold visual symbol and high-contrast negative space.
+- **Concept 4 (The High-Stakes Transformation / Outcome Glimpse):** Creator in a state of calm mastery, relief, or breakthrough holding/interacting with tangible proof, contrasting with a subtle background tension.
+- **Concept 5 (The Paradox / Crossed-Out Common Truth):** Visual contradiction—crossing out a conventional cliché (e.g., red strike through a popular habit, belief, or schedule) with a bold counter-intuitive symbol or sticky note.
 
-- `references/channel-calibration.md` — how to pull your own CTR from Studio (it is **not** in the
-  API), build the dataset, derive your baseline and your real levers, and reconcile them back into
-  this file. Run it once you have ~10+ long-form videos.
-- `references/thumbnail-generation.md` — Stage 5 render engine: the Nano Banana Pro model/tool
-  (`tools/gen_thumbnail.py`), the `media/library/faces/` reference kit, the prompt template, the
-  per-render verify loop, the loud-vs-calm brand rule, and failure-mode fixes. Load before rendering.
+#### Required Thumbnail Concept Output Format:
+For each of the 5 thumbnail concepts, provide:
+- **Concept Name & Paired Title:** Which title from Stage 3 this thumbnail is designed for.
+- **Visual Scene & Environment:** The setting, background lighting, and atmosphere (e.g., dark dramatic studio with rim lighting, clean office, minimal graphic studio).
+- **Focal Subject & Expression:** Creator pose, expression, and eye direction (e.g., staring into camera with disbelief, pointing to a stark comparison, calm relief).
+- **Hero Prop / Graphic Element:** The central visual element or object (e.g., crumpled schedule, red 'X' over a planner, glowing timer).
+- **On-Thumbnail Overlay Text (1–3 Words Max):** Punchy, ultra-short text in ALL CAPS (e.g., "STOP IT", "IT'S A TRAP", "2 MINUTES", "THE LIE").
+  - *Hard Rule:* Overlay text must **NEVER repeat words from the paired title**. It must complement the title to form a two-part hook.
+- **Color & Contrast Strategy:** Primary accent colors and contrast hierarchy (e.g., high-contrast matte dark background with vivid electric yellow/amber highlight).
+- **Why It Works (The Hook):** One sentence explaining how this visual concept triggers curiosity and stops the viewer's scroll.
+
+---
+
+### Stage 5 — Generate the YouTube Description
+
+Generate a clean, high-converting, search-optimized description structured specifically for YouTube's viewing experience:
+
+```markdown
+[Hook Line 1: Strong, direct statement of the video's core premise]
+[Hook Line 2: The concrete payoff or transformation the viewer will get]
+
+In this video, [brief 2-3 sentence overview expanding on the script's theme and key lessons without fluff].
+
+Timestamps:
+0:00 - [Hook / Introduction Topic]
+[Timestamp] - [Chapter 2 Descriptive Keyword-Rich Label]
+[Timestamp] - [Chapter 3 Descriptive Keyword-Rich Label]
+[Timestamp] - [Chapter 4 Descriptive Keyword-Rich Label]
+[Timestamp] - [Conclusion / Actionable Takeaway]
+
+Key Takeaways:
+• [Key Insight 1 from the script]
+• [Key Insight 2 from the script]
+• [Key Insight 3 from the script]
+
+Join the conversation:
+What is the one small habit you are committing to today? Drop it in the comments below.
+
+Subscribe to [Persona/Channel Name] for more actionable insights on [Core Topic].
+
+#Hashtag1 #Hashtag2 #Hashtag3 #Hashtag4
+```
+
+#### Description Rules:
+1. **First 2–3 Lines (Above the Fold):** Must be compelling before the viewer clicks "Show more". Sell the outcome, not the video length.
+2. **Timestamps:**
+   - First timestamp must start at `0:00`.
+   - Use the cumulative timestamps from the database `chapters` output (or derive natural timestamps if durations are pending).
+   - Use descriptive, keyword-rich labels (e.g., `0:30 - The 'Do It Badly' Rule` instead of `0:30 - Part 4`).
+3. **CTAs & Persona Identity:** Incorporate the persona's channel identity (e.g., James The Modern Stoic) and include an engaging question to drive comments.
+4. **Hashtags:** Include 3–5 targeted hashtags at the bottom.
+
+---
+
+### Stage 6 — Generate Interactive Viewer Quiz (3–5 Multiple-Choice Questions)
+
+Analyze the script and video chapter timings to generate **3 to 5 multiple-choice questions** engineered to boost viewer retention, drive comment section interaction, and test comprehension:
+
+#### Quiz Requirements:
+1. **Script-Grounded Analysis:** Every question must test a real principle, counterintuitive lesson, or memorable insight articulated in the video narration.
+2. **Exact Timestamp Placement:** Each question must feature an exact `timestamp` (e.g., `1:24`, `4:15`) derived from the chapter milestones where that specific insight appears, enabling viewers to jump directly to the relevant moment.
+3. **4 Distinct Options:** Each question must have exactly **4 choices (A, B, C, D)** consisting of 1 correct answer and 3 plausible, thoughtful distractors (e.g., common misconceptions or intuitive traps).
+4. **Highlighted Correct Answer & Explanation:** Explicitly indicate the correct option and provide a concise 1–2 sentence explanation grounding the answer in the script.
+
+#### Required Quiz Output Format:
+For each of the 3–5 questions, provide:
+
+```markdown
+#### Question [N] (Timestamp: [MM:SS])
+**[Question text testing a core insight or practical application from this chapter]**
+- A) [Plausible Option A]
+- B) [Plausible Option B]
+- C) [Plausible Option C]
+- D) [Plausible Option D]
+
+**Correct Answer:** [A / B / C / D]) [Exact Text of Correct Option]
+**Explanation:** [1–2 sentences explaining why this answer is correct based on what is stated in the script at MM:SS].
+```
+
+---
+
+### Stage 7 — Save Packaging Deliverables
+
+Save the generated titles, thumbnail concepts, description, and quiz into the project asset directory:
+- **Directory:** `storage/assets/project_<projectId>/`
+- **Files:**
+  - `storage/assets/project_<projectId>/youtube_packaging.json`: Structured JSON containing:
+    - `titles`: Array of 5 title objects (title, category, whyItClicks, viewerExpectation).
+    - `thumbnailConcepts`: Array of 5 thumbnail idea objects (conceptName, pairedTitle, visualScene, focalSubject, heroProp, overlayText, colorContrast, whyItWorks).
+    - `description`: The full formatted YouTube description string.
+    - `quiz`: Array of 3–5 quiz objects:
+      - `questionNumber`: number (1–5)
+      - `timestamp`: string (e.g., "1:45")
+      - `question`: string
+      - `options`: array of 4 strings (`["A) ...", "B) ...", "C) ...", "D) ..."]`)
+      - `correctAnswer`: string (e.g., "B) ...")
+      - `explanation`: string
+    - `metadata`: Project ID, persona name, script word count, and generated timestamp.
+  - `storage/assets/project_<projectId>/youtube_description.txt`: Raw formatted description ready to copy-paste into YouTube Studio.
+  - `storage/assets/project_<projectId>/youtube_quiz.md`: Formatted quiz ready to copy-paste into YouTube Pinned Comments, Community Tab posts, or video end-screens.
+
+Present the final titles, thumbnail text ideas, description, and quiz to the user in a clean, beautifully formatted markdown block.
+
+---
+
+## Packaging Craft Principles
+
+Use these guardrails when generating and filtering titles, thumbnail concepts, and quiz questions:
+
+### Title Principles:
+1. **Concrete Promise Over Vague Mystery:** "The 2-Minute Rule to Stay Consistent" beats "You Won't Believe What Makes You Consistent". Anchor curiosity to a tangible concept.
+2. **Outcome-Framed, Not Mechanism-Framed:** Focus on the viewer's gain or psychological relief, not technical mechanics.
+3. **Magnet Words & Barrier-Drops:** Words like *Simple*, *Brutal Truth*, *Stop*, *Why*, *The Only*, *No BS*, *When You're Tired* drop friction and validate real human struggles.
+4. **The Wide Promise That Holds:** The title must be as broad and magnetic as possible while remaining 100% honest to what the script actually delivers. Overpromising destroys retention; delivering on a bold claim builds loyal viewers.
+5. **No Negative / Depressing Defeatism:** Frame struggles toward momentum and overcoming, not helplessness.
+
+### Thumbnail Concept Principles (Text Only):
+1. **Title + Thumbnail Synergy:** The title and thumbnail are two halves of one pitch. Never duplicate wording between the title and the thumbnail overlay text.
+2. **Rule of One Dominant Focus:** Every concept must identify a single primary focal point (face expression OR hero prop), avoiding cluttered collage ideas.
+3. **Minimal Text Budget:** 1 to 3 words maximum for on-thumbnail overlay text. High contrast and instant readability on mobile screens are paramount.
+4. **Emotional Energy:** Prioritize high-tension, relatable human emotion (skepticism, epiphany, tension, quiet mastery) over blank smiling stock poses.
+5. **Honesty Guardrail:** Frame concepts must reflect what the video actually demonstrates or discusses—no bait-and-switch visuals.
+
+### Quiz Craft Principles:
+1. **Strict Script Grounding:** Questions must test ideas explicitly delivered in the narration, not general trivia or unrelated facts.
+2. **Timeline Progression:** Distribute questions across the beginning, middle, and end chapters rather than grouping them all at the start.
+3. **Plausible Distractors:** Provide 4 thoughtful, realistic choices. Avoid joke or throwaway options that make the correct answer obvious without watching.
+4. **Actionable Explanations with Timestamps:** Ensure the explanation reinforces the core teaching and directs the viewer directly to that timestamp.
+
+---
+
+## Hard Rules & Guardrails
+
+- **Never Generate Thumbnails (Text Ideas Only):** Under no circumstances should this skill generate images, call image generation models (ComfyUI, Nano Banana Pro, DALL-E, Stable Diffusion), run Python rendering tools, or output image files. Thumbnail ideas are strictly produced as written text concepts.
+- **Overlay Text Must Never Duplicate Title:** Thumbnail overlay text must not repeat words from the paired title; they must work together as a complementary pair.
+- **Database-Driven Ground Truth:** Always inspect the real script from the database via `npx tsx scripts/get_project_script.ts <projectId>` rather than guessing video content.
+- **5 Distinct Title Angles:** Always provide 5 distinct titles covering different psychological hooks, never 5 slight wording variations of the same line.
+- **5 Distinct Thumbnail Concepts:** Always provide 5 distinct visual angles/levers as text concepts, each pairing 1-to-1 with one of the 5 generated titles.
+- **3 to 5 Multiple-Choice Questions:** Always generate between 3 and 5 quiz questions, each with exactly 4 options (A, B, C, D), a highlighted correct answer, and an accurate video timestamp.
+- **Long-Form Only:** This skill packages standard long-form YouTube videos, not YouTube Shorts.

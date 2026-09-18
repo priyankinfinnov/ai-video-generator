@@ -17,7 +17,8 @@
     "monitor:perf": "powershell -ExecutionPolicy Bypass -File ./scripts/performance/monitor_performance.ps1",
     "analyze:perf": "tsx scripts/performance/analyze_performance.ts",
     "clean:logs": "powershell -Command \"Remove-Item -Path storage/logs/* -Force -ErrorAction SilentlyContinue\"",
-    "subtitles:burn": "tsx scripts/burn_subtitles.ts"
+    "subtitles:burn": "tsx scripts/burn_subtitles.ts",
+    "project:script": "tsx scripts/get_project_script.ts"
   },
   "keywords": [],
   "author": "",
