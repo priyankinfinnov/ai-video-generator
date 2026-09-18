@@ -53,7 +53,26 @@ When triggered, execute the following steps in order:
 - Apply the persona's Writing DNA (hooks, open loops, pattern interrupts, and cadence).
 - Ensure continuous narrative momentum without flagging in the middle.
 
-### 5. Format Output as a Single Block of Prose
+### 5. Validate Word Count & Compliance with `word_counter.py`
+Verify that the drafted script strictly fulfills the length requirements and Writing DNA guardrails using the dedicated script counter utility at [.agents/skills/re-writer/scripts/word_counter.py](file:///e:/Video%20creation/.agents/skills/re-writer/scripts/word_counter.py):
+
+```bash
+# Audit a script file against default 10-12 minute target (1,400-1,800 words):
+python .agents/skills/re-writer/scripts/word_counter.py path/to/script.txt -t 10-12m -a
+
+# Audit with a custom target length (e.g., 5m, 8m, 15m):
+python .agents/skills/re-writer/scripts/word_counter.py path/to/script.txt -t 8m -a
+
+# Output structured JSON for automation or pipeline checks:
+python .agents/skills/re-writer/scripts/word_counter.py path/to/script.txt --json
+```
+
+The tool automatically evaluates:
+1. **Total Words & Spoken Durations:** Calculates exact spoken runtimes across calm (130 WPM), standard (140 WPM), and brisk (150 WPM) paces.
+2. **Budget Status:** Validates whether the script is within the target word range (`IN_RANGE`, `UNDER_BUDGET`, or `OVER_BUDGET`).
+3. **DNA & Formatting Compliance (`-a` / `--audit`):** Detects banned AI words (`delve`, `game-changer`, `crucial`, etc.), banned cliché phrases, and forbidden formatting (markdown headers `#`, bullet points `-`, numbered lists `1.`, timestamps, or bracketed directions `[Music]`).
+
+### 6. Format Output as a Single Block of Prose
 The output must be formatted strictly for voice narration and teleprompter ingestion:
 - **Pure prose only:** Flowing, connected paragraphs of continuous spoken text.
 - **NO Markdown headings** (`#`, `##`, `###`).
