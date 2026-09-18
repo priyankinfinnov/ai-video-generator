@@ -171,23 +171,24 @@ Analyze the script and video chapter timings to generate **3 to 5 multiple-choic
 
 #### Quiz Requirements:
 1. **Script-Grounded Analysis:** Every question must test a real principle, counterintuitive lesson, or memorable insight articulated in the video narration.
-2. **Exact Timestamp Placement:** Each question must feature an exact `timestamp` (e.g., `1:24`, `4:15`) derived from the chapter milestones where that specific insight appears, enabling viewers to jump directly to the relevant moment.
-3. **4 Distinct Options:** Each question must have exactly **4 choices (A, B, C, D)** consisting of 1 correct answer and 3 plausible, thoughtful distractors (e.g., common misconceptions or intuitive traps).
-4. **Highlighted Correct Answer & Explanation:** Explicitly indicate the correct option and provide a concise 1–2 sentence explanation grounding the answer in the script.
+2. **Short, Punchy & Mobile-Friendly:** YouTube viewers read on mobile phones. Keep question text short (under 15–20 words) and easy to read at a glance.
+3. **Short & Easy Options (3–8 Words Max):** Each question must have exactly **4 choices (A, B, C, D)** consisting of 1 correct answer and 3 simple, plausible distractors. Keep each option concise (3 to 8 words max). Avoid dense, multi-clause academic sentences.
+4. **Exact Timestamp Placement:** Each question must feature an exact `timestamp` (e.g., `1:24`, `4:15`) derived from the chapter milestones where that specific insight appears, enabling viewers to jump directly to the relevant moment.
+5. **Highlighted Correct Answer & Crisp Explanation:** Explicitly indicate the correct option and provide a short 1-sentence explanation grounding the answer in the script.
 
 #### Required Quiz Output Format:
 For each of the 3–5 questions, provide:
 
 ```markdown
 #### Question [N] (Timestamp: [MM:SS])
-**[Question text testing a core insight or practical application from this chapter]**
-- A) [Plausible Option A]
-- B) [Plausible Option B]
-- C) [Plausible Option C]
-- D) [Plausible Option D]
+**[Short, punchy question under 20 words]**
+- A) [Short Option A (3–8 words)]
+- B) [Short Option B (3–8 words)]
+- C) [Short Option C (3–8 words)]
+- D) [Short Option D (3–8 words)]
 
-**Correct Answer:** [A / B / C / D]) [Exact Text of Correct Option]
-**Explanation:** [1–2 sentences explaining why this answer is correct based on what is stated in the script at MM:SS].
+**Correct Answer:** [A / B / C / D]) [Exact Text of Option]
+**Explanation:** [1 crisp sentence referencing the script at MM:SS].
 ```
 
 ---
@@ -235,10 +236,11 @@ Use these guardrails when generating and filtering titles, thumbnail concepts, a
 5. **Honesty Guardrail:** Frame concepts must reflect what the video actually demonstrates or discusses—no bait-and-switch visuals.
 
 ### Quiz Craft Principles:
-1. **Strict Script Grounding:** Questions must test ideas explicitly delivered in the narration, not general trivia or unrelated facts.
-2. **Timeline Progression:** Distribute questions across the beginning, middle, and end chapters rather than grouping them all at the start.
-3. **Plausible Distractors:** Provide 4 thoughtful, realistic choices. Avoid joke or throwaway options that make the correct answer obvious without watching.
-4. **Actionable Explanations with Timestamps:** Ensure the explanation reinforces the core teaching and directs the viewer directly to that timestamp.
+1. **Short, Simple & Fast to Read:** YouTube viewers scroll fast on mobile screens. Keep question text under 15–20 words and each option under 3–8 words.
+2. **Strict Script Grounding:** Questions must test ideas explicitly delivered in the narration, not general trivia or unrelated facts.
+3. **Timeline Progression:** Distribute questions across the beginning, middle, and end chapters rather than grouping them all at the start.
+4. **Plausible Distractors:** Provide 4 thoughtful, realistic choices. Avoid joke or throwaway options that make the correct answer obvious without watching.
+5. **Actionable Explanations with Timestamps:** Ensure the explanation reinforces the core teaching in 1 crisp sentence and directs the viewer directly to that timestamp.
 
 ---
 
@@ -249,5 +251,5 @@ Use these guardrails when generating and filtering titles, thumbnail concepts, a
 - **Database-Driven Ground Truth:** Always inspect the real script from the database via `npx tsx scripts/get_project_script.ts <projectId>` rather than guessing video content.
 - **5 Distinct Title Angles:** Always provide 5 distinct titles covering different psychological hooks, never 5 slight wording variations of the same line.
 - **5 Distinct Thumbnail Concepts:** Always provide 5 distinct visual angles/levers as text concepts, each pairing 1-to-1 with one of the 5 generated titles.
-- **3 to 5 Multiple-Choice Questions:** Always generate between 3 and 5 quiz questions, each with exactly 4 options (A, B, C, D), a highlighted correct answer, and an accurate video timestamp.
+- **3 to 5 Multiple-Choice Questions (Short & Easy):** Always generate between 3 and 5 quiz questions, each with exactly 4 options (A, B, C, D), a highlighted correct answer, and an accurate video timestamp. Both the question (under 20 words) and options (3–8 words max) must be short, punchy, and easy to read on mobile.
 - **Long-Form Only:** This skill packages standard long-form YouTube videos, not YouTube Shorts.
