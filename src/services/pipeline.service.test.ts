@@ -600,6 +600,71 @@ describe("PipelineService", () => {
       jest.restoreAllMocks();
     });
 
+    it("should create VideoPartAsset with FAILED status, null prompt, and max retries when generateVideoChapters fails", async () => {
+      const mockPersona = {
+        id: 1,
+        videoPromptPath: "mock_video_prompt.txt",
+        visualDnaPath: null,
+      };
+
+      const mockParts = [
+        {
+          id: 101,
+          projectId: 50,
+          sequenceNumber: 1,
+          partText: "Part 1 text should not become prompt",
+          audioDuration: 6.5,
+          assets: [],
+        },
+      ];
+
+      const mockProject = {
+        id: 50,
+        persona: mockPersona,
+        parts: mockParts,
+        generatedScript: "Part 1 text",
+      };
+
+      const originalExistsSync = fs.existsSync;
+      const originalReadFileSync = fs.readFileSync;
+      jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+        if (p === "mock_video_prompt.txt") return true;
+        return originalExistsSync(p as fs.PathLike);
+      });
+      jest.spyOn(fs, "readFileSync").mockImplementation((p: unknown, options?: unknown) => {
+        if (p === "mock_video_prompt.txt") return "Mock prompt guidelines";
+        return originalReadFileSync(p as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+      });
+      (llmClient.generateVideoChapters as jest.Mock).mockRejectedValue(new Error("LLM generation failed"));
+
+      (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+      (prisma.videoPartAsset.create as jest.Mock).mockResolvedValue({
+        id: 901,
+        projectId: 50,
+        videoPartId: 101,
+        assetType: AssetType.VIDEO,
+        desiredDuration: 6.5,
+      });
+
+      const count = await pipelineService.planVideoAssetsForProject(50);
+
+      expect(count).toBe(1);
+      expect(prisma.videoPartAsset.create).toHaveBeenCalledWith({
+        data: {
+          projectId: 50,
+          videoPartId: 101,
+          assetType: AssetType.VIDEO,
+          prompt: null,
+          desiredDuration: 6.5,
+          promptGenSec: 0,
+          status: PartAssetStatus.FAILED,
+          retryCount: 3,
+        },
+      });
+
+      jest.restoreAllMocks();
+    });
+
     it("should batch generateVideoChapters calls into 5 chapters per LLM request for large project parts", async () => {
       const mockPersona = {
         id: 1,

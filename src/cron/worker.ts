@@ -611,6 +611,7 @@ export class WorkerDaemon {
     const assetForVideo = await prisma.videoPartAsset.findFirst({
       where: {
         assetType: AssetType.VIDEO,
+        prompt: { not: null },
         OR: [
           { status: PartAssetStatus.PENDING },
           {
@@ -679,9 +680,23 @@ export class WorkerDaemon {
     const videoPath = path.join(projectAssetDir, `vid_${seqStr}_${assetForVideo.id}.mp4`);
 
     // Extract text prompt & duration directly from videoPartAsset.prompt
+    if (!assetForVideo.prompt || !assetForVideo.prompt.trim()) {
+      console.error(
+        `[WorkerDaemon]: ❌ [VIDEOGEN ERROR] Asset ${assetForVideo.id} of Part ${videoPart.id} has no valid prompt. Marking as FAILED for manual review.`
+      );
+      await prisma.videoPartAsset.update({
+        where: { id: assetForVideo.id },
+        data: {
+          status: PartAssetStatus.FAILED,
+          retryCount: MAX_RETRIES,
+        },
+      });
+      return true;
+    }
+
     let targetDuration: number | undefined = undefined;
-    let promptText = assetForVideo.prompt || videoPart.partText;
-    if (assetForVideo.prompt && assetForVideo.prompt.trim().startsWith("{")) {
+    let promptText = assetForVideo.prompt;
+    if (assetForVideo.prompt.trim().startsWith("{")) {
       try {
         const parsed = JSON.parse(assetForVideo.prompt);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {

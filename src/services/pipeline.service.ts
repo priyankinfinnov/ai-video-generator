@@ -447,7 +447,7 @@ export class PipelineService {
     if (!project || !project.parts || project.parts.length === 0) return 0;
 
     const persona = project.persona;
-    const generatedVideoChapters: Array<Record<string, unknown>> = [];
+    const partChapterMap = new Map<number, Record<string, unknown>>();
     const partPromptGenSecMap = new Map<number, number>();
 
     if (persona && persona.videoPromptPath && fs.existsSync(persona.videoPromptPath)) {
@@ -485,9 +485,12 @@ export class PipelineService {
           const perPartGenSec = parseFloat((batchDurationSec / batchParts.length).toFixed(2));
 
           if (Array.isArray(batchChapters)) {
-            generatedVideoChapters.push(...batchChapters);
-            for (const p of batchParts) {
-              partPromptGenSecMap.set(p.id, perPartGenSec);
+            for (let j = 0; j < batchParts.length; j++) {
+              const part = batchParts[j];
+              partPromptGenSecMap.set(part.id, perPartGenSec);
+              if (batchChapters[j] && typeof batchChapters[j] === "object") {
+                partChapterMap.set(part.id, batchChapters[j] as Record<string, unknown>);
+              }
             }
           }
         } catch (err) {
@@ -499,27 +502,41 @@ export class PipelineService {
     let createdCount = 0;
     for (let i = 0; i < project.parts.length; i++) {
       const part = project.parts[i];
-      let chapterPromptStr: string | null = null;
-
-      if (generatedVideoChapters && generatedVideoChapters.length > i) {
-        const chapterObj = generatedVideoChapters[i];
-        chapterPromptStr = JSON.stringify(chapterObj);
-      }
-
       const hasVideoAsset = part.assets.some((a) => a.assetType === AssetType.VIDEO);
       if (!hasVideoAsset) {
+        const chapterObj = partChapterMap.get(part.id);
+        const chapterPromptStr = chapterObj ? JSON.stringify(chapterObj) : null;
         const promptGenSec = chapterPromptStr ? (partPromptGenSecMap.get(part.id) ?? 0) : 0;
-        await prisma.videoPartAsset.create({
-          data: {
-            projectId: projectId,
-            videoPartId: part.id,
-            assetType: AssetType.VIDEO,
-            prompt: chapterPromptStr || part.partText,
-            desiredDuration: part.audioDuration ?? null,
-            promptGenSec: promptGenSec,
-            status: PartAssetStatus.PENDING,
-          },
-        });
+
+        if (chapterPromptStr) {
+          await prisma.videoPartAsset.create({
+            data: {
+              projectId: projectId,
+              videoPartId: part.id,
+              assetType: AssetType.VIDEO,
+              prompt: chapterPromptStr,
+              desiredDuration: part.audioDuration ?? null,
+              promptGenSec: promptGenSec,
+              status: PartAssetStatus.PENDING,
+            },
+          });
+        } else {
+          console.warn(
+            `[PipelineService]: Video prompt generation failed for Project ${projectId} Part ${part.id} (Seq ${part.sequenceNumber}). Creating asset with FAILED status for manual intervention.`
+          );
+          await prisma.videoPartAsset.create({
+            data: {
+              projectId: projectId,
+              videoPartId: part.id,
+              assetType: AssetType.VIDEO,
+              prompt: null,
+              desiredDuration: part.audioDuration ?? null,
+              promptGenSec: 0,
+              status: PartAssetStatus.FAILED,
+              retryCount: 3,
+            },
+          });
+        }
         createdCount++;
       }
     }
