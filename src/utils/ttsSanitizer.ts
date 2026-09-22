@@ -46,7 +46,7 @@ export function sanitizeTtsText(text: string): string {
 
   // 3. Remove control tags immediately preceding closing punctuation with no following words
   // e.g., "something [short pause]." -> "something."
-  cleaned = cleaned.replace(/\s*\[(?!\s*S2 Pro Formatted\s*\])[a-zA-Z0-9\s_-]+\]\s*([.!?]+['"”’\)\]]*)$/i, "$1");
+  cleaned = cleaned.replace(/\s*\[(?!\s*S2 Pro Formatted\s*\])[a-zA-Z0-9\s_-]+\]\s*([.!?]+['"”’)\]]*)$/i, "$1");
 
   // Also strip if trailing tags re-appear at the end
   while (TRAILING_TAGS_REGEX.test(cleaned)) {
@@ -55,7 +55,7 @@ export function sanitizeTtsText(text: string): string {
 
   // 4. Deduplicate adjacent identical sentences (e.g., "Sentence A. Sentence A.")
   // Split on sentence boundaries, keeping punctuation
-  const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+  const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
   const sentences = cleaned.match(sentenceRegex) || [cleaned];
 
   if (sentences.length > 1) {
@@ -78,7 +78,7 @@ export function sanitizeTtsText(text: string): string {
 
   // 5. Ensure the chapter ends with proper sentence-ending punctuation if it doesn't have it
   // (Ignoring mock test marker [S2 Pro Formatted] if present at the end)
-  if (!cleaned.endsWith("[S2 Pro Formatted]") && cleaned.length > 0 && !/[.!?]['"”’\)\]]*$/.test(cleaned)) {
+  if (!cleaned.endsWith("[S2 Pro Formatted]") && cleaned.length > 0 && !/[.!?]['"”’)\]]*$/.test(cleaned)) {
     cleaned += ".";
   }
 

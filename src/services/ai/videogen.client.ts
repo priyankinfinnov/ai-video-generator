@@ -252,15 +252,15 @@ export class VideoGenClient {
               // Extract output video from outputs
               const outputs = resultObj.outputs || {};
               for (const nodeId of Object.keys(outputs)) {
-                const nodeOutput = outputs[nodeId] as Record<string, any>;
-                const list =
+                const nodeOutput = outputs[nodeId] as Record<string, Array<{ filename: string; subfolder?: string; type?: string }> | { filename: string }>;
+                const rawList =
                   nodeOutput.h3_video ||
                   nodeOutput.videos ||
                   (nodeOutput.video ? (Array.isArray(nodeOutput.video) ? nodeOutput.video : [nodeOutput.video]) : null) ||
                   nodeOutput.gifs ||
                   nodeOutput.images;
-                if (list && list.length > 0) {
-                  outputVideoItem = list[0];
+                if (rawList && Array.isArray(rawList) && rawList.length > 0) {
+                  outputVideoItem = rawList[0];
                   break;
                 }
               }

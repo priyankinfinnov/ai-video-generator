@@ -397,7 +397,7 @@ export class PipelineService {
     }
 
     // Split by common sentence delimiters: . ! ? followed by optional quote/brackets and space, newline or end of line
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
     const sentences = (text.match(sentenceEndRegex) || [])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
@@ -533,7 +533,7 @@ export class PipelineService {
               desiredDuration: part.audioDuration ?? null,
               promptGenSec: 0,
               status: PartAssetStatus.FAILED,
-              retryCount: 3,
+              retryCount: 0,
             },
           });
         }
@@ -543,6 +543,123 @@ export class PipelineService {
 
     console.log(`[PipelineService]: Planned ${createdCount} video generation assets for Project ${projectId}.`);
     return createdCount;
+  }
+
+  /**
+   * Retries video prompt generation via LLM for a sequential batch of up to 5 video assets missing prompts in a project.
+   */
+  async retryFailedVideoPromptsForProject(projectId: number): Promise<number> {
+    const FAILED_COOLDOWN_MS = 60 * 1000;
+    const now = Date.now();
+    const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
+
+    const project = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+      include: {
+        persona: true,
+      },
+    });
+
+    if (!project || !project.persona) {
+      console.warn(`[PipelineService]: Project ${projectId} or persona not found for video prompt retry.`);
+      return 0;
+    }
+
+    const candidateAssets = await prisma.videoPartAsset.findMany({
+      where: {
+        projectId,
+        assetType: AssetType.VIDEO,
+        status: PartAssetStatus.FAILED,
+        updatedAt: { lt: failedRetryCutoff },
+        OR: [{ prompt: null }, { prompt: "" }],
+      },
+      include: {
+        videoPart: true,
+      },
+      orderBy: {
+        videoPart: {
+          sequenceNumber: "asc",
+        },
+      },
+    });
+
+    if (candidateAssets.length === 0) {
+      return 0;
+    }
+
+    const BATCH_SIZE = 5;
+    const batchAssets = candidateAssets.slice(0, BATCH_SIZE);
+    const batchParts = batchAssets.map((a) => a.videoPart);
+
+    const persona = project.persona;
+    let videoPromptGuidelines = "";
+    if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+      const visualDna = fs.readFileSync(persona.visualDnaPath, "utf-8");
+      videoPromptGuidelines += `Visual DNA Guidelines:\n${visualDna}\n\n`;
+    }
+
+    if (persona.videoPromptPath && fs.existsSync(persona.videoPromptPath)) {
+      const videoPrompt = fs.readFileSync(persona.videoPromptPath, "utf-8");
+      if (persona.visualDnaPath && fs.existsSync(persona.visualDnaPath)) {
+        videoPromptGuidelines += `Video Prompt Guidelines:\n${videoPrompt}`;
+      } else {
+        videoPromptGuidelines += videoPrompt;
+      }
+    }
+
+    const scriptToPass = batchParts
+      .map((p) => {
+        const durationStr = p.audioDuration !== null && p.audioDuration !== undefined ? `${Math.round(p.audioDuration)}s` : "defined duration";
+        let timestampBreakdown = "";
+        if (p.wordTimestamps) {
+          timestampBreakdown = formatWordTimestamps(p.wordTimestamps);
+        }
+        return `Chapter ${p.sequenceNumber}:\nText: ${p.partText}\nDefined Duration: ${durationStr}${timestampBreakdown ? `\nWord Level Timestamps:\n${timestampBreakdown}` : ""
+          }`;
+      })
+      .join("\n\n");
+
+    let updatedCount = 0;
+    try {
+      const batchStartTime = Date.now();
+      const batchChapters = await llmClient.generateVideoChapters(scriptToPass, videoPromptGuidelines);
+      const batchDurationSec = (Date.now() - batchStartTime) / 1000;
+      const perPartGenSec = parseFloat((batchDurationSec / batchParts.length).toFixed(2));
+
+      if (Array.isArray(batchChapters)) {
+        for (let j = 0; j < batchAssets.length; j++) {
+          const asset = batchAssets[j];
+          if (batchChapters[j] && typeof batchChapters[j] === "object") {
+            const chapterPromptStr = JSON.stringify(batchChapters[j]);
+            await prisma.videoPartAsset.update({
+              where: { id: asset.id },
+              data: {
+                prompt: chapterPromptStr,
+                promptGenSec: perPartGenSec,
+                status: PartAssetStatus.PENDING,
+                retryCount: 0,
+              },
+            });
+            updatedCount++;
+          }
+        }
+      }
+      console.log(`[PipelineService]: ✅ Retried and updated ${updatedCount} video generation asset prompts for Project ${projectId}.`);
+    } catch (err) {
+      console.error(`[PipelineService]: ❌ generateVideoChapters retry failed for Project ${projectId}:`, err);
+      for (const asset of batchAssets) {
+        await prisma.videoPartAsset.update({
+          where: { id: asset.id },
+          data: {
+            status: PartAssetStatus.FAILED,
+            retryCount: asset.retryCount + 1,
+          },
+        });
+      }
+      throw err;
+    }
+
+    return updatedCount;
   }
 
   /**

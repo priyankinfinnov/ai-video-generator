@@ -207,11 +207,36 @@ export class WorkerDaemon {
       return true;
     }
 
-    // 1b. Check for VideoPartAssets missing a prompt (prompt is null/empty and asset generation is pending/failed)
+    // 1c. Check for VideoPartAssets (assetType: VIDEO) missing a prompt (prompt is null/empty and asset generation is pending/failed)
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
     const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);
 
+    const failedVideoAssetNeedingPrompt = await prisma.videoPartAsset.findFirst({
+      where: {
+        assetType: AssetType.VIDEO,
+        status: PartAssetStatus.FAILED,
+        updatedAt: { lt: failedRetryCutoff },
+        OR: [{ prompt: null }, { prompt: "" }]
+      },
+      include: {
+        videoPart: true
+      },
+      orderBy: { createdAt: "asc" }
+    });
+
+    if (failedVideoAssetNeedingPrompt) {
+      console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Retrying video prompt generation for Project ${failedVideoAssetNeedingPrompt.projectId}.`);
+      try {
+        await gpuCoordinator.ensurePhaseEnvironment("LLM");
+        await pipelineService.retryFailedVideoPromptsForProject(failedVideoAssetNeedingPrompt.projectId);
+      } catch (err) {
+        console.error(`[WorkerDaemon]: ❌ [LLM ERROR] Failed to retry video prompts for project ${failedVideoAssetNeedingPrompt.projectId}:`, err);
+      }
+      return true;
+    }
+
+    // 1d. Check for VideoPartAssets missing an image prompt (prompt is null/empty and asset generation is pending/failed)
     const assetNeedingPrompt = await prisma.videoPartAsset.findFirst({
       where: {
         assetType: AssetType.IMAGE,

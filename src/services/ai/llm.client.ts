@@ -137,7 +137,7 @@ export class LlmClient {
     };
     const langName = langMap[targetLanguage.trim().toUpperCase()] || targetLanguage;
 
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
     const sentences = (script.match(sentenceEndRegex) || [script])
       .map((s) => s.trim())
       .filter(Boolean);
@@ -369,7 +369,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
     };
 
     const maxWords = 30;
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
     const rawSentences = (script.match(sentenceEndRegex) || [script])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
@@ -566,7 +566,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
     };
 
     const splitTextIntoChunkableUnits = (text: string): string[] => {
-      const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+      const sentenceRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
       const rawSentences = (text.match(sentenceRegex) || [text])
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
@@ -661,7 +661,7 @@ Output ONLY the rewritten TTS-formatted text with inline tags and punctuation. D
   ): T[] {
     if (!chapters || chapters.length === 0) return chapters;
 
-    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’\)\]]*(?=\s|$)|(?=\n|$))/g;
+    const sentenceEndRegex = /[^.!?\s][^.!?]*(?:[.!?]+['"”’)\]]*(?=\s|$)|(?=\n|$))/g;
     const originalSentences = (originalScript.match(sentenceEndRegex) || [originalScript])
       .map((s) => s.trim())
       .filter((s) => s.length > 0);

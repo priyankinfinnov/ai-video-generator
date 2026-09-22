@@ -658,11 +658,140 @@ describe("PipelineService", () => {
           desiredDuration: 6.5,
           promptGenSec: 0,
           status: PartAssetStatus.FAILED,
-          retryCount: 3,
+          retryCount: 0,
         },
       });
 
       jest.restoreAllMocks();
+    });
+
+    describe("retryFailedVideoPromptsForProject", () => {
+      it("should retry video prompt generation for up to 5 sequential assets missing prompt and update status to PENDING", async () => {
+        const mockPersona = {
+          id: 1,
+          videoPromptPath: "mock_video_prompt.txt",
+          visualDnaPath: null,
+        };
+
+        const mockProject = {
+          id: 97,
+          persona: mockPersona,
+        };
+
+        const mockCandidateAssets = [
+          {
+            id: 601,
+            projectId: 97,
+            assetType: AssetType.VIDEO,
+            prompt: null,
+            status: PartAssetStatus.FAILED,
+            retryCount: 0,
+            videoPart: { id: 61, sequenceNumber: 61, partText: "Chapter 61 text", audioDuration: 10 },
+          },
+          {
+            id: 602,
+            projectId: 97,
+            assetType: AssetType.VIDEO,
+            prompt: null,
+            status: PartAssetStatus.FAILED,
+            retryCount: 0,
+            videoPart: { id: 62, sequenceNumber: 62, partText: "Chapter 62 text", audioDuration: 12 },
+          },
+        ];
+
+        const originalExistsSync = fs.existsSync;
+        const originalReadFileSync = fs.readFileSync;
+        jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+          if (p === "mock_video_prompt.txt") return true;
+          return originalExistsSync(p as fs.PathLike);
+        });
+        jest.spyOn(fs, "readFileSync").mockImplementation((p: unknown, options?: unknown) => {
+          if (p === "mock_video_prompt.txt") return "Mock prompt guidelines";
+          return originalReadFileSync(p as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+        });
+
+        (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+        (prisma.videoPartAsset.findMany as jest.Mock).mockResolvedValue(mockCandidateAssets);
+        (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue({});
+
+        const mockChapters = [
+          { prompt: "Visual prompt 61" },
+          { prompt: "Visual prompt 62" },
+        ];
+        (llmClient.generateVideoChapters as jest.Mock).mockResolvedValue(mockChapters);
+
+        const updatedCount = await pipelineService.retryFailedVideoPromptsForProject(97);
+
+        expect(updatedCount).toBe(2);
+        expect(llmClient.generateVideoChapters).toHaveBeenCalledWith(
+          expect.stringContaining("Chapter 61:"),
+          "Mock prompt guidelines"
+        );
+        expect(prisma.videoPartAsset.update).toHaveBeenCalledWith({
+          where: { id: 601 },
+          data: {
+            prompt: JSON.stringify(mockChapters[0]),
+            promptGenSec: expect.any(Number),
+            status: PartAssetStatus.PENDING,
+            retryCount: 0,
+          },
+        });
+
+        jest.restoreAllMocks();
+      });
+
+      it("should increment retryCount and set status to FAILED when generateVideoChapters throws during retry", async () => {
+        const mockPersona = {
+          id: 1,
+          videoPromptPath: "mock_video_prompt.txt",
+          visualDnaPath: null,
+        };
+
+        const mockProject = {
+          id: 97,
+          persona: mockPersona,
+        };
+
+        const mockCandidateAssets = [
+          {
+            id: 601,
+            projectId: 97,
+            assetType: AssetType.VIDEO,
+            prompt: null,
+            status: PartAssetStatus.FAILED,
+            retryCount: 0,
+            videoPart: { id: 61, sequenceNumber: 61, partText: "Chapter 61 text", audioDuration: 10 },
+          },
+        ];
+
+        const originalExistsSync = fs.existsSync;
+        const originalReadFileSync = fs.readFileSync;
+        jest.spyOn(fs, "existsSync").mockImplementation((p: unknown) => {
+          if (p === "mock_video_prompt.txt") return true;
+          return originalExistsSync(p as fs.PathLike);
+        });
+        jest.spyOn(fs, "readFileSync").mockImplementation((p: unknown, options?: unknown) => {
+          if (p === "mock_video_prompt.txt") return "Mock prompt guidelines";
+          return originalReadFileSync(p as fs.PathLike, options as Parameters<typeof fs.readFileSync>[1]);
+        });
+
+        (prisma.videoProject.findUnique as jest.Mock).mockResolvedValue(mockProject);
+        (prisma.videoPartAsset.findMany as jest.Mock).mockResolvedValue(mockCandidateAssets);
+        (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue({});
+        (llmClient.generateVideoChapters as jest.Mock).mockRejectedValue(new Error("LLM timeout"));
+
+        await expect(pipelineService.retryFailedVideoPromptsForProject(97)).rejects.toThrow("LLM timeout");
+
+        expect(prisma.videoPartAsset.update).toHaveBeenCalledWith({
+          where: { id: 601 },
+          data: {
+            status: PartAssetStatus.FAILED,
+            retryCount: 1,
+          },
+        });
+
+        jest.restoreAllMocks();
+      });
     });
 
     it("should batch generateVideoChapters calls into 5 chapters per LLM request for large project parts", async () => {

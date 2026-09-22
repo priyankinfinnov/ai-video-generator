@@ -5,6 +5,7 @@ import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
+import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import path from "path";
 
 // Mock services
@@ -105,6 +106,7 @@ jest.mock("../services/pipeline.service", () => ({
     processPendingProject: jest.fn(),
     planVideoAssetsForProject: jest.fn().mockResolvedValue(1),
     createTalkingHeadAssetsForProject: jest.fn().mockResolvedValue(1),
+    retryFailedVideoPromptsForProject: jest.fn().mockResolvedValue(1),
   },
 }));
 
@@ -200,7 +202,9 @@ describe("WorkerDaemon Phased Execution", () => {
     };
 
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
-    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValueOnce(mockAssetNeedingPrompt);
+    (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)                    // for video prompt check in processNextLlmTask (1c)
+      .mockResolvedValueOnce(mockAssetNeedingPrompt); // for image prompt check in processNextLlmTask (1d)
     (prisma.videoPartAsset.update as jest.Mock).mockResolvedValue(mockAssetNeedingPrompt);
     (llmClient.generateImagePrompt as jest.Mock).mockResolvedValue("Part text requiring image prompt [Image Prompt]");
 
@@ -214,6 +218,31 @@ describe("WorkerDaemon Phased Execution", () => {
         promptGenSec: expect.any(Number),
       },
     });
+  });
+
+  it("should trigger retryFailedVideoPromptsForProject when a failed VIDEO asset missing a prompt is found in LLM phase", async () => {
+    const mockFailedVideoAsset = {
+      id: 601,
+      projectId: 97,
+      videoPartId: 61,
+      assetType: AssetType.VIDEO,
+      prompt: null,
+      status: PartAssetStatus.FAILED,
+      retryCount: 0,
+      videoPart: {
+        id: 61,
+        sequenceNumber: 61,
+        partText: "Chapter 61 text",
+      },
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValueOnce(mockFailedVideoAsset);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(pipelineService.retryFailedVideoPromptsForProject).toHaveBeenCalledWith(97);
   });
 
   it("should update project status to VIDEO_PLANNING_PENDING in TTS phase when all audio parts finish", async () => {
@@ -296,7 +325,6 @@ describe("WorkerDaemon Phased Execution", () => {
     (prisma.videoPart.count as jest.Mock).mockResolvedValue(1);
 
     // Mock extractWordTimestamps: 1st returns repeating text, 2nd returns clean text
-    const { extractWordTimestamps } = require("../utils/whisperTranscriber");
     (extractWordTimestamps as jest.Mock)
       .mockResolvedValueOnce({
         text: "We tell ourselves they were born with a cooler nervous system. We tell ourselves they were born with a cooler nervous system.",
@@ -414,7 +442,8 @@ describe("WorkerDaemon Phased Execution", () => {
     // First LLM check returns null project & null missing-imagePrompt asset, TTS check returns null
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
-      .mockResolvedValueOnce(null)         // for imagePrompt check in processNextLlmTask
+      .mockResolvedValueOnce(null)         // videoPrompt check in processNextLlmTask
+      .mockResolvedValueOnce(null)         // imagePrompt check in processNextLlmTask
       .mockResolvedValueOnce(mockImageAsset); // for processNextImageGenTask
 
     (prisma.videoPart.findFirst as jest.Mock).mockResolvedValueOnce(null); // for processNextTtsTask
@@ -523,6 +552,7 @@ describe("WorkerDaemon Phased Execution", () => {
     // First LLM check returns null, TTS check returns null, ImageGen check returns null
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)         // videoPrompt check in processNextLlmTask
       .mockResolvedValueOnce(null)         // imagePrompt check in processNextLlmTask
       .mockResolvedValueOnce(null)         // processNextImageGenTask
       .mockResolvedValueOnce(mockVideoAsset); // processNextVideoGenTask
@@ -595,6 +625,7 @@ describe("WorkerDaemon Phased Execution", () => {
 
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(mockVideoAsset);
@@ -671,6 +702,7 @@ describe("WorkerDaemon Phased Execution", () => {
 
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(mockVideoAsset);
@@ -812,6 +844,7 @@ describe("WorkerDaemon Phased Execution", () => {
 
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)             // videoPrompt check in processNextLlmTask
       .mockResolvedValueOnce(null)             // imagePrompt check in processNextLlmTask
       .mockResolvedValueOnce(null)             // processNextImageGenTask
       .mockResolvedValueOnce(null)             // processNextVideoGenTask
@@ -869,6 +902,7 @@ describe("WorkerDaemon Phased Execution", () => {
 
     (prisma.videoProject.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPartAsset.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
