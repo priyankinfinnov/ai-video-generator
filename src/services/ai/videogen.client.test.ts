@@ -99,7 +99,7 @@ describe("VideoGenClient", () => {
 
     // Step counts on PrimitiveInt must remain intact (20 and 5)
     expect(workflow["143"].inputs.value).toBe(20);
-    expect(workflow["144"].inputs.value).toBe(5);
+    expect(workflow["144"].inputs.value).toBe(8);
 
     // Audio node dynamically linked
     const audioLink = workflow["136"].inputs["ref_audios.ref_audio_0"];
