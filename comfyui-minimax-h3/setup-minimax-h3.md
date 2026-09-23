@@ -113,9 +113,9 @@ curl.exe -L -O https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_enc
 
 ## Step 3: Build & Launch Docker Container
 
-Build and start the container pinned to **ComfyUI stable release `v0.31.0`** with dynamic VRAM enabled (`--enable-dynamic-vram` required by `UnetLoaderGGUFDynamicVRAM`) and PyTorch memory pinning enabled for 64 GB host RAM performance.
+Build and start the container pinned to **ComfyUI stable release `v0.36.0`** with dynamic VRAM enabled (`--enable-dynamic-vram`), fast FP16 accumulation enabled (`--fast fp16_accumulation` for 2x faster VAE encoding/decoding and folded convolutions), and PyTorch memory pinning enabled for 64 GB host RAM performance.
 
-The Dockerfile uses **Docker BuildKit pip cache mounts** (`--mount=type=cache,target=/root/.cache/pip`), shallow git clones (`--depth 1`), and pre-cloning dependency layer ordering so rebuilds use cached Python wheel layers and complete with minimal network downloads.
+The Dockerfile uses **Docker BuildKit pip cache mounts** (`--mount=type=cache,target=/root/.cache/pip`), shallow git clones (`--depth 1`), and pre-cloning dependency layer ordering so rebuilds use cached Python wheel layers and complete with minimal network downloads. ComfyUI v0.36.0+ automatically enables the fused encoder kernel on NVIDIA GPUs, eliminating redundant intermediate memory passes.
 
 ```powershell
 cd "E:\Video creation\comfyui-minimax-h3"

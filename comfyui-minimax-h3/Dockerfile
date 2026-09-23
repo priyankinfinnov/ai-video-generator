@@ -42,8 +42,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     triton \
     sageattention
 
-# Step 5: Clone ComfyUI core (pinned to stable release tag v0.33.1)
-RUN git clone --depth 1 --branch v0.33.1 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI
+# Step 5: Clone ComfyUI core (pinned to stable release tag v0.36.0 for fused encoder kernel)
+RUN git clone --depth 1 --branch v0.36.0 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI
 
 # Step 6: Install ComfyUI core requirements using BuildKit cache mount & fix PyTorch 2.5 type hint bug in comfy_kitchen
 WORKDIR /app/ComfyUI
@@ -54,6 +54,12 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     fi \
     && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/sol_attn.py ]; then \
        sed -i 's/list\[int\]/List\[int\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/sol_attn.py || true; \
+    fi \
+    && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/conv3d.py ]; then \
+       sed -i 's/stride: list\[int\]/stride: List\[int\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/conv3d.py || true; \
+    fi \
+    && if [ -f /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/group_norm_pad3d.py ]; then \
+       sed -i 's/pad: list\[int\]/pad: List\[int\]/g; 1s/^/from typing import List\n/' /opt/conda/lib/python3.11/site-packages/comfy_kitchen/backends/eager/group_norm_pad3d.py || true; \
     fi
 
 # Step 7: Install Required Custom Nodes for MiniMax-H3-GGUF Workflows with shallow clones & pip caching
@@ -125,8 +131,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Step 8: Expose API port
 EXPOSE 8188
 
-# Step 9: Entrypoint command to start ComfyUI with manager enabled and high VRAM optimization
-CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--fp16-intermediates"]
+# Step 9: Entrypoint command to start ComfyUI with manager enabled, high VRAM optimization, and fast fp16 accumulation
+CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188", "--enable-manager", "--highvram", "--enable-dynamic-vram", "--fp16-intermediates", "--fast", "fp16_accumulation"]
 
 
 

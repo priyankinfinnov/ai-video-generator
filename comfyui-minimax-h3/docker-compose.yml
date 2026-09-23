@@ -30,9 +30,9 @@ services:
             - driver: nvidia
               count: all
               capabilities: [ gpu, utility, compute ]
-    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates
+    command: python main.py --listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates --fast fp16_accumulation
     environment:
-      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates
+      - CLI_ARGS=--listen 0.0.0.0 --port 8188 --enable-manager --highvram --enable-dynamic-vram --fp16-intermediates --fast fp16_accumulation
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
       - CUDA_MODULE_LOADING=LAZY
       - PYTHONUNBUFFERED=1
