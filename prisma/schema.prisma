@@ -45,6 +45,7 @@ model VideoProject {
   totalAudioGenSec    Float?
   totalVideoGenSec    Float?
   upscaleGenSec       Float?
+  subtitlesGenSec     Float?
   exportDirectory     String?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
@@ -57,6 +58,7 @@ enum ProjectType {
   FULL_AI_GENERATED_VIDEO
   AUDIOBOOK
   TALKING_HEAD_VIDEO
+  REMOTION_VIDEO
 }
 
 enum ProjectLanguage {
@@ -125,6 +127,7 @@ enum AssetType {
   IMAGE
   VIDEO
   TALKING_HEAD
+  REMOTION
 }
 
 
@@ -144,6 +147,8 @@ enum VideoProjectStatus {
   ASSET_GENERATION_IN_PROGRESS
   UPSCALING_PENDING
   UPSCALING_IN_PROGRESS
+  BURNING_SUBTITLES_PENDING
+  BURNING_SUBTITLES_IN_PROGRESS
   COMPLETED
   FAILED
 }

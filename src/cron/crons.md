@@ -67,6 +67,7 @@ flowchart TD
    - **Phase 4 (VideoGen)**: Process pending/retryable `VideoPartAsset` video generation (`vid_001_1.mp4`).
    - **Phase 5 (FlashHead)**: Process pending/retryable `VideoPartAsset` talking head generation.
    - **Phase 6 (Upscaling)**: Process pending/retryable projects in `UPSCALING_PENDING`.
+   - **Phase 7 (Subtitle Burning)**: Process pending/retryable projects in `BURNING_SUBTITLES_PENDING`.
 
 ### Failure Recovery & Thresholds
 - **Stuck Task Threshold (`STUCK_THRESHOLD_MS`)**: `10 minutes`. Tasks stuck in `GENERATING` state for >10m are auto-recovered.
@@ -75,7 +76,7 @@ flowchart TD
 
 ---
 
-## 4. Post-Generation Completion, Stitching & Upscaling Pipeline
+## 4. Post-Generation Completion, Stitching, Upscaling & Subtitle Pipeline
 
 When all audio parts and video/image assets for a project reach `COMPLETED` status (`checkProjectCompletion`):
 
@@ -101,4 +102,14 @@ When all audio parts and video/image assets for a project reach `COMPLETED` stat
    - Directly interpolates tensors on CUDA (`torch.nn.functional.interpolate`) to standard YouTube 1440p QHD (2560x1440) at memory-bandwidth speeds (<0.5ms per batch).
    - Muxes original voiceover audio with `-c:a copy` for sample-accurate audio sync to produce `stitched_video_1440p.mp4`.
    - Generates `stitched_video_only_1440p.mp4` (`-an -c:v copy`), and establishes master copies at `stitched_video.mp4` and `stitched_video_only.mp4`.
-4. Updates `VideoProject` status to `COMPLETED` and records upscaling duration in `upscaleGenSec`.
+4. Updates `VideoProject` status to `BURNING_SUBTITLES_PENDING` and records upscaling duration in `upscaleGenSec`.
+
+### Step C: Automated Subtitle Burning (Phase 7)
+1. `WorkerDaemon` queries projects in `BURNING_SUBTITLES_PENDING`, transitions status to `BURNING_SUBTITLES_IN_PROGRESS`.
+2. `GpuCoordinator` prepares Phase `BURNING_SUBTITLES` (unloads Lemonade models and frees GPU memory).
+3. Directly invokes `burnSubtitlesToVideo`:
+   - Input video: `stitched_video_1440p.mp4` (or fallback to `stitched_video.mp4`).
+   - Configuration: `highlightWords: false`, `style: "youtube-box"` (YouTube box style, static cues).
+   - Generates: `stitched_video_1440p_subtitled.mp4` and standard YouTube `stitched_video_1440p_subtitles.srt`.
+   - Establishes master copy at `stitched_video_subtitled.mp4`.
+4. Updates `VideoProject` status to `COMPLETED` and records subtitle generation duration in `subtitlesGenSec`.

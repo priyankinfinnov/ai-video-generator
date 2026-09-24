@@ -16,10 +16,6 @@ project 81 -- https://www.youtube.com/watch?v=yX1g-OrgV5g
 Psychology Of Men Who Don't Chase Women
 
 
-project 82 -- https://www.youtube.com/watch?v=f1gkkzHZxNg
-Psychology of Intelligence: Learn Anything So Fast It's Almost Unfair
-
-
 project 83 -- https://www.youtube.com/watch?v=0o4fioSErJQ
 10 Psychological Habits That Quietly Make You Happier Than Most People
 
@@ -72,12 +68,11 @@ project 99 -- https://www.youtube.com/watch?v=KFH2xs2sS90
 Stop Trying to Find Yourself, Start Becoming Yourself – Carl Jung
 
 
-todo--------------------
-
-
-
-project  -- https://www.youtube.com/watch?v=6sWZ7F1Ho2o
+project 100 -- https://www.youtube.com/watch?v=6sWZ7F1Ho2o
 5 Ways to Handle People Who Don't Respect You | STOIC PHILOSOPHY
+
+
+todo--------------------
 
 
 project  -- https://www.youtube.com/watch?v=Xtxscxi83XA

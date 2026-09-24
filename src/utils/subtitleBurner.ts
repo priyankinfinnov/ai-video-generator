@@ -523,6 +523,26 @@ export function getFfmpegBinary(): string {
 export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promise<BurnSubtitlesResult> {
   const { videoPath, suffix = "_subtitled", highlightWords = true, highlightColor = "yellow" } = options;
 
+  if (process.env.MOCK_AI === "true") {
+    const resolvedVideoPath = path.resolve(videoPath);
+    const videoDir = path.dirname(resolvedVideoPath);
+    const ext = path.extname(resolvedVideoPath);
+    const baseName = path.basename(resolvedVideoPath, ext);
+    const resolvedOutputPath = options.outputPath
+      ? path.resolve(options.outputPath)
+      : path.join(videoDir, `${baseName}${suffix}${ext}`);
+    const finalSubtitlesPath = options.subtitlesPath
+      ? path.resolve(options.subtitlesPath)
+      : path.join(videoDir, `${baseName}_subtitles.srt`);
+    return {
+      inputVideoPath: resolvedVideoPath,
+      outputVideoPath: resolvedOutputPath,
+      subtitlesPath: finalSubtitlesPath,
+      wasAutoTranscribed: true,
+      durationSec: 1.0,
+    };
+  }
+
   if (!fs.existsSync(videoPath)) {
     throw new Error(`Source video not found at path: ${videoPath}`);
   }

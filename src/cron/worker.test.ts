@@ -6,6 +6,7 @@ import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
+import { burnSubtitlesToVideo } from "../utils/subtitleBurner";
 import path from "path";
 
 // Mock services
@@ -130,6 +131,18 @@ jest.mock("../utils/whisperTranscriber", () => ({
   formatWordTimestamps: jest.fn().mockReturnValue("0.00s - 0.50s: Testing"),
 }));
 
+jest.mock("../utils/subtitleBurner", () => ({
+  burnSubtitlesToVideo: jest.fn().mockImplementation((options: { videoPath: string }) =>
+    Promise.resolve({
+      inputVideoPath: options.videoPath,
+      outputVideoPath: path.join(path.dirname(options.videoPath), "stitched_video_1440p_subtitled.mp4"),
+      subtitlesPath: path.join(path.dirname(options.videoPath), "stitched_video_1440p_subtitles.srt"),
+      wasAutoTranscribed: true,
+      durationSec: 2.5,
+    })
+  ),
+}));
+
 describe("WorkerDaemon Phased Execution", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -139,6 +152,15 @@ describe("WorkerDaemon Phased Execution", () => {
     (prisma.videoPartAsset.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.videoPart.aggregate as jest.Mock).mockResolvedValue({ _sum: { audioGenSec: 10.5 } });
     (prisma.videoPartAsset.aggregate as jest.Mock).mockResolvedValue({ _sum: { genSec: 25.0 } });
+    (burnSubtitlesToVideo as jest.Mock).mockImplementation((options: { videoPath: string }) =>
+      Promise.resolve({
+        inputVideoPath: options?.videoPath || "mock_video.mp4",
+        outputVideoPath: path.join(path.dirname(options?.videoPath || "mock_video.mp4"), "stitched_video_1440p_subtitled.mp4"),
+        subtitlesPath: path.join(path.dirname(options?.videoPath || "mock_video.mp4"), "stitched_video_1440p_subtitles.srt"),
+        wasAutoTranscribed: true,
+        durationSec: 2.5,
+      })
+    );
     process.env.MOCK_AI = "true";
   });
 
@@ -927,7 +949,7 @@ describe("WorkerDaemon Phased Execution", () => {
     );
   });
 
-  it("should process UPSCALING_PENDING project in UPSCALING phase and update status to COMPLETED", async () => {
+  it("should process UPSCALING_PENDING project in UPSCALING phase and update status to BURNING_SUBTITLES_PENDING", async () => {
     const mockUpscalingProject = {
       id: 40,
       personaId: 1,
@@ -941,7 +963,7 @@ describe("WorkerDaemon Phased Execution", () => {
       }
       return Promise.resolve(null);
     });
-    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 40, status: VideoProjectStatus.COMPLETED });
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 40, status: VideoProjectStatus.BURNING_SUBTITLES_PENDING });
 
     const didWork = await workerDaemon.processTick();
 
@@ -953,8 +975,40 @@ describe("WorkerDaemon Phased Execution", () => {
     expect(prisma.videoProject.update).toHaveBeenCalledWith({
       where: { id: 40 },
       data: {
-        status: VideoProjectStatus.COMPLETED,
+        status: VideoProjectStatus.BURNING_SUBTITLES_PENDING,
         upscaleGenSec: expect.any(Number),
+      },
+    });
+  });
+
+  it("should process BURNING_SUBTITLES_PENDING project in BURNING_SUBTITLES phase and update status to COMPLETED", async () => {
+    const mockSubtitlesProject = {
+      id: 40,
+      personaId: 1,
+      status: VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+      exportDirectory: "storage/assets/project_40",
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock).mockImplementation((args) => {
+      if (args?.where?.status === VideoProjectStatus.BURNING_SUBTITLES_PENDING) {
+        return Promise.resolve(mockSubtitlesProject);
+      }
+      return Promise.resolve(null);
+    });
+    (prisma.videoProject.update as jest.Mock).mockResolvedValue({ id: 40, status: VideoProjectStatus.COMPLETED });
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 40 },
+      data: { status: VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS },
+    });
+    expect(prisma.videoProject.update).toHaveBeenCalledWith({
+      where: { id: 40 },
+      data: {
+        status: VideoProjectStatus.COMPLETED,
+        subtitlesGenSec: expect.any(Number),
       },
     });
   });

@@ -35,7 +35,7 @@ describe("GpuCoordinator", () => {
     await expect(gpuCoordinator.unloadModel()).resolves.not.toThrow();
   });
 
-  it("should coordinate environment for LLM, TTS, IMAGEGEN, and VIDEOGEN phases", async () => {
+  it("should coordinate environment for LLM, TTS, IMAGEGEN, VIDEOGEN, UPSCALING, and BURNING_SUBTITLES phases", async () => {
     await gpuCoordinator.ensurePhaseEnvironment("LLM");
     expect(gpuCoordinator.getCurrentPhase()).toBe("LLM");
 
@@ -47,6 +47,12 @@ describe("GpuCoordinator", () => {
 
     await gpuCoordinator.ensurePhaseEnvironment("VIDEOGEN");
     expect(gpuCoordinator.getCurrentPhase()).toBe("VIDEOGEN");
+
+    await gpuCoordinator.ensurePhaseEnvironment("UPSCALING");
+    expect(gpuCoordinator.getCurrentPhase()).toBe("UPSCALING");
+
+    await gpuCoordinator.ensurePhaseEnvironment("BURNING_SUBTITLES");
+    expect(gpuCoordinator.getCurrentPhase()).toBe("BURNING_SUBTITLES");
   });
 
   it("should skip ensurePhaseEnvironment when pause flags are set", async () => {

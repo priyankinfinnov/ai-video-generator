@@ -14,6 +14,8 @@ import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import { stitchProjectVideo, stitchProjectAudio, upscaleProjectVideo } from "../utils/ffmpegStitcher";
 import { sanitizeTtsText, detectAudioRepetition } from "../utils/ttsSanitizer";
 import path from "path";
+import fs from "fs";
+import { burnSubtitlesToVideo } from "../utils/subtitleBurner";
 
 const STUCK_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes threshold for slow model generation
 const FAILED_COOLDOWN_MS = 2 * 60 * 1000;  // 2 minutes backoff delay before retrying failed assets
@@ -103,7 +105,10 @@ export class WorkerDaemon {
       const activePhase = gpuCoordinator.getCurrentPhase();
 
       // Stick to active phase first to finish pending batch and avoid model thrashing
-      if (activePhase === "UPSCALING") {
+      if (activePhase === "BURNING_SUBTITLES") {
+        const handledSubtitles = await this.processNextBurningSubtitlesTask();
+        if (handledSubtitles) return true;
+      } else if (activePhase === "UPSCALING") {
         const handledUpscaling = await this.processNextUpscalingTask();
         if (handledUpscaling) return true;
       } else if (activePhase === "FLASHHEAD") {
@@ -143,6 +148,10 @@ export class WorkerDaemon {
       // --- PHASE 6: Upscaling Tasks (Only if zero LLM, TTS, ImageGen, VideoGen & FlashHead tasks remaining) ---
       const handledUpscaling = await this.processNextUpscalingTask();
       if (handledUpscaling) return true; // Dedicated Upscaling task processed; exit tick to preserve GPU focus
+
+      // --- PHASE 7: Subtitle Burning Tasks (Only if zero LLM, TTS, ImageGen, VideoGen, FlashHead & Upscaling tasks remaining) ---
+      const handledSubtitles = await this.processNextBurningSubtitlesTask();
+      if (handledSubtitles) return true; // Dedicated Subtitles task processed; exit tick to preserve GPU focus
 
       return false; // No tasks were found/processed
     } finally {
@@ -355,6 +364,10 @@ export class WorkerDaemon {
             VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
             VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
             VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.UPSCALING_PENDING,
+            VideoProjectStatus.UPSCALING_IN_PROGRESS,
+            VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+            VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS,
             VideoProjectStatus.COMPLETED,
             VideoProjectStatus.FAILED
           ]
@@ -563,6 +576,10 @@ export class WorkerDaemon {
             VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
             VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
             VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.UPSCALING_PENDING,
+            VideoProjectStatus.UPSCALING_IN_PROGRESS,
+            VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+            VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS,
             VideoProjectStatus.COMPLETED,
             VideoProjectStatus.FAILED
           ]
@@ -691,6 +708,10 @@ export class WorkerDaemon {
             VideoProjectStatus.VIDEO_PLANNING_IN_PROGRESS,
             VideoProjectStatus.VIDEO_PLANNING_COMPLETED,
             VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.UPSCALING_PENDING,
+            VideoProjectStatus.UPSCALING_IN_PROGRESS,
+            VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+            VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS,
             VideoProjectStatus.COMPLETED,
             VideoProjectStatus.FAILED
           ]
@@ -962,6 +983,10 @@ export class WorkerDaemon {
         status: {
           notIn: [
             VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS,
+            VideoProjectStatus.UPSCALING_PENDING,
+            VideoProjectStatus.UPSCALING_IN_PROGRESS,
+            VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+            VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS,
             VideoProjectStatus.COMPLETED,
             VideoProjectStatus.FAILED
           ]
@@ -1177,17 +1202,103 @@ export class WorkerDaemon {
       const upscaleGenSec = Number(((Date.now() - upscaleStart) / 1000).toFixed(2));
       console.log(`[WorkerDaemon]: ✅ [UPSCALING PHASE] Successfully upscaled Project ${pendingProject.id} to 1440p at ${upscaledPath} (${upscaleGenSec}s)`);
 
-      // Update status to COMPLETED and store upscaleGenSec
+      // Update status to BURNING_SUBTITLES_PENDING and store upscaleGenSec
+      await prisma.videoProject.update({
+        where: { id: pendingProject.id },
+        data: {
+          status: VideoProjectStatus.BURNING_SUBTITLES_PENDING,
+          upscaleGenSec
+        }
+      });
+      console.log(`[WorkerDaemon]: 📝 Project ${pendingProject.id} upscaled. Status transitioned to BURNING_SUBTITLES_PENDING.`);
+      return true;
+    } catch (err) {
+      console.error(`[WorkerDaemon]: ❌ [UPSCALING ERROR] Failed to upscale Project ${pendingProject.id}:`, err);
+      await prisma.videoProject.update({
+        where: { id: pendingProject.id },
+        data: { status: VideoProjectStatus.FAILED }
+      }).catch(dbErr => console.error("Failed to set project status to FAILED:", dbErr));
+      return true;
+    }
+  }
+
+  /**
+   * PHASE 7: Subtitle Burning Tasks Handler
+   * Selects projects in BURNING_SUBTITLES_PENDING status, burns subtitles onto 1440p video
+   * without per-word highlight using the youtube-box style preset, and transitions status to COMPLETED.
+   */
+  private async processNextBurningSubtitlesTask(): Promise<boolean> {
+    if (config.PAUSE_VIDEO_GENERATION) {
+      return false;
+    }
+
+    const pendingProject = await prisma.videoProject.findFirst({
+      where: { status: VideoProjectStatus.BURNING_SUBTITLES_PENDING },
+      orderBy: { createdAt: "asc" }
+    });
+
+    if (!pendingProject) {
+      return false;
+    }
+
+    console.log(`[WorkerDaemon]: 🚀 [SUBTITLES PHASE] Starting subtitle burning for Project ${pendingProject.id}`);
+
+    // Transition status to BURNING_SUBTITLES_IN_PROGRESS
+    await prisma.videoProject.update({
+      where: { id: pendingProject.id },
+      data: { status: VideoProjectStatus.BURNING_SUBTITLES_IN_PROGRESS }
+    });
+
+    try {
+      // 1. Prepare GPU environment for subtitles burning (stops heavy containers, unloads models)
+      await gpuCoordinator.ensurePhaseEnvironment("BURNING_SUBTITLES");
+
+      const projectAssetDir = pendingProject.exportDirectory || path.resolve(path.join(config.ASSET_STORE_DIR, `project_${pendingProject.id}`));
+
+      // 2. Identify 1440p master video or fallback to stitched_video.mp4
+      const inputVideo1440p = path.join(projectAssetDir, "stitched_video_1440p.mp4");
+      const defaultVideo = path.join(projectAssetDir, "stitched_video.mp4");
+      const videoPath = fs.existsSync(inputVideo1440p)
+        ? inputVideo1440p
+        : fs.existsSync(defaultVideo)
+        ? defaultVideo
+        : inputVideo1440p;
+
+      if (!fs.existsSync(videoPath) && process.env.MOCK_AI !== "true" && config.NODE_ENV !== "test") {
+        throw new Error(`Cannot burn subtitles: Source video not found in ${projectAssetDir} (checked stitched_video_1440p.mp4, stitched_video.mp4)`);
+      }
+
+      const subtitlesStart = Date.now();
+      const burnResult = await burnSubtitlesToVideo({
+        videoPath,
+        highlightWords: false,
+        style: "youtube-box",
+      });
+      const subtitlesGenSec = Number(((Date.now() - subtitlesStart) / 1000).toFixed(2));
+      console.log(`[WorkerDaemon]: ✅ [SUBTITLES PHASE] Successfully burned subtitles for Project ${pendingProject.id} at ${burnResult.outputVideoPath} (${subtitlesGenSec}s)`);
+
+      // 3. Establish master alias copy (stitched_video_subtitled.mp4)
+      const subtitledCopyPath = path.join(projectAssetDir, "stitched_video_subtitled.mp4");
+      if (burnResult.outputVideoPath !== subtitledCopyPath && fs.existsSync(burnResult.outputVideoPath)) {
+        try {
+          fs.copyFileSync(burnResult.outputVideoPath, subtitledCopyPath);
+          console.log(`[WorkerDaemon]: ✅ Copied subtitled video to master alias: ${subtitledCopyPath}`);
+        } catch (copyErr) {
+          console.warn("[WorkerDaemon]: Warning: Failed to copy subtitled master alias:", copyErr);
+        }
+      }
+
+      // 4. Update status to COMPLETED and store subtitlesGenSec
       await prisma.videoProject.update({
         where: { id: pendingProject.id },
         data: {
           status: VideoProjectStatus.COMPLETED,
-          upscaleGenSec
+          subtitlesGenSec
         }
       });
       return true;
     } catch (err) {
-      console.error(`[WorkerDaemon]: ❌ [UPSCALING ERROR] Failed to upscale Project ${pendingProject.id}:`, err);
+      console.error(`[WorkerDaemon]: ❌ [SUBTITLES ERROR] Failed to burn subtitles for Project ${pendingProject.id}:`, err);
       await prisma.videoProject.update({
         where: { id: pendingProject.id },
         data: { status: VideoProjectStatus.FAILED }

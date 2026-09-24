@@ -4,7 +4,7 @@ import { config } from "../config/env";
 
 const execAsync = promisify(exec);
 
-export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN" | "VIDEOGEN" | "FLASHHEAD" | "UPSCALING";
+export type PipelinePhase = "LLM" | "TTS" | "IMAGEGEN" | "VIDEOGEN" | "FLASHHEAD" | "UPSCALING" | "BURNING_SUBTITLES";
 
 const POLL_INTERVAL_MS = 10000; // 10 seconds polling interval
 
@@ -344,7 +344,7 @@ export class GpuCoordinator {
       console.log("[GpuCoordinator]: ⏸️ Audio generation is paused via PAUSE_AUDIO_GENERATION. Skipping phase environment switch.");
       return;
     }
-    if ((phase === "IMAGEGEN" || phase === "VIDEOGEN" || phase === "FLASHHEAD" || phase === "UPSCALING") && config.PAUSE_VIDEO_GENERATION) {
+    if ((phase === "IMAGEGEN" || phase === "VIDEOGEN" || phase === "FLASHHEAD" || phase === "UPSCALING" || phase === "BURNING_SUBTITLES") && config.PAUSE_VIDEO_GENERATION) {
       console.log(`[GpuCoordinator]: ⏸️ Video generation is paused via PAUSE_VIDEO_GENERATION. Skipping phase environment switch for '${phase}'.`);
       return;
     }
@@ -477,6 +477,23 @@ export class GpuCoordinator {
 
       // 3. Start dedicated Video Upscaler container if not running
       await this.startContainer(this.upscalerContainerName);
+    } else if (phase === "BURNING_SUBTITLES") {
+      // 1. Stop heavy video generation & upscaler containers if running to free VRAM/RAM for ffmpeg / Whisper
+      await this.stopContainer(this.containerName);
+      await this.stopContainer(this.comfyUiContainerName);
+      await this.stopContainer(this.flashHeadContainerName);
+      await this.stopContainer(this.upscalerContainerName);
+
+      // 2. Unload all models on Lemonade Server
+      const loadedModels = await this.getLoadedModels();
+      if (loadedModels.length > 0) {
+        console.log(`[GpuCoordinator]: Unloading all Lemonade models for BURNING_SUBTITLES phase...`);
+        for (const loaded of loadedModels) {
+          await this.unloadModel(loaded);
+        }
+      } else {
+        await this.unloadModel();
+      }
     }
 
     this.currentPhase = phase;
