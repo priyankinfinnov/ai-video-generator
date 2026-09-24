@@ -4,6 +4,7 @@ import { config } from "./config/env";
 import { disconnectDb } from "./config/db";
 import apiRoutes from "./routes/api.routes";
 import { workerDaemon } from "./cron/worker";
+import { shortsClipWorker } from "./cron/shortsClipWorker";
 import { initTimestampLogger } from "./utils/logger";
 
 // Enable automatic console timestamping for performance telemetry correlation
@@ -35,8 +36,9 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: "Internal Server Error", message: err.message });
 });
 
-// Start Background Worker Daemon
+// Start Background Worker Daemons
 workerDaemon.start();
+shortsClipWorker.start();
 
 // Start Server
 const server = app.listen(port, () => {
@@ -48,8 +50,9 @@ const server = app.listen(port, () => {
 const gracefulShutdown = async () => {
   console.log("\n[server]: Shutting down gracefully...");
   
-  // Stop background worker
+  // Stop background workers
   workerDaemon.stop();
+  shortsClipWorker.stop();
   
   // Close express server connections
   server.close(() => {

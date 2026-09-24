@@ -1,0 +1,177 @@
+import { Request, Response } from "express";
+import { shortsController } from "./shorts.controller";
+import { shortsService } from "../services/shorts.service";
+import { ShortsProjectStatus, ShortsClipStatus } from "@prisma/client";
+
+jest.mock("../services/shorts.service");
+
+describe("ShortsController", () => {
+  let mockRequest: Partial<Request>;
+  let mockResponse: Partial<Response>;
+  let responseJson: jest.Mock;
+  let responseStatus: jest.Mock;
+
+  beforeEach(() => {
+    responseJson = jest.fn();
+    responseStatus = jest.fn().mockReturnValue({ json: responseJson });
+    mockRequest = {};
+    mockResponse = {
+      status: responseStatus,
+      json: responseJson,
+    };
+    jest.clearAllMocks();
+  });
+
+  describe("createShortsProject", () => {
+    it("should return 400 if videoProjectId is missing or invalid", async () => {
+      mockRequest.body = {};
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Missing or invalid required field: videoProjectId (positive number)" });
+
+      mockRequest.body = { videoProjectId: "abc" };
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+      expect(responseStatus).toHaveBeenCalledWith(400);
+
+      mockRequest.body = { videoProjectId: -5 };
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+      expect(responseStatus).toHaveBeenCalledWith(400);
+    });
+
+    it("should return 201 on successful shorts project creation", async () => {
+      mockRequest.body = { videoProjectId: 42 };
+      const mockProject = {
+        id: 1,
+        videoProjectId: 42,
+        status: ShortsProjectStatus.PENDING,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (shortsService.createShortsProject as jest.Mock).mockResolvedValue(mockProject);
+
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.createShortsProject).toHaveBeenCalledWith(42);
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockProject });
+    });
+
+    it("should return 404 if video project is not found", async () => {
+      mockRequest.body = { videoProjectId: 999 };
+      (shortsService.createShortsProject as jest.Mock).mockRejectedValue(new Error("Video project with ID 999 not found"));
+
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Video project with ID 999 not found" });
+    });
+
+    it("should return 500 on unexpected errors", async () => {
+      mockRequest.body = { videoProjectId: 42 };
+      (shortsService.createShortsProject as jest.Mock).mockRejectedValue(new Error("Database connection lost"));
+
+      await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(500);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Failed to create shorts project",
+        message: "Database connection lost",
+      });
+    });
+  });
+
+  describe("getShortsProject", () => {
+    it("should return 400 if ID is invalid", async () => {
+      mockRequest.params = { id: "invalid" };
+      await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts project ID" });
+    });
+
+    it("should return 404 if shorts project is not found", async () => {
+      mockRequest.params = { id: "99" };
+      (shortsService.getShortsProject as jest.Mock).mockResolvedValue(null);
+
+      await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts project not found" });
+    });
+
+    it("should return 200 with shorts project details on success", async () => {
+      mockRequest.params = { id: "1" };
+      const mockProject = {
+        id: 1,
+        videoProjectId: 42,
+        status: ShortsProjectStatus.COMPLETED,
+        clips: [],
+      };
+      (shortsService.getShortsProject as jest.Mock).mockResolvedValue(mockProject);
+
+      await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockProject });
+    });
+  });
+
+  describe("listShortsProjects", () => {
+    it("should return 200 with list of shorts projects", async () => {
+      mockRequest.query = {};
+      const mockList = [{ id: 1, videoProjectId: 10 }];
+      (shortsService.listShortsProjects as jest.Mock).mockResolvedValue(mockList);
+
+      await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(undefined);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ shortsProjects: mockList });
+    });
+
+    it("should pass videoProjectId filter if provided", async () => {
+      mockRequest.query = { videoProjectId: "15" };
+      (shortsService.listShortsProjects as jest.Mock).mockResolvedValue([]);
+
+      await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(15);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+    });
+  });
+
+  describe("getShortsClip", () => {
+    it("should return 400 if clip ID is invalid", async () => {
+      mockRequest.params = { id: "abc" };
+      await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts clip ID" });
+    });
+
+    it("should return 404 if clip is not found", async () => {
+      mockRequest.params = { id: "10" };
+      (shortsService.getShortsClip as jest.Mock).mockResolvedValue(null);
+
+      await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts clip not found" });
+    });
+
+    it("should return 200 with clip details on success", async () => {
+      mockRequest.params = { id: "5" };
+      const mockClip = {
+        id: 5,
+        shortsProjectId: 1,
+        title: "Test Hook",
+        status: ShortsClipStatus.COMPLETED,
+      };
+      (shortsService.getShortsClip as jest.Mock).mockResolvedValue(mockClip);
+
+      await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ shortsClip: mockClip });
+    });
+  });
+});

@@ -5,6 +5,7 @@ import { imageGenClient } from "../services/ai/imagegen.client";
 import { llmClient } from "../services/ai/llm.client";
 import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
+import { shortsService } from "../services/shorts.service";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import { burnSubtitlesToVideo } from "../utils/subtitleBurner";
 import path from "path";
@@ -33,6 +34,22 @@ jest.mock("../config/db", () => ({
       updateMany: jest.fn(),
       update: jest.fn(),
     },
+    shortsProject: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
+    shortsClip: {
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
+  },
+}));
+
+jest.mock("../services/shorts.service", () => ({
+  shortsService: {
+    processPendingShortsProject: jest.fn(),
+    carveAndStitchClip: jest.fn(),
   },
 }));
 
@@ -206,6 +223,25 @@ describe("WorkerDaemon Phased Execution", () => {
       where: { id: 100 },
       data: { status: VideoProjectStatus.ASSET_GENERATION_IN_PROGRESS }
     });
+  });
+
+  it("should process PENDING ShortsProject via shortsService.processPendingShortsProject in LLM phase", async () => {
+    const mockShortsProject = {
+      id: 77,
+      videoProjectId: 10,
+      status: "PENDING",
+    };
+
+    (prisma.videoProject.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null) // PENDING VideoProject
+      .mockResolvedValueOnce(null); // VIDEO_PLANNING_PENDING VideoProject
+
+    (prisma.shortsProject.findFirst as jest.Mock).mockResolvedValueOnce(mockShortsProject);
+
+    const didWork = await workerDaemon.processTick();
+
+    expect(didWork).toBe(true);
+    expect(shortsService.processPendingShortsProject).toHaveBeenCalledWith(77);
   });
 
   it("should generate missing image prompt and save promptGenSec in LLM phase", async () => {

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { personaController } from "../controllers/persona.controller";
 import { projectController } from "../controllers/project.controller";
+import { shortsController } from "../controllers/shorts.controller";
 
 const router = Router();
 
@@ -26,4 +27,19 @@ router.patch("/projects/:id", (req, res, next) => {
   projectController.updateProject(req, res).catch(next);
 });
 
+// Shorts Routes
+router.post("/shorts-projects", (req, res, next) => {
+  shortsController.createShortsProject(req, res).catch(next);
+});
+router.get("/shorts-projects/:id", (req, res, next) => {
+  shortsController.getShortsProject(req, res).catch(next);
+});
+router.get("/shorts-projects", (req, res, next) => {
+  shortsController.listShortsProjects(req, res).catch(next);
+});
+router.get("/shorts-clips/:id", (req, res, next) => {
+  shortsController.getShortsClip(req, res).catch(next);
+});
+
 export default router;
+

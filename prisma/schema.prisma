@@ -52,6 +52,7 @@ model VideoProject {
   parts               VideoPart[]
   assets              VideoPartAsset[]
   scriptIterationLogs ScriptIterationLog[]
+  shortsProjects      ShortsProject[]
 }
 
 enum ProjectType {
@@ -159,3 +160,66 @@ enum PartAssetStatus {
   COMPLETED
   FAILED
 }
+
+model ShortsProject {
+  id                 Int                 @id @default(autoincrement())
+  videoProjectId     Int
+  videoProject       VideoProject        @relation(fields: [videoProjectId], references: [id], onDelete: Cascade)
+  status             ShortsProjectStatus @default(PENDING)
+  transcript         String?             @db.Text
+  llmRawOutput       String?             @db.Text
+  llmVerifiedOutput  String?             @db.Text
+  errorMessage       String?             @db.Text
+  transcribeSec      Float?
+  llmSearchSec       Float?
+  llmVerifySec       Float?
+  totalRenderSec     Float?
+  exportDirectory    String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  clips              ShortsClip[]
+
+  @@map("ShortsProjects")
+}
+
+model ShortsClip {
+  id                 Int              @id @default(autoincrement())
+  shortsProjectId    Int
+  shortsProject      ShortsProject    @relation(fields: [shortsProjectId], references: [id], onDelete: Cascade)
+  title              String
+  shortsTranscript   String           @db.Text
+  viralityReason     String?          @db.Text
+  segments           Json
+  status             ShortsClipStatus @default(PENDING)
+  videoPath          String?
+  rawVideoPath       String?
+  subtitlesPath      String?
+  duration           Float?
+  renderSec          Float?
+  subtitlesSec       Float?
+  retryCount         Int              @default(0)
+  errorMessage       String?          @db.Text
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@map("ShortsClips")
+}
+
+enum ShortsProjectStatus {
+  PENDING
+  TRANSCRIBING
+  SEGMENT_SEARCH_IN_PROGRESS
+  VERIFYING
+  CLIPS_IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum ShortsClipStatus {
+  PENDING
+  CARVING_IN_PROGRESS
+  BURNING_SUBTITLES_IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+

@@ -290,5 +290,42 @@ describe("subtitleBurner", () => {
       ).rejects.toThrow("Output video path cannot be identical to the source video path");
     });
   });
+
+  describe("9:16 vertical subtitles", () => {
+    it("should generate ASS content with vertical 1080x1920 canvas and safe zone margins", () => {
+      const chunks = [
+        {
+          index: 1,
+          startTime: 0.0,
+          endTime: 2.0,
+          words: [
+            { word: "Viral", start: 0.0, end: 0.5 },
+            { word: "hook", start: 0.5, end: 1.0 },
+          ],
+        },
+      ];
+
+      const assContent = generateAssContentWithWordHighlights(chunks, {
+        style: {
+          aspectRatio: "9:16",
+          preset: "shorts-box",
+        },
+      });
+
+      expect(assContent).toContain("PlayResX: 1080");
+      expect(assContent).toContain("PlayResY: 1920");
+      expect(assContent).toContain(",440,1"); // safe-zone marginV 440
+    });
+
+    it("should format forceStyleString with vertical safe-zone margin for shorts presets", () => {
+      const styleStr = buildForceStyleString({
+        preset: "shorts-box",
+        aspectRatio: "9:16",
+      });
+
+      expect(styleStr).toContain("MarginV=440");
+      expect(styleStr).toContain("BorderStyle=3");
+    });
+  });
 });
 

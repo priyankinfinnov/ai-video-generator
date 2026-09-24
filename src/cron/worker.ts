@@ -5,9 +5,10 @@ import { imageGenClient } from "../services/ai/imagegen.client";
 import { videoGenClient } from "../services/ai/videogen.client";
 import { flashHeadClient } from "../services/ai/flashhead.client";
 import { llmClient } from "../services/ai/llm.client";
-import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType } from "@prisma/client";
+import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType, ShortsProjectStatus } from "@prisma/client";
 
 import { pipelineService } from "../services/pipeline.service";
+import { shortsService } from "../services/shorts.service";
 import { gpuCoordinator } from "./gpuCoordinator";
 import { getAudioDurationInSeconds } from "../utils/audioDuration";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
@@ -216,7 +217,26 @@ export class WorkerDaemon {
       return true;
     }
 
-    // 1c. Check for VideoPartAssets (assetType: VIDEO) missing a prompt (prompt is null/empty and asset generation is pending/failed)
+    // 1c. Check for PENDING ShortsProjects requiring transcription, LLM discovery & verification
+    const pendingShortsProject = prisma.shortsProject
+      ? await prisma.shortsProject.findFirst({
+          where: { status: ShortsProjectStatus.PENDING },
+          orderBy: { createdAt: "asc" },
+        })
+      : null;
+
+    if (pendingShortsProject) {
+      console.log(`[WorkerDaemon]: 🤖 [LLM PHASE] Processing PENDING ShortsProject ${pendingShortsProject.id} for project ${pendingShortsProject.videoProjectId}.`);
+      try {
+        await gpuCoordinator.ensurePhaseEnvironment("LLM");
+        await shortsService.processPendingShortsProject(pendingShortsProject.id);
+      } catch (err) {
+        console.error(`[WorkerDaemon]: ❌ [LLM ERROR] Failed to process ShortsProject ${pendingShortsProject.id}:`, err);
+      }
+      return true;
+    }
+
+    // 1d. Check for VideoPartAssets (assetType: VIDEO) missing a prompt (prompt is null/empty and asset generation is pending/failed)
     const now = Date.now();
     const stuckCutoff = new Date(now - STUCK_THRESHOLD_MS);
     const failedRetryCutoff = new Date(now - FAILED_COOLDOWN_MS);

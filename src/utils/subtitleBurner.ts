@@ -8,10 +8,19 @@ import { extractWordTimestamps, WordTimestamp } from "./whisperTranscriber";
 
 const execFileAsync = util.promisify(execFile);
 
-export type SubtitleStylePreset = "youtube" | "youtube-box" | "yellow" | "tiktok" | "classic";
+export type SubtitleStylePreset =
+  | "youtube"
+  | "youtube-box"
+  | "yellow"
+  | "tiktok"
+  | "classic"
+  | "shorts-box"
+  | "shorts-yellow"
+  | "shorts-clean";
 
 export interface SubtitleStyleOptions {
   preset?: SubtitleStylePreset;
+  aspectRatio?: "16:9" | "9:16";
   fontName?: string;
   fontSize?: number;
   primaryColor?: string; // ASS BGR/ABGR format e.g. &H00FFFFFF (white)
@@ -34,6 +43,8 @@ export interface BurnSubtitlesOptions {
   suffix?: string;
   /** Subtitle styling configuration or preset. Defaults to "youtube". */
   style?: SubtitleStyleOptions | SubtitleStylePreset;
+  /** Target aspect ratio. If '9:16', configures vertical canvas (1080x1920) and safe zone margins. Defaults to '16:9'. */
+  aspectRatio?: "16:9" | "9:16";
   /** Whether to highlight each word dynamically as it is spoken (defaults to true for auto-transcription). */
   highlightWords?: boolean;
   /** Highlight color name ('yellow', 'green', 'cyan', 'orange', 'pink') or hex '#RRGGBB' or ASS '&H00BBGGRR&'. Defaults to 'yellow'. */
@@ -42,9 +53,9 @@ export interface BurnSubtitlesOptions {
   forceTranscribe?: boolean;
   /** Whisper model name to use if auto-transcribing. Defaults to "Xenova/whisper-tiny". */
   whisperModelName?: string;
-  /** Maximum words per subtitle cue when auto-generating subtitles. Defaults to 7. */
+  /** Maximum words per subtitle cue when auto-generating subtitles. Defaults to 7 (or 4 for 9:16). */
   maxWordsPerCue?: number;
-  /** Maximum duration in seconds per subtitle cue. Defaults to 3.5. */
+  /** Maximum duration in seconds per subtitle cue. Defaults to 3.5 (or 2.2 for 9:16). */
   maxDurationPerCue?: number;
   /** Constant Rate Factor (CRF) for video encoding quality (0-51). Lower is higher quality. Defaults to 18 (visually lossless high quality). */
   crf?: number;
@@ -303,40 +314,53 @@ export function generateAssContentWithWordHighlights(
 
   const preset = configObj.preset || "youtube";
   const fontName = configObj.fontName || "Arial";
+  const isVertical = configObj.aspectRatio === "9:16" || preset.startsWith("shorts-");
 
-  // Scale font size appropriately for standard 1920x1080 ASS canvas
-  let fontSize = configObj.fontSize ?? 48;
-  if (fontSize < 30) {
+  const playResX = isVertical ? 1080 : 1920;
+  const playResY = isVertical ? 1920 : 1080;
+
+  // Scale font size appropriately for canvas
+  let fontSize = configObj.fontSize ?? (isVertical ? 54 : 48);
+  if (!isVertical && fontSize < 30) {
     fontSize = Math.round(fontSize * 2.2);
   }
 
-  const baseColor = normalizeAssColor(configObj.primaryColor, "&H00FFFFFF&"); // White
+  let baseColor = normalizeAssColor(configObj.primaryColor, "&H00FFFFFF&"); // White
   const highlightColor = normalizeAssColor(options?.highlightColor, "&H0000FFFF&"); // Default: Vibrant Yellow
   let outlineColor = "&H00000000&"; // Black
-  const backColor = "&H80000000&"; // Semi-transparent black shadow/box
-  let outline = configObj.outline ?? 3.5;
-  let shadow = configObj.shadow ?? 1.5;
+  let backColor = "&H80000000&"; // Semi-transparent black shadow/box
+  let outline = configObj.outline ?? (isVertical ? 4.0 : 3.5);
+  let shadow = configObj.shadow ?? (isVertical ? 1.0 : 1.5);
   let borderStyle = configObj.borderStyle ?? 1;
   const alignment = configObj.alignment ?? 2; // Bottom-center
-  let marginV = configObj.marginV ?? 65;
+  let marginV = configObj.marginV ?? (isVertical ? 440 : 65);
 
-  if (preset === "youtube-box") {
+  if (preset === "youtube-box" || preset === "shorts-box") {
     borderStyle = 3;
     outlineColor = "&H80000000&";
+    backColor = "&HA0000000&";
     shadow = 0;
     outline = 3;
+  } else if (preset === "shorts-yellow") {
+    baseColor = "&H0000FFFF&";
+    outline = 4.5;
+    shadow = 1.0;
+  } else if (preset === "shorts-clean") {
+    baseColor = "&H00FFFFFF&";
+    outline = 4.0;
+    shadow = 1.0;
   } else if (preset === "tiktok") {
-    fontSize = Math.max(fontSize, 56);
-    marginV = 90;
+    fontSize = Math.max(fontSize, isVertical ? 60 : 56);
+    marginV = isVertical ? 440 : 90;
     outline = 4.5;
   }
 
   const header = [
     `[Script Info]`,
-    `Title: YouTube-Style Dynamic Subtitles`,
+    `Title: Dynamic Subtitles`,
     `ScriptType: v4.00+`,
-    `PlayResX: 1920`,
-    `PlayResY: 1080`,
+    `PlayResX: ${playResX}`,
+    `PlayResY: ${playResY}`,
     `WrapStyle: 0`,
     `ScaledBorderAndShadow: yes`,
     ``,
@@ -434,36 +458,46 @@ export function buildForceStyleString(styleConfig?: SubtitleStyleOptions | Subti
 
   const preset = configObj.preset || "youtube";
 
-  let fontName = configObj.fontName || "Arial";
-  let fontSize = configObj.fontSize ?? 22;
+  const isVertical = configObj.aspectRatio === "9:16" || preset.startsWith("shorts-");
+  let fontName = configObj.fontName || (isVertical ? "Trebuchet MS" : "Arial");
+  let fontSize = configObj.fontSize ?? (isVertical ? 28 : 22);
   let primaryColor = configObj.primaryColor || "&H00FFFFFF"; // White
   let outlineColor = configObj.outlineColor || "&H00000000"; // Black
-  let outline = configObj.outline ?? 2.0;
+  let outline = configObj.outline ?? (isVertical ? 3.5 : 2.0);
   let shadow = configObj.shadow ?? 1.0;
   let borderStyle = configObj.borderStyle ?? 1;
   let alignment = configObj.alignment ?? 2;
-  let marginV = configObj.marginV ?? 28;
+  let marginV = configObj.marginV ?? (isVertical ? 440 : 28);
 
   switch (preset) {
+    case "shorts-box":
     case "youtube-box":
       borderStyle = 3;
       outlineColor = "&H80000000";
-      outline = 2;
+      outline = 2.5;
       shadow = 0;
       break;
 
+    case "shorts-yellow":
     case "yellow":
       primaryColor = "&H0000FFFF";
       outlineColor = "&H00000000";
-      outline = 2.5;
+      outline = isVertical ? 4.0 : 2.5;
+      shadow = 1.0;
+      break;
+
+    case "shorts-clean":
+      primaryColor = "&H00FFFFFF";
+      outlineColor = "&H00000000";
+      outline = 3.5;
       shadow = 1.0;
       break;
 
     case "tiktok":
-      fontSize = configObj.fontSize ?? 26;
+      fontSize = configObj.fontSize ?? (isVertical ? 32 : 26);
       fontName = configObj.fontName || "Trebuchet MS";
-      outline = 3.0;
-      marginV = 45;
+      outline = 3.5;
+      marginV = isVertical ? 440 : 45;
       break;
 
     case "classic":
@@ -600,10 +634,14 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
       throw new Error(`Audio transcription yielded no words for video: ${resolvedVideoPath}`);
     }
 
-    console.log(`[SubtitleBurner]: Transcribed ${transcription.words.length} words. Building sentence cues...`);
+    const isVertical = options.aspectRatio === "9:16" || (typeof options.style === "string" && options.style.startsWith("shorts-"));
+    const effectiveMaxWords = options.maxWordsPerCue ?? (isVertical ? 4 : 7);
+    const effectiveMaxDuration = options.maxDurationPerCue ?? (isVertical ? 2.2 : 3.5);
+
+    console.log(`[SubtitleBurner]: Transcribed ${transcription.words.length} words. Building sentence cues (maxWords: ${effectiveMaxWords}, maxDuration: ${effectiveMaxDuration}s)...`);
     const sentenceChunks = groupWordsIntoSentenceChunks(transcription.words, {
-      maxWords: options.maxWordsPerCue,
-      maxDuration: options.maxDurationPerCue,
+      maxWords: effectiveMaxWords,
+      maxDuration: effectiveMaxDuration,
     });
 
     // Also write .srt format file so the user has standard SRT subtitles for YouTube upload
@@ -617,10 +655,15 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
     const autoSrtPath = path.join(videoDir, `${baseName}_subtitles.srt`);
     fs.writeFileSync(autoSrtPath, srtContent, "utf-8");
 
+    const resolvedStyle: SubtitleStyleOptions =
+      typeof options.style === "string"
+        ? { preset: options.style, aspectRatio: options.aspectRatio }
+        : { ...options.style, aspectRatio: options.aspectRatio ?? options.style?.aspectRatio };
+
     if (highlightWords) {
       // Generate ASS subtitles with real-time per-word dynamic highlighting!
       const assContent = generateAssContentWithWordHighlights(sentenceChunks, {
-        style: options.style,
+        style: resolvedStyle,
         highlightColor,
       });
       const autoAssPath = path.join(videoDir, `${baseName}_subtitles.ass`);
@@ -640,11 +683,16 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
   const ffmpegCmd = getFfmpegBinary();
   const escapedSubPath = escapeFilterPath(finalSubtitlesPath);
 
+  const resolvedStyle: SubtitleStyleOptions =
+    typeof options.style === "string"
+      ? { preset: options.style, aspectRatio: options.aspectRatio }
+      : { ...options.style, aspectRatio: options.aspectRatio ?? options.style?.aspectRatio };
+
   // For ASS subtitles, libass uses the styles embedded directly inside the ASS file.
   // For SRT subtitles, force_style is applied.
   const filterArg = isAssSubtitles
     ? `subtitles='${escapedSubPath}'`
-    : `subtitles='${escapedSubPath}':force_style='${buildForceStyleString(options.style)}'`;
+    : `subtitles='${escapedSubPath}':force_style='${buildForceStyleString(resolvedStyle)}'`;
 
   console.log(`[SubtitleBurner]: Burning subtitles to ${resolvedOutputPath}...`);
   const startTime = Date.now();
@@ -694,3 +742,19 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
     durationSec,
   };
 }
+
+/**
+ * Convenience helper to burn 9:16 vertical short subtitles with safe-zone positioning and mobile-tuned cue pacing.
+ */
+export async function burnVerticalShortSubtitles(options: Omit<BurnSubtitlesOptions, "aspectRatio">): Promise<BurnSubtitlesResult> {
+  return await burnSubtitlesToVideo({
+    ...options,
+    aspectRatio: "9:16",
+    maxWordsPerCue: options.maxWordsPerCue ?? 4,
+    maxDurationPerCue: options.maxDurationPerCue ?? 2.2,
+    style: typeof options.style === "string"
+      ? { preset: options.style, aspectRatio: "9:16" }
+      : { ...options.style, aspectRatio: "9:16" },
+  });
+}
+
