@@ -33,7 +33,14 @@ Options:
                             - yellow       (Bright yellow text with black outline)
                             - tiktok       (Large centered punchy captions)
                             - classic      (Minimalist clean subtitles)
-  --font-size <number>      Override font size (default: 22 / 48 in ASS).
+                            - shorts-box   (Vertical 9:16 dark box above platform controls)
+                            - shorts-yellow(Vertical 9:16 bright yellow above platform controls)
+                            - shorts-clean (Vertical 9:16 clean white text above platform controls)
+  --aspect-ratio <ratio>    Target aspect ratio: 16:9 or 9:16 (default: 16:9).
+  --margin-v <pixels>       Vertical margin in pixels from bottom (default: 65 for 16:9, 440 for 9:16).
+  --max-words <count>       Max words per cue (default: 7 for 16:9, 4 for 9:16).
+  --max-duration <sec>      Max duration per cue in seconds (default: 3.5 for 16:9, 2.2 for 9:16).
+  --font-size <number>      Override font size (default: 22 / 48 in ASS, 52 for 9:16).
   --font-name <name>        Override font name (default: Arial).
   --model <name>            Whisper model for auto-transcription (default: "Xenova/whisper-tiny").
   -h, --help                Show this help message.
@@ -48,7 +55,10 @@ Examples:
   # 3. Dynamic word highlight in cyan with YouTube box style:
   npx tsx scripts/burn_subtitles.ts "video.mp4" --style youtube-box --highlight-color cyan
 
-  # 4. Burn existing subtitle file:
+  # 4. Burn vertical 9:16 shorts video with safe-zone subtitles:
+  npx tsx scripts/burn_subtitles.ts "storage/assets/project_81/shorts/clip_1_raw_9x16.mp4" --aspect-ratio 9:16 --style shorts-box
+
+  # 5. Burn existing subtitle file:
   npx tsx scripts/burn_subtitles.ts "video.mp4" --subtitles "video.srt"
 `);
 }
@@ -59,6 +69,10 @@ interface ParsedArgs {
   outputPath?: string;
   suffix?: string;
   style?: SubtitleStylePreset;
+  aspectRatio?: "16:9" | "9:16";
+  marginV?: number;
+  maxWordsPerCue?: number;
+  maxDurationPerCue?: number;
   fontSize?: number;
   fontName?: string;
   highlightWords?: boolean;
@@ -100,6 +114,17 @@ function parseArgs(args: string[]): ParsedArgs {
       parsed.highlightColor = args[++i];
     } else if (arg === "--style") {
       parsed.style = args[++i] as SubtitleStylePreset;
+    } else if (arg === "--aspect-ratio" || arg === "--ar") {
+      const ar = args[++i];
+      if (ar === "9:16" || ar === "16:9") {
+        parsed.aspectRatio = ar;
+      }
+    } else if (arg === "--margin-v") {
+      parsed.marginV = parseInt(args[++i], 10);
+    } else if (arg === "--max-words") {
+      parsed.maxWordsPerCue = parseInt(args[++i], 10);
+    } else if (arg === "--max-duration") {
+      parsed.maxDurationPerCue = parseFloat(args[++i]);
     } else if (arg === "--font-size") {
       parsed.fontSize = parseInt(args[++i], 10);
     } else if (arg === "--font-name") {
@@ -130,10 +155,11 @@ async function main(): Promise<void> {
   }
 
   console.log("=================================================");
-  console.log("🎥 YouTube-Style Video Subtitle Burner");
+  console.log("🎥 YouTube & Vertical Shorts Subtitle Burner");
   console.log("=================================================");
   console.log(`Input Video:     ${path.resolve(options.videoPath)}`);
-  console.log(`Style Preset:    ${options.style || "youtube"}`);
+  console.log(`Aspect Ratio:    ${options.aspectRatio || "16:9"}`);
+  console.log(`Style Preset:    ${options.style || (options.aspectRatio === "9:16" ? "shorts-box" : "youtube")}`);
   console.log(`Word Highlight:  ${options.highlightWords ? `ON (${options.highlightColor || "yellow"})` : "OFF"}`);
   console.log(`Encoding CRF:    ${options.crf ?? 18} (${(options.crf ?? 18) <= 18 ? "Visually Lossless" : "Compressed"})`);
   if (options.subtitlesPath) {
@@ -154,10 +180,14 @@ async function main(): Promise<void> {
       highlightColor: options.highlightColor,
       whisperModelName: options.whisperModelName,
       crf: options.crf,
+      aspectRatio: options.aspectRatio,
+      maxWordsPerCue: options.maxWordsPerCue,
+      maxDurationPerCue: options.maxDurationPerCue,
       style: {
-        preset: options.style || "youtube",
+        preset: options.style || (options.aspectRatio === "9:16" ? "shorts-box" : "youtube"),
         fontSize: options.fontSize,
         fontName: options.fontName,
+        marginV: options.marginV,
       },
     });
 

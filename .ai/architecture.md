@@ -9,11 +9,11 @@ This document outlines the codebase layout, system topology, database models, an
 The codebase follows a modular layout organized by layer and domain concern:
 
 * **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`).
-* **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`projectController.ts`).
-* **`src/routes/`**: Express router definitions (`projectRoutes.ts`).
-* **`src/services/`**: Core business services including script generation, translation, LLM judging, chapter splitting, Whisper transcription, and local model API clients.
-* **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), and cron execution documentation (`crons.md`).
-* **`src/utils/`**: Media utilities including automated FFmpeg video/audio segment stitching and post-stitch 1440p upscaling orchestration (`ffmpegStitcher.ts`).
+* **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).
+* **`src/routes/`**: Express router definitions (`api.routes.ts`).
+* **`src/services/`**: Core business services including script generation, translation, LLM judging, chapter splitting, Whisper transcription, local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
+* **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), dedicated shorts carving/subtitling worker (`shortsClipWorker.ts`), and cron execution documentation (`crons.md`).
+* **`src/utils/`**: Media utilities including automated FFmpeg video/audio segment stitching, 1440p upscaling orchestration (`ffmpegStitcher.ts`), and 9:16 / 16:9 subtitle burning (`subtitleBurner.ts`).
 * **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), subtitle burning (`burn_subtitles.ps1`), and hardware telemetry analysis (`performance/`).
 * **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
 * **`storage/`**: Local filesystem storage containing generated assets, persona presets, and export outputs.
@@ -65,6 +65,8 @@ erDiagram
     VideoProject ||--|{ VideoPart : "has"
     VideoProject ||--|{ VideoPartAsset : "has"
     VideoProject ||--o{ ScriptIterationLog : "logs"
+    VideoProject ||--o{ ShortsProject : "converts_to"
+    ShortsProject ||--|{ ShortsClip : "contains"
     VideoPart ||--|{ VideoPartAsset : "has"
 
     Persona {
@@ -150,6 +152,41 @@ erDiagram
         String judgeFeedback
         DateTime createdAt
     }
+
+    ShortsProject {
+        Int id PK
+        Int videoProjectId FK
+        ShortsProjectStatus status
+        String transcript
+        String llmRawOutput
+        String llmVerifiedOutput
+        Float transcribeSec
+        Float llmSearchSec
+        Float llmVerifySec
+        Float totalRenderSec
+        String exportDirectory
+        DateTime createdAt
+        DateTime updatedAt
+    }
+
+    ShortsClip {
+        Int id PK
+        Int shortsProjectId FK
+        String title
+        String shortsTranscript
+        String viralityReason
+        Json segments
+        ShortsClipStatus status
+        String videoPath
+        String rawVideoPath
+        String subtitlesPath
+        Float duration
+        Float renderSec
+        Float subtitlesSec
+        Int retryCount
+        DateTime createdAt
+        DateTime updatedAt
+    }
 ```
 
 ### 1. `Persona` Table
@@ -224,6 +261,41 @@ Logs script judge evaluation scores and feedback during script improvement itera
 * **`score`** (Int, Optional): Numerical score (0-100).
 * **`judgeFeedback`** (String, Optional): Detailed judge critique and feedback.
 * **`createdAt`** (DateTime): Timestamp of evaluation.
+
+### 6. `ShortsProject` Table (`ShortsProjects`)
+Manages the end-to-end conversion lifecycle of a long-form video into vertical Reels / Shorts.
+* **`id`** (Int, PK): Unique identifier.
+* **`videoProjectId`** (Int, FK): Foreign key to source [VideoProject](file:///e:/Video%20creation/.ai/architecture.md#2-videoproject-table).
+* **`status`** (Enum `ShortsProjectStatus`): Pipeline progress state (`PENDING`, `TRANSCRIBING`, `SEGMENT_SEARCH_IN_PROGRESS`, `VERIFYING`, `CLIPS_IN_PROGRESS`, `COMPLETED`, `FAILED`).
+* **`transcript`** (String, Optional): Formatted word-level timestamped transcript extracted from the source media via Whisper.
+* **`llmRawOutput`** (String, Optional): Unparsed candidate JSON returned from the LLM discovery pass.
+* **`llmVerifiedOutput`** (String, Optional): Verified, audited JSON returned from the LLM verification pass.
+* **`errorMessage`** (String, Optional): Error details if any stage fails.
+* **`transcribeSec`** (Float, Optional): Duration of Whisper speech transcription.
+* **`llmSearchSec`** (Float, Optional): Latency of LLM candidate discovery.
+* **`llmVerifySec`** (Float, Optional): Latency of LLM verification pass.
+* **`totalRenderSec`** (Float, Optional): Sum of FFmpeg carving, stitching, and subtitle burning duration across all clips.
+* **`exportDirectory`** (String, Optional): Storage directory where output shorts are rendered (`storage/assets/project_<id>/shorts/`).
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
+
+### 7. `ShortsClip` Table (`ShortsClips`)
+Represents an individual viral short extracted from a long-form video project.
+* **`id`** (Int, PK): Unique identifier.
+* **`shortsProjectId`** (Int, FK): Foreign key to parent [ShortsProject](file:///e:/Video%20creation/.ai/architecture.md#6-shortsproject-table-shortsprojects).
+* **`title`** (String): Catchy, hook-driven short title.
+* **`shortsTranscript`** (String): Full continuous transcript of the short.
+* **`viralityReason`** (String, Optional): Content strategy rationale for why this clip hooks viewers and drives retention.
+* **`segments`** (Json): Array of chronological segment intervals (`{ start_time: number, end_time: number, segment_transcript: string }`).
+* **`status`** (Enum `ShortsClipStatus`): Execution status (`PENDING`, `CARVING_IN_PROGRESS`, `BURNING_SUBTITLES_IN_PROGRESS`, `COMPLETED`, `FAILED`).
+* **`videoPath`** (String, Optional): Final 9:16 subtitled MP4 file path.
+* **`rawVideoPath`** (String, Optional): Carved and stitched 9:16 MP4 video path prior to subtitle burning.
+* **`subtitlesPath`** (String, Optional): Generated `.ass` / `.srt` subtitle file path.
+* **`duration`** (Float, Optional): Clip duration in seconds.
+* **`renderSec`** (Float, Optional): Time taken by FFmpeg to carve and concatenate segments.
+* **`subtitlesSec`** (Float, Optional): Time taken to burn vertical subtitles.
+* **`retryCount`** (Int): Attempt counter.
+* **`errorMessage`** (String, Optional): Failure diagnostics.
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
 ---
 

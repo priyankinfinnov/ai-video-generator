@@ -78,7 +78,14 @@ Options:
                             - yellow       (Bright yellow text with black outline)
                             - tiktok       (Large centered punchy captions)
                             - classic      (Minimalist clean subtitles)
-  --font-size <number>      Override font size (default: 22 for SRT / 48 for ASS).
+                            - shorts-box   (Vertical 9:16 dark box above platform controls)
+                            - shorts-yellow(Vertical 9:16 bright yellow above platform controls)
+                            - shorts-clean (Vertical 9:16 clean white text above platform controls)
+  --aspect-ratio <ratio>    Target aspect ratio: 16:9 or 9:16 (default: 16:9).
+  --margin-v <pixels>       Vertical margin in pixels from bottom (default: 65 for 16:9, 440 for 9:16).
+  --max-words <count>       Max words per cue (default: 7 for 16:9, 4 for 9:16).
+  --max-duration <sec>      Max duration per cue in seconds (default: 3.5 for 16:9, 2.2 for 9:16).
+  --font-size <number>      Override font size (default: 22 for SRT / 48 for ASS / 52 for 9:16).
   --font-name <name>        Override font family name (default: Arial).
   --model <name>            Whisper model name for auto-transcription (default: "Xenova/whisper-tiny").
   -h, --help                Show help and exit.
@@ -90,13 +97,20 @@ Options:
 
 ### Style Presets (`--style`)
 
-| Preset | Background / Border | Font Default | Outline / Shadow | Visual Look |
-| :--- | :--- | :--- | :--- | :--- |
-| **`youtube`** *(default)* | None (Border style 1) | Arial | Outline 3.5, Shadow 1.5 | Clean YouTube-style white text with black outline |
-| **`youtube-box`** | Translucent dark box (`#80000000`) | Arial | Box border 3.0 | Modern boxed background for high readability over bright footage |
-| **`yellow`** | None (Border style 1) | Arial | Outline 2.5, Shadow 1.0 | High-contrast bright yellow body text |
-| **`tiktok`** | None (Border style 1) | Trebuchet MS | Outline 4.5, Size 56+ | Large punchy viral short-form captions |
-| **`classic`** | None (Border style 1) | Arial | Outline 1.5, Shadow 0.5 | Subtle, traditional movie-style subtitles |
+| Preset | Aspect Ratio | Background / Border | Font Default | MarginV | Visual Look |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`youtube`** *(default)* | 16:9 | None (Border style 1) | Arial (48pt) | 65px | Clean YouTube-style white text with black outline |
+| **`youtube-box`** | 16:9 | Translucent dark box (`#80000000`) | Arial (48pt) | 65px | Modern boxed background for high readability over bright footage |
+| **`yellow`** | 16:9 | None (Border style 1) | Arial (48pt) | 65px | High-contrast bright yellow body text |
+| **`tiktok`** | 16:9 | None (Border style 1) | Trebuchet MS (56pt) | 120px | Large punchy viral captions |
+| **`classic`** | 16:9 | None (Border style 1) | Arial (42pt) | 50px | Subtle, traditional movie-style subtitles |
+| **`shorts-box`** | 9:16 | Translucent dark box (`#80000000`) | Arial (52pt) | **440px** | Vertical mobile safe-zone boxed captions clearing bottom UI |
+| **`shorts-yellow`** | 9:16 | None (Border style 1) | Arial (52pt) | **440px** | High-contrast yellow vertical captions clearing bottom UI |
+| **`shorts-clean`** | 9:16 | None (Border style 1) | Arial (52pt) | **440px** | Clean white vertical captions clearing bottom UI |
+
+> [!IMPORTANT]
+> **Mobile Safe Zones (`marginV: 440`)**:
+> On YouTube Shorts and Instagram Reels, the bottom ~25% of the screen is covered by UI overlays (channel handle, caption snippet, audio track title, and like/comment/share buttons). Standard subtitles placed at 50–65px are completely covered. The `shorts-*` presets set `marginV: 440` on a 1080x1920 canvas, elevating captions into the lower-middle third for unobstructed visibility.
 
 ### Highlight Colors (`--highlight-color`)
 
@@ -114,7 +128,9 @@ Supports named colors or any custom 6-digit hex code:
 
 ## Programmatic Usage (TypeScript / Node.js)
 
-You can call the subtitle burner directly from backend services (e.g. after video stitching completes in `src/cron/worker.ts`):
+### 1. Standard 16:9 Horizontal Subtitles (`burnSubtitlesToVideo`)
+
+Used automatically by `WorkerDaemon` in Phase 7 for long-form videos:
 
 ```typescript
 import { burnSubtitlesToVideo } from "./src/utils/subtitleBurner";
@@ -134,6 +150,27 @@ async function addSubtitles(stitchedVideoPath: string) {
 }
 ```
 
+### 2. Vertical 9:16 Mobile Shorts Subtitles (`burnVerticalShortSubtitles`)
+
+Used by `ShortsClipWorker` to render vertical reels with mobile safe-zone spacing:
+
+```typescript
+import { burnVerticalShortSubtitles } from "./src/utils/subtitleBurner";
+
+async function burnShortClip(verticalVideoPath: string) {
+  const result = await burnVerticalShortSubtitles({
+    videoPath: verticalVideoPath,
+    style: "shorts-box", // Safe zone (marginV: 440), 1080x1920 canvas
+    highlightWords: true,
+    highlightColor: "yellow",
+    maxWordsPerCue: 4,   // Fast-paced 4 words per cue for retention
+    maxDurationPerCue: 2.2,
+  });
+
+  console.log("Vertical subtitled short generated:", result.outputVideoPath);
+}
+```
+
 ### Options Object Reference (`BurnSubtitlesOptions`)
 
 ```typescript
@@ -143,12 +180,14 @@ export interface BurnSubtitlesOptions {
   outputPath?: string;                    // Custom destination file path (optional)
   suffix?: string;                        // Suffix if outputPath omitted (default: "_subtitled")
   style?: SubtitleStyleOptions | string;  // Style preset or custom style object
+  aspectRatio?: "16:9" | "9:16";          // Canvas aspect ratio ('9:16' uses 1080x1920 & marginV: 440)
   highlightWords?: boolean;               // Word-by-word dynamic highlighting (default: true)
   highlightColor?: string;                // Highlight color name or hex (default: "yellow")
   forceTranscribe?: boolean;              // Ignore existing subtitle files on disk
   whisperModelName?: string;              // Whisper ONNX model (default: "Xenova/whisper-tiny")
-  maxWordsPerCue?: number;                // Maximum words per subtitle cue (default: 7)
-  maxDurationPerCue?: number;             // Maximum duration per subtitle cue (default: 3.5s)
+  maxWordsPerCue?: number;                // Maximum words per subtitle cue (default: 7 for 16:9, 4 for 9:16)
+  maxDurationPerCue?: number;             // Maximum duration per subtitle cue (default: 3.5s for 16:9, 2.2s for 9:16)
+  crf?: number;                           // Video encoding CRF (default: 18)
 }
 ```
 

@@ -113,3 +113,29 @@ When all audio parts and video/image assets for a project reach `COMPLETED` stat
    - Generates: `stitched_video_1440p_subtitled.mp4` and standard YouTube `stitched_video_1440p_subtitles.srt`.
    - Establishes master copy at `stitched_video_subtitled.mp4`.
 4. Updates `VideoProject` status to `COMPLETED` and records subtitle generation duration in `subtitlesGenSec`.
+
+---
+
+## 5. Dedicated Shorts Clip Worker ([shortsClipWorker.ts](file:///e:/Video%20creation/src/cron/shortsClipWorker.ts))
+
+To convert completed long-form video projects into 9:16 vertical reels without contending for single-GPU VRAM with primary generation models:
+
+1. **Phase 1 Coordination in `WorkerDaemon`**:
+   - `WorkerDaemon` checks for `ShortsProject` records in `PENDING` status.
+   - Executes local Whisper speech-to-text transcription via `extractWordTimestamps` ([whisperTranscriber.ts](file:///e:/Video%20creation/src/utils/whisperTranscriber.ts)).
+   - Locks the `LLM` phase (`gpuCoordinator.ensurePhaseEnvironment("LLM")`), prompts the LLM to identify 30–60s viral shorts with chronological segments, executes an automated LLM verification pass, and inserts child entries into `ShortsClip` with `status: PENDING`.
+2. **Dedicated Background Loop (`ShortsClipWorker`)**:
+   - Runs independently every 3 seconds (`src/cron/shortsClipWorker.ts`) using CPU FFmpeg resources:
+   - Queries `ShortsClip` where `status: PENDING` (or failed clips exceeding cooldown).
+   - **9:16 Center-Cropping**: Cuts segments using exact timestamps and applies center-crop scaling to 1080x1920:
+     ```bash
+     crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos
+     ```
+   - **Segment Concatenation**: Combines multiple segments into a continuous vertical clip via the FFmpeg concat demuxer.
+   - **Vertical Subtitle Burning**: Invokes `burnVerticalShortSubtitles` ([subtitleBurner.ts](file:///e:/Video%20creation/src/utils/subtitleBurner.ts)) with `PlayResX: 1080, PlayResY: 1920`, safe-zone vertical margin `MarginV: 440` (safely clearing Shorts/Reels bottom UI buttons and caption overlays), and dynamic word-by-word highlighting.
+   - **Completion & Cascading**: Updates `ShortsClip.status = COMPLETED`. When all sibling clips finish, updates parent `ShortsProject.status = COMPLETED`.
+3. **Resilience & Backoff**:
+   - Auto-recovers clips stuck in `CARVING_IN_PROGRESS` or `BURNING_SUBTITLES_IN_PROGRESS` for >10 minutes.
+   - Retries failed clips up to 3 times with a 2-minute backoff cooldown.
+
+For the dedicated architectural guide, lifecycle state transitions, and concurrency details, refer to [Shorts Clip Worker Documentation (`src/cron/shortsClipWorker.md`)](file:///e:/Video%20creation/src/cron/shortsClipWorker.md).

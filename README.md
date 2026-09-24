@@ -101,8 +101,39 @@ Runs ESLint syntax and formatting checks:
 npm run lint
 ```
 
-## Database Schema
-Refer to [.ai/architecture.md](file:///e:/Video%20creation/.ai/architecture.md) for the Prisma schema design including the `Persona`, `VideoProject`, and `VideoPart` models.
+## Reels & YouTube Shorts Conversion Pipeline
+
+The platform includes an automated pipeline for converting generated long-form videos into high-retention 9:16 vertical shorts/reels:
+
+1. **Shorts Project Creation**:
+   ```bash
+   POST /api/shorts-projects
+   Content-Type: application/json
+
+   {
+     "videoProjectId": 81
+   }
+   ```
+2. **Local Whisper Transcription**: Extracts sample-accurate word-level timestamps (`[start - end] word`) from the source audio/video.
+3. **Single-GPU LLM Candidate Discovery & Verification**:
+   - The primary worker (`WorkerDaemon`) locks the `LLM` phase via `GpuCoordinator` (stopping heavy containers, ensuring Lemonade LLM is active).
+   - Generates 30–60s viral short concepts with chronological segment ranges and hook explanations.
+   - Runs an automated LLM verification pass to audit timestamps, parity, and continuity.
+   - Populates child entries in the `ShortsClip` table with `status: PENDING`.
+4. **Dedicated Background Carving & Subtitle Worker (`ShortsClipWorker`)**:
+   - Periodically queries `ShortsClip` where `status: PENDING`.
+   - Carves segments with FFmpeg 9:16 center-crop (`crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos`).
+   - Stitches multi-segment clips together.
+   - Burns mobile-optimized subtitles in the safe zone (`marginV: 440` above platform UI overlays, `PlayResX: 1080, PlayResY: 1920`) with dynamic word highlighting.
+   - Saves final videos to `storage/assets/project_<id>/shorts/` and updates status to `COMPLETED`.
+
+## Database Schema & Architecture
+Refer to [.ai/architecture.md](file:///e:/Video%20creation/.ai/architecture.md) for the Prisma schema design including `Persona`, `VideoProject`, `VideoPart`, `ShortsProject`, and `ShortsClip` models. Detailed pipeline documentation can be found in:
+* [.ai/shorts-pipeline.md](file:///e:/Video%20creation/.ai/shorts-pipeline.md) — Reels & Shorts conversion pipeline specification and worker architecture
+* [src/services/shorts.service.md](file:///e:/Video%20creation/src/services/shorts.service.md) — Shorts service API, Whisper transcription, and LLM candidate discovery
+* [src/cron/shortsClipWorker.md](file:///e:/Video%20creation/src/cron/shortsClipWorker.md) — Dedicated background worker daemon for 9:16 carving and subtitle burning
+* [src/utils/subtitleBurner.md](file:///e:/Video%20creation/src/utils/subtitleBurner.md) — Subtitle burner utility, dynamic word highlighter, and vertical safe-zone presets
 
 ## License
 MIT License
+

@@ -184,5 +184,77 @@ To ensure optimal YouTube playback quality and VP09/AV01 codec allocation on You
 3. **Artifact Output & Stripping**:
    * Generates `stitched_video_1440p.mp4` and strips audio to create `stitched_video_only_1440p.mp4`.
    * Copies 1440p outputs to `stitched_video.mp4` and `stitched_video_only.mp4` for standard master playback.
-4. **Completion**:
-   * Transitions `VideoProject.status` from `UPSCALING_IN_PROGRESS` to `COMPLETED` and records the total upscaling duration in `VideoProject.upscaleGenSec`.
+4. **Transition to Subtitle Burning**:
+   * Transitions `VideoProject.status` from `UPSCALING_IN_PROGRESS` to `BURNING_SUBTITLES_PENDING` and records the total upscaling duration in `VideoProject.upscaleGenSec`.
+
+---
+
+## 7. Automated Subtitle Burning (Phase 7)
+
+1. **Worker Pickup**: `WorkerDaemon` queries projects in `BURNING_SUBTITLES_PENDING`, transitioning status to `BURNING_SUBTITLES_IN_PROGRESS`.
+2. **GPU Environment**: Prepares phase `BURNING_SUBTITLES` via `GpuCoordinator` (unloads Lemonade models and stops heavy Docker containers to maximize available system memory).
+3. **Burning Process**:
+   * Reads 1440p master video (`stitched_video_1440p.mp4` or fallback `stitched_video.mp4`).
+   * Burns static YouTube-box style subtitles (`highlightWords: false`, `style: "youtube-box"`).
+   * Generates `stitched_video_1440p_subtitled.mp4` and YouTube-ready `.srt` cues.
+   * Copies final subtitled video to master alias `stitched_video_subtitled.mp4`.
+4. **Completion**: Transitions `VideoProject.status` to `COMPLETED` and logs duration in `VideoProject.subtitlesGenSec`.
+
+---
+
+## 8. Reels & YouTube Shorts Conversion Pipeline
+
+The Reels/Shorts conversion pipeline transforms completed long-form videos into viral, standalone 9:16 vertical video assets tailored for YouTube Shorts and Instagram Reels:
+
+```mermaid
+flowchart TD
+    API["POST /api/shorts-projects\n(videoProjectId)"] --> DB_Shorts["Create ShortsProject\n(status: PENDING)"]
+    
+    subgraph PrimaryWorker ["Primary WorkerDaemon (Single-GPU)"]
+        DB_Shorts --> WhisperASR["1. Local Whisper ASR\n(extractWordTimestamps)"]
+        WhisperASR --> GPU_Lock["2. gpuCoordinator.ensurePhaseEnvironment('LLM')\n(Halts TTS/ComfyUI/Upscaler, loads LLM)"]
+        GPU_Lock --> LLM_Discover["3. LLM Candidate Discovery\n(Extracts 30-60s viral hooks with segments)"]
+        LLM_Discover --> LLM_Verify["4. LLM Verification Pass\n(Audits timestamps, flow & verbatim matching)"]
+        LLM_Verify --> PopulateClips["5. Insert ShortsClip records\n(status: PENDING)\nUpdate ShortsProject (CLIPS_IN_PROGRESS)"]
+    end
+
+    subgraph ClipWorker ["Dedicated ShortsClipWorker (Background Daemon)"]
+        PopulateClips --> PollClip["6. Polls next PENDING ShortsClip"]
+        PollClip --> FFmpegCrop["7. FFmpeg 9:16 Center-Crop & Carve\n(crop='2*trunc(ih*9/32)':'ih'..., scale=1080:1920)"]
+        FFmpegCrop --> FFmpegConcat["8. FFmpeg Concat Demuxer\n(Produces raw stitched 9:16 video)"]
+        FFmpegConcat --> BurnVertSubs["9. 9:16 Vertical Subtitle Burner\n(PlayResX: 1080, PlayResY: 1920, MarginV: 440)"]
+        BurnVertSubs --> CompleteShort["10. Update ShortsClip (COMPLETED)\nCheck if all clips done -> ShortsProject (COMPLETED)"]
+    end
+```
+
+### 1. Detached API Project Creation
+* **Endpoint**: `POST /api/shorts-projects` with body `{ videoProjectId: number }`.
+* **Behavior**: Validates that the referenced `VideoProject` exists and has exported media files (`stitched_audio.mp3` or `stitched_video_1440p.mp4`). Creates a `ShortsProject` in `PENDING` status and returns immediately.
+
+### 2. Speech Transcription & Word-Level Timestamps
+* The worker daemon invokes `extractWordTimestamps` ([whisperTranscriber.ts](file:///e:/Video%20creation/src/utils/whisperTranscriber.ts)) using the native ONNX `@xenova/transformers` model (`Xenova/whisper-tiny`).
+* Extracts sample-accurate start and end intervals per word and constructs a structured timestamped script formatted with second intervals (`[start - end] text`).
+* Saves formatted transcript into `ShortsProject.transcript` and updates status to `SEGMENT_SEARCH_IN_PROGRESS`.
+
+### 3. Single-GPU LLM Candidate Discovery & Verification
+* **GPU Coordination**: Invokes `gpuCoordinator.ensurePhaseEnvironment("LLM")`, stopping heavy Docker containers and ensuring `config.LLM_MODEL` is pinned on Lemonade Server.
+* **Discovery Pass**: Prompts the LLM with viral retention instructions (30–60s duration, 3-second hook, standalone value, ordered non-overlapping segments).
+* **Verification Pass**: Audits the proposed JSON against the timestamped transcript to guarantee that timestamps are valid, chronological, and match the spoken transcript verbatim without hallucinations or missing words.
+* **Database Population**: Inserts each verified short into `ShortsClip` with `status: PENDING`, setting parent `ShortsProject.status = CLIPS_IN_PROGRESS`.
+
+### 4. Dedicated Background Shorts Worker (`ShortsClipWorker`)
+* An independent background daemon running every 3 seconds (`src/cron/shortsClipWorker.ts`) handles clip rendering without competing for GPU VRAM.
+* **FFmpeg 9:16 Center-Cropping**:
+  * Extracts segments using exact start and duration parameters (`-ss`, `-t`).
+  * Applies centering crop and Lanczos scaling to Full HD vertical 1080x1920:
+    ```bash
+    -vf "crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos" -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k
+    ```
+* **Segment Concatenation**: Merges multiple segments into `clip_<id>_raw_9x16.mp4` via the FFmpeg concat demuxer.
+* **Safe-Zone 9:16 Subtitle Burning**:
+  * Employs `burnVerticalShortSubtitles` ([subtitleBurner.ts](file:///e:/Video%20creation/src/utils/subtitleBurner.ts)).
+  * Sets ASS canvas geometry to `PlayResX: 1080` and `PlayResY: 1920` (preventing squished text).
+  * Enforces safe-zone margin `MarginV: 440` (positioning subtitles safely in the lower-middle third above YouTube Shorts/Reels UI buttons and titles).
+  * Automatically re-transcribes the stitched vertical short with Whisper for sample-accurate word alignment, burning dynamic yellow word-highlight subtitles (`clip_<id>_subtitled.mp4`).
+* **Finalization**: Updates `ShortsClip.status = COMPLETED` with video paths and render telemetry. When all sibling clips finish, marks `ShortsProject.status = COMPLETED`.
+
