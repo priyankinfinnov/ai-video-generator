@@ -10,7 +10,7 @@ import { PartAssetStatus, VideoProjectStatus, AssetType, ProjectType, ShortsProj
 import { pipelineService } from "../services/pipeline.service";
 import { shortsService } from "../services/shorts.service";
 import { gpuCoordinator } from "./gpuCoordinator";
-import { getAudioDurationInSeconds } from "../utils/audioDuration";
+import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { extractWordTimestamps } from "../utils/whisperTranscriber";
 import { stitchProjectVideo, stitchProjectAudio, upscaleProjectVideo } from "../utils/ffmpegStitcher";
 import { sanitizeTtsText, detectAudioRepetition } from "../utils/ttsSanitizer";
@@ -420,8 +420,10 @@ export class WorkerDaemon {
 
       let audioDuration: number | null = null;
       try {
-        const rawDuration = await getAudioDurationInSeconds(audioPath);
-        audioDuration = Math.round(rawDuration);
+        // Measure exact physical audio duration with 2-decimal float precision.
+        // Integer rounding (Math.round) caused cumulative timeline drift of 1.5s-2.5s across 20-40 stitched parts.
+        const rawDuration = await getExactAudioDurationInSeconds(audioPath);
+        audioDuration = Math.round(rawDuration * 100) / 100;
       } catch (durErr) {
         console.warn(`[WorkerDaemon]: Warning: Failed to extract audio duration for ${audioPath}:`, durErr);
       }
@@ -442,8 +444,8 @@ export class WorkerDaemon {
             await ttsClient.generateAudio(cleanPlainText, audioPath, refAudioPath);
 
             try {
-              const rawDuration = await getAudioDurationInSeconds(audioPath);
-              audioDuration = Math.round(rawDuration);
+              const rawDuration = await getExactAudioDurationInSeconds(audioPath);
+              audioDuration = Math.round(rawDuration * 100) / 100;
             } catch (durErr) {
               console.warn(`[WorkerDaemon]: Warning: Failed to re-extract audio duration for ${audioPath}:`, durErr);
             }

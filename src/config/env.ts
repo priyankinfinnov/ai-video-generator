@@ -39,6 +39,7 @@ export interface Config {
   FFMPEG_PATH: string;
   WHISPER_CLI_PATH: string;
   WHISPER_MODEL_PATH: string;
+  WHISPER_MODEL: string;
   UPSCALER_CONTAINER: string;
   PAUSE_LLM_GENERATION: boolean;
   PAUSE_AUDIO_GENERATION: boolean;
@@ -99,6 +100,8 @@ export const config: Config = {
   FFMPEG_PATH: getEnvFallback("FFMPEG_PATH", "ffmpeg"),
   WHISPER_CLI_PATH: getEnvFallback("WHISPER_CLI_PATH", "whisper-cli"),
   WHISPER_MODEL_PATH: getEnvFallback("WHISPER_MODEL_PATH", "./models/ggml-tiny.bin"),
+  // Defaults to Xenova/whisper-small for high-accuracy word-level timestamps and boundary alignment
+  WHISPER_MODEL: getEnvFallback("WHISPER_MODEL", "Xenova/whisper-small"),
   UPSCALER_CONTAINER: getEnvFallback("UPSCALER_CONTAINER", "video_upscaler_api"),
   get PAUSE_LLM_GENERATION(): boolean {
     return getEnvBoolean("PAUSE_LLM_GENERATION", false);

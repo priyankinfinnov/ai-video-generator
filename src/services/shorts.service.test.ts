@@ -64,6 +64,55 @@ describe("ShortsService", () => {
     });
   });
 
+  describe("getTranscriptFromVideoParts", () => {
+    it("should assemble continuous word timestamps across parts", async () => {
+      const parts = [
+        {
+          sequenceNumber: 1,
+          audioPath: null,
+          audioDuration: 5.0,
+          wordTimestamps: JSON.stringify({
+            text: "Hello world",
+            words: [
+              { word: "Hello", start: 0.0, end: 1.0 },
+              { word: "world", start: 1.0, end: 2.0 },
+            ],
+          }),
+        },
+        {
+          sequenceNumber: 2,
+          audioPath: null,
+          audioDuration: 6.0,
+          wordTimestamps: JSON.stringify({
+            text: "Next part",
+            words: [
+              { word: "Next", start: 0.5, end: 1.5 },
+              { word: "part", start: 1.5, end: 2.5 },
+            ],
+          }),
+        },
+      ];
+
+      const res = await shortsService.getTranscriptFromVideoParts(parts);
+      expect(res).not.toBeNull();
+      expect(res!.words).toHaveLength(4);
+      expect(res!.words[0].word).toBe("Hello");
+      expect(res!.words[0].start).toBe(0.0);
+      expect(res!.words[2].word).toBe("Next");
+      expect(res!.words[2].start).toBe(5.5); // 5.0 offset + 0.5
+      expect(res!.words[3].end).toBe(7.5); // 5.0 offset + 2.5
+    });
+
+    it("should return null if parts array is empty or lacks wordTimestamps", async () => {
+      expect(await shortsService.getTranscriptFromVideoParts([])).toBeNull();
+      expect(
+        await shortsService.getTranscriptFromVideoParts([
+          { sequenceNumber: 1, audioPath: null, audioDuration: 5, wordTimestamps: null },
+        ])
+      ).toBeNull();
+    });
+  });
+
   describe("parseOrRepairShortsJson", () => {
     it("should parse standard valid JSON array", () => {
       const json = JSON.stringify([
@@ -115,6 +164,26 @@ describe("ShortsService", () => {
       const result = shortsService.parseOrRepairShortsJson(raw);
       expect(result).toHaveLength(1);
       expect(result[0].title).toBe("Trailing Comma");
+    });
+
+    it("should parse multi-segment mix-and-matched shorts with non-chronological order", () => {
+      const raw = JSON.stringify([
+        {
+          title: "Multi-Segment Spliced Hook",
+          shorts_transcript: "The climax happened first. Here is how we got there.",
+          virality_reason: "High retention hook from minute 4 followed by minute 1 setup.",
+          segments: [
+            { start_time: 240.0, end_time: 244.5, segment_transcript: "The climax happened first." },
+            { start_time: 60.0, end_time: 75.0, segment_transcript: "Here is how we got there." },
+          ],
+        },
+      ]);
+
+      const result = shortsService.parseOrRepairShortsJson(raw);
+      expect(result).toHaveLength(1);
+      expect(result[0].segments).toHaveLength(2);
+      expect(result[0].segments[0].start_time).toBe(240.0);
+      expect(result[0].segments[1].start_time).toBe(60.0);
     });
 
     it("should throw error if input is empty", () => {

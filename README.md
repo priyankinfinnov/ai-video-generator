@@ -117,8 +117,8 @@ The platform includes an automated pipeline for converting generated long-form v
 2. **Local Whisper Transcription**: Extracts sample-accurate word-level timestamps (`[start - end] word`) from the source audio/video.
 3. **Single-GPU LLM Candidate Discovery & Verification**:
    - The primary worker (`WorkerDaemon`) locks the `LLM` phase via `GpuCoordinator` (stopping heavy containers, ensuring Lemonade LLM is active).
-   - Generates 30–60s viral short concepts with chronological segment ranges and hook explanations.
-   - Runs an automated LLM verification pass to audit timestamps, parity, and continuity.
+   - Generates 30–60s viral short concepts with full editorial freedom to mix and match multiple segments across the entire video (e.g. hook injection from late climax, fluff removal, non-chronological storytelling).
+   - Runs an automated LLM verification pass to audit timestamps, narrative flow, and continuity.
    - Populates child entries in the `ShortsClip` table with `status: PENDING`.
 4. **Dedicated Background Carving & Subtitle Worker (`ShortsClipWorker`)**:
    - Periodically queries `ShortsClip` where `status: PENDING`.

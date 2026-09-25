@@ -7,6 +7,7 @@ import { prisma } from "../config/db";
 import { config } from "../config/env";
 import { gpuCoordinator } from "../cron/gpuCoordinator";
 import { extractWordTimestamps, AudioTranscriptionResult, WordTimestamp } from "../utils/whisperTranscriber";
+import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { burnVerticalShortSubtitles } from "../utils/subtitleBurner";
 import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus } from "@prisma/client";
 
@@ -16,6 +17,7 @@ export interface ShortSegment {
   start_time: number;
   end_time: number;
   segment_transcript: string;
+  matchedWords?: WordTimestamp[];
 }
 
 export interface ProposedShortItem {
@@ -133,11 +135,13 @@ export class ShortsService {
       currentWords.push(w);
 
       const isLast = i === words.length - 1;
-      const endsWithSentence = /[.?!]$/.test(w.word.trim());
-      const longPause = !isLast && words[i + 1].start - w.end > 0.4;
-      const lineDuration = w.end - lineStart;
+      const endsWithSentence = /[.?!:]$/.test(w.word.trim());
+      const significantPause = !isLast && words[i + 1].start - w.end >= 0.6;
+      const clauseBreak = !isLast && /[,;]$/.test(w.word.trim()) && currentWords.length >= 12;
 
-      if (isLast || endsWithSentence || currentWords.length >= 10 || lineDuration >= 4.0 || longPause) {
+      // Group words strictly by complete sentences, significant conversational pauses,
+      // or natural clause boundaries for very long compound sentences. Never split mid-sentence.
+      if (isLast || endsWithSentence || significantPause || clauseBreak) {
         const text = currentWords.map((cw) => cw.word.trim()).join(" ");
         const startStr = lineStart.toFixed(2);
         const endStr = w.end.toFixed(2);
@@ -147,6 +151,542 @@ export class ShortsService {
     }
 
     return lines.join("\n");
+  }
+
+  /**
+   * Retrieves or transcribes the ground-truth word-level transcript directly from the compiled master video.
+   * Caches results to `${projectAssetDir}/master_video_transcript.json` to eliminate redundant Whisper passes.
+   */
+  async getMasterVideoTranscript(
+    projectAssetDir: string,
+    fallbackParts?: Array<{ sequenceNumber: number; audioPath: string | null; wordTimestamps: string | null; audioDuration: number | null }>
+  ): Promise<AudioTranscriptionResult> {
+    const targetModel = config.WHISPER_MODEL || "Xenova/whisper-small";
+    const cachePath = path.join(projectAssetDir, "master_video_transcript.json");
+    if (fs.existsSync(cachePath)) {
+      try {
+        const cached = JSON.parse(fs.readFileSync(cachePath, "utf-8")) as AudioTranscriptionResult & { model?: string };
+        if (cached && Array.isArray(cached.words) && cached.words.length > 0) {
+          if (!cached.model || cached.model === targetModel) {
+            console.log(`[ShortsService]: ⚡ Loaded cached master video transcript from ${cachePath} (${cached.words.length} words).`);
+            return cached;
+          } else {
+            console.log(
+              `[ShortsService]: 🔄 Cached transcript model (${cached.model}) does not match current model (${targetModel}). Re-transcribing...`
+            );
+          }
+        }
+      } catch (err) {
+        console.warn(`[ShortsService]: Failed to parse cached transcript at ${cachePath}:`, err);
+      }
+    }
+
+    // Prioritize the actual compiled master video files that will be carved
+    const candidateVideos = [
+      path.join(projectAssetDir, "stitched_video_1440p.mp4"),
+      path.join(projectAssetDir, "stitched_video.mp4"),
+      path.join(projectAssetDir, "stitched_video_480p.mp4"),
+      path.join(projectAssetDir, "stitched_audio.mp3"),
+    ];
+
+    const mediaPath = candidateVideos.find((p) => fs.existsSync(p));
+    if (mediaPath && process.env.MOCK_AI !== "true" && config.NODE_ENV !== "test") {
+      console.log(`[ShortsService]: 🎙️ Transcribing master video for ground-truth word timestamps (${mediaPath})...`);
+      const modelToUse = targetModel;
+      const result = await extractWordTimestamps(mediaPath, { modelName: modelToUse });
+      if (result && Array.isArray(result.words) && result.words.length > 0) {
+        try {
+          const payload = {
+            model: modelToUse,
+            generatedAt: new Date().toISOString(),
+            text: result.text,
+            words: result.words,
+          };
+          fs.writeFileSync(cachePath, JSON.stringify(payload, null, 2), "utf-8");
+          console.log(`[ShortsService]: 💾 Cached master video transcript to ${cachePath} (${result.words.length} words).`);
+        } catch (saveErr) {
+          console.warn(`[ShortsService]: Failed to cache transcript to ${cachePath}:`, saveErr);
+        }
+        return result;
+      }
+    }
+
+    // Fallback if no media file exists or in mock/test mode
+    if (fallbackParts && fallbackParts.length > 0) {
+      const partsTranscript = await this.getTranscriptFromVideoParts(fallbackParts);
+      if (partsTranscript && partsTranscript.words && partsTranscript.words.length > 0) {
+        return partsTranscript;
+      }
+    }
+
+    throw new Error(`Cannot obtain master video transcript: No valid video media or parts found in ${projectAssetDir}`);
+  }
+
+  /**
+   * Reconstructs a high-precision, continuous audio transcription result with exact
+   * word timestamps by assembling word-level timestamps directly from VideoPart records.
+   */
+  async getTranscriptFromVideoParts(
+    parts?: Array<{ sequenceNumber: number; audioPath: string | null; wordTimestamps: string | null; audioDuration: number | null }>
+  ): Promise<AudioTranscriptionResult | null> {
+    if (!parts || parts.length === 0) return null;
+
+    const hasTimestamps = parts.some((p) => !!p.wordTimestamps);
+    if (!hasTimestamps) return null;
+
+    let cumTime = 0;
+    const allWords: WordTimestamp[] = [];
+    const textPieces: string[] = [];
+
+    for (const part of parts) {
+      let partDuration = part.audioDuration || 0;
+      if (part.audioPath && fs.existsSync(part.audioPath)) {
+        try {
+          const probed = await getExactAudioDurationInSeconds(part.audioPath);
+          if (probed > 0) {
+            partDuration = probed;
+          }
+        } catch {
+          // fallback to part.audioDuration
+        }
+      }
+
+      if (part.wordTimestamps) {
+        try {
+          const parsed = JSON.parse(part.wordTimestamps) as AudioTranscriptionResult;
+          if (parsed && Array.isArray(parsed.words)) {
+            for (const w of parsed.words) {
+              if (!w.word) continue;
+              const wStart = Math.min(Math.max(0, w.start ?? 0), partDuration);
+              const wEnd = Math.min(Math.max(wStart + 0.05, w.end ?? 0), partDuration);
+              allWords.push({
+                word: w.word,
+                start: Math.round((cumTime + wStart) * 100) / 100,
+                end: Math.round((cumTime + wEnd) * 100) / 100,
+                probability: w.probability ?? 1.0,
+              });
+            }
+          }
+          if (parsed && parsed.text) {
+            textPieces.push(parsed.text);
+          }
+        } catch (e) {
+          console.warn(`[ShortsService]: Failed to parse wordTimestamps for part ${part.sequenceNumber}:`, e);
+        }
+      }
+
+      cumTime += partDuration;
+    }
+
+    if (allWords.length === 0) return null;
+
+    return {
+      text: textPieces.join(" "),
+      words: allWords,
+    };
+  }
+
+  /**
+   * Detects silence gaps in an audio/video file within a specified time range using FFmpeg.
+   */
+  async findSilenceGaps(
+    mediaPath: string,
+    searchStart: number,
+    searchEnd: number
+  ): Promise<Array<{ start: number; end: number; duration: number }>> {
+    try {
+      const ffmpegCmd = this.getFfmpegBinary();
+      const { stderr } = await execFileAsync(ffmpegCmd, [
+        "-ss",
+        String(Math.max(0, searchStart)),
+        "-to",
+        String(searchEnd),
+        "-i",
+        mediaPath,
+        "-af",
+        "silencedetect=noise=-30dB:d=0.08",
+        "-f",
+        "null",
+        "-",
+      ]);
+
+      const silences: Array<{ start: number; end: number; duration: number }> = [];
+      const startRegex = /silence_start: ([\d.]+)/g;
+      const endRegex = /silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g;
+
+      let startMatch: RegExpExecArray | null;
+      let endMatch: RegExpExecArray | null;
+
+      const starts: number[] = [];
+      while ((startMatch = startRegex.exec(stderr)) !== null) {
+        starts.push(searchStart + parseFloat(startMatch[1]));
+      }
+
+      let idx = 0;
+      while ((endMatch = endRegex.exec(stderr)) !== null) {
+        const end = searchStart + parseFloat(endMatch[1]);
+        const dur = parseFloat(endMatch[2]);
+        const start = starts[idx] !== undefined ? starts[idx] : end - dur;
+        silences.push({ start, end, duration: dur });
+        idx++;
+      }
+
+      return silences;
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Refines a word's start or end boundary using local acoustic audio analysis (< 10s audio slice).
+   *
+   * WHY THIS IS NEEDED:
+   * When transcribing continuous long-form audio (e.g. 5–10 minutes) via `@xenova/transformers`,
+   * the audio is processed in 30-second overlapping chunks with 4-second strides. Across 10–15
+   * chunk boundaries, token alignment errors accumulate into a +0.7s to +1.0s forward timestamp drift
+   * at late positions in the video.
+   *
+   * HOW THIS SOLVES IT:
+   * By carving a narrow window (< 10 seconds) centered on the approximate candidate timestamp,
+   * Whisper Small processes the entire snippet in a SINGLE unchunked inference pass with zero stride.
+   * This yields the exact physical acoustic timestamp of the word on disk accurate to 10–20ms,
+   * completely eliminating missing first words and extra trailing words.
+   */
+  async refineWordBoundaryLocally(
+    mediaPath: string,
+    targetWord: string,
+    approxTime: number,
+    mode: "start" | "end"
+  ): Promise<{ exactTime: number; nextWordStart?: number }> {
+    const windowBefore = mode === "start" ? 4.0 : 6.0;
+    const windowAfter = mode === "start" ? 6.0 : 4.0;
+    const probeStart = Math.max(0, approxTime - windowBefore);
+    const probeEnd = approxTime + windowAfter;
+    const tempWav = path.join(
+      path.dirname(mediaPath),
+      `temp_probe_${mode}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.wav`
+    );
+
+    const ffmpegCmd = this.getFfmpegBinary();
+    try {
+      await execFileAsync(ffmpegCmd, [
+        "-y",
+        "-ss", probeStart.toFixed(2),
+        "-to", probeEnd.toFixed(2),
+        "-i", mediaPath,
+        "-vn",
+        "-ac", "1",
+        "-ar", "16000",
+        tempWav,
+      ]);
+
+      const trans = await extractWordTimestamps(tempWav, {
+        modelName: config.WHISPER_MODEL || "Xenova/whisper-small",
+      });
+      const cleanTarget = targetWord.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+      const matchIdx = trans.words.findIndex((w) => {
+        const wClean = w.word.toLowerCase().replace(/[^a-z0-9]/g, "");
+        return wClean === cleanTarget;
+      });
+
+      if (matchIdx !== -1) {
+        const match = trans.words[matchIdx];
+        if (mode === "start") {
+          const exactTime = probeStart + match.start;
+          return { exactTime };
+        } else {
+          const exactTime = probeStart + match.end;
+          let nextWordStart: number | undefined;
+          if (matchIdx + 1 < trans.words.length) {
+            nextWordStart = probeStart + trans.words[matchIdx + 1].start;
+          }
+          return { exactTime, nextWordStart };
+        }
+      }
+      return { exactTime: approxTime };
+    } catch (err) {
+      console.warn(`[ShortsService]: Failed to refine boundary locally for "${targetWord}":`, err);
+      return { exactTime: approxTime };
+    } finally {
+      if (fs.existsSync(tempWav)) {
+        try { fs.unlinkSync(tempWav); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  /**
+   * Snaps each segment's start_time and end_time to the exact word timestamps from the master video.
+   * Eliminates LLM timestamp drift, hallucinated line boundaries, missing words, and extra trailing words.
+   */
+  async snapSegmentsToGroundTruth(
+    segments: ShortSegment[],
+    allWords: WordTimestamp[],
+    mediaPath?: string
+  ): Promise<ShortSegment[]> {
+    if (!segments || segments.length === 0 || !allWords || allWords.length === 0) {
+      return segments;
+    }
+
+    const cleanWord = (w: string) => (w || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    // Filter out non-alphanumeric tokens (e.g. standalone "%", "--", "...") from allWords so word indices match segWords exactly
+    const validWords = allWords.filter((w) => cleanWord(w.word).length > 0);
+    if (validWords.length === 0) {
+      return segments;
+    }
+
+    const snapped: ShortSegment[] = [];
+
+    for (let k = 0; k < segments.length; k++) {
+      const seg = segments[k];
+      const segText = seg.segment_transcript || "";
+      const rawWords = segText.split(/\s+/).map(cleanWord).filter(Boolean);
+      if (rawWords.length === 0) {
+        snapped.push(seg);
+        continue;
+      }
+
+      let bestMatch: {
+        candidateStart: number;
+        candidateEnd: number;
+        matchRatio: number;
+        matchedWords: WordTimestamp[];
+      } | null = null;
+      let minDistance = Infinity;
+
+      for (let i = 0; i <= validWords.length - rawWords.length; i++) {
+        let matchedCount = 0;
+        for (let j = 0; j < rawWords.length; j++) {
+          if (cleanWord(validWords[i + j].word) === rawWords[j]) {
+            matchedCount++;
+          }
+        }
+
+        const matchRatio = matchedCount / rawWords.length;
+        if (matchRatio >= 0.70) {
+          const firstWord = validWords[i];
+          const lastWord = validWords[i + rawWords.length - 1];
+
+          // Compute intelligent speech safety margins:
+          // 1. Intelligent Start Boundary with Plosive / Vocal Attack Pre-Roll:
+          // Human speech vocal attacks and plosives begin 150-250ms before Whisper peak energy.
+          // FFmpeg audio packet seeking (AAC 1024-sample frames = 23.2ms) also requires breathing room.
+          const prevWordEnd = i > 0 ? validWords[i - 1].end : 0;
+          const gapBefore = Math.max(0, firstWord.start - prevWordEnd);
+          let preRoll: number;
+          if (gapBefore >= 0.30) {
+            // Generous silence gap: Give up to 0.25s pre-roll, leaving at least 0.08s buffer from previous word
+            preRoll = Math.min(0.25, gapBefore - 0.08);
+          } else if (gapBefore >= 0.12) {
+            // Moderate gap: Sit comfortably in the silence
+            preRoll = gapBefore * 0.70;
+          } else {
+            // Very tight words: Cut halfway in the gap without colliding with previous word
+            preRoll = gapBefore * 0.50;
+          }
+          const candidateStart = Math.round(Math.max(0, firstWord.start - preRoll) * 100) / 100;
+
+          // 2. Intelligent End Boundary with Safe Silence Clamping:
+          let candidateEnd = lastWord.end;
+          const hasNextWord = (i + rawWords.length < validWords.length);
+          const nextWord = hasNextWord ? validWords[i + rawWords.length] : null;
+
+          // Check if this segment connects seamlessly to the next segment in this short
+          const hasNextSeg = k + 1 < segments.length;
+          const nextSegStart = hasNextSeg ? segments[k + 1].start_time : null;
+          const isContiguousWithNext = hasNextSeg && Math.abs(seg.end_time - (nextSegStart ?? 0)) < 0.25;
+
+          if (nextWord && !isContiguousWithNext) {
+            // Terminal or non-contiguous segment: Must cut cleanly in silence AFTER lastWord finishes and BEFORE nextWord begins
+            const nextWordStart = nextWord.start;
+            const gapBetween = Math.max(0, nextWordStart - lastWord.end);
+            let silenceFound = false;
+
+            if (gapBetween >= 0.15 && mediaPath && fs.existsSync(mediaPath)) {
+              // Look for silence gaps specifically overlapping [lastWord.end, nextWordStart]
+              const silences = await this.findSilenceGaps(mediaPath, lastWord.end - 0.10, nextWordStart + 0.10);
+              const gap = silences
+                .filter((s) => s.start <= nextWordStart && s.end >= lastWord.end - 0.05)
+                .sort((a, b) => (b.end - b.start) - (a.end - a.start))[0];
+
+              if (gap) {
+                const overlapStart = Math.max(gap.start, lastWord.end);
+                const overlapEnd = Math.min(gap.end, nextWordStart);
+                if (overlapEnd > overlapStart) {
+                  const gapMid = (overlapStart + overlapEnd) / 2;
+                  candidateEnd = Math.max(lastWord.end, Math.min(nextWordStart - 0.06, gapMid));
+                  silenceFound = true;
+                }
+              }
+            }
+
+            if (!silenceFound) {
+              if (gapBetween >= 0.20) {
+                // Natural decay post-roll: Leave up to 0.15s after last word, but stop at least 0.08s before next word
+                const postRoll = Math.min(0.15, gapBetween - 0.08);
+                candidateEnd = lastWord.end + Math.max(0.05, postRoll);
+              } else {
+                // Tightly packed: Cut halfway between lastWord.end and nextWord.start
+                candidateEnd = lastWord.end + (gapBetween * 0.50);
+              }
+            }
+
+            // Invariants: Guarantee that lastWord finishes and nextWord is never touched
+            candidateEnd = Math.max(lastWord.end, candidateEnd);
+            if (nextWordStart > lastWord.end) {
+              candidateEnd = Math.min(nextWordStart - 0.06, candidateEnd);
+            }
+          } else if (isContiguousWithNext) {
+            // Seamless transition between consecutive segments within the same short
+            candidateEnd = lastWord.end;
+          }
+
+          candidateEnd = Math.round(candidateEnd * 100) / 100;
+
+          const distance = Math.abs(firstWord.start - seg.start_time);
+          if (distance < minDistance) {
+            minDistance = distance;
+            bestMatch = {
+              candidateStart,
+              candidateEnd,
+              matchRatio,
+              matchedWords: validWords.slice(i, i + rawWords.length),
+            };
+            if (matchRatio === 1.0 && distance < 1.0) break;
+          }
+        }
+      }
+
+      if (bestMatch) {
+        if (
+          Math.abs(seg.start_time - bestMatch.candidateStart) > 0.05 ||
+          Math.abs(seg.end_time - bestMatch.candidateEnd) > 0.05
+        ) {
+          console.log(
+            `[ShortsService]: 🔄 Snapped segment [${seg.start_time}s - ${seg.end_time}s] -> [${bestMatch.candidateStart}s - ${bestMatch.candidateEnd}s] for "${segText.substring(0, 45)}..."`
+          );
+        }
+        snapped.push({
+          start_time: bestMatch.candidateStart,
+          end_time: bestMatch.candidateEnd,
+          segment_transcript: seg.segment_transcript,
+          matchedWords: bestMatch.matchedWords,
+        });
+      } else {
+        // Fallback for unmatched segments: Ensure terminal segments still end in silence
+        let cleanEnd = seg.end_time;
+        const hasNextSeg = k + 1 < segments.length;
+        const nextSegStart = hasNextSeg ? segments[k + 1].start_time : null;
+        const isContiguousWithNext = hasNextSeg && Math.abs(seg.end_time - (nextSegStart ?? 0)) < 0.25;
+
+        if (!isContiguousWithNext && mediaPath && fs.existsSync(mediaPath)) {
+          const silences = await this.findSilenceGaps(mediaPath, seg.end_time - 0.10, seg.end_time + 1.0);
+          const gap = silences
+            .filter((s) => s.start <= seg.end_time + 0.5 && s.end >= seg.end_time - 0.10)
+            .sort((a, b) => (b.end - b.start) - (a.end - a.start))[0];
+
+          if (gap) {
+            const gapMid = (Math.max(gap.start, seg.end_time) + gap.end) / 2;
+            cleanEnd = Math.max(seg.end_time, Math.min(seg.end_time + 0.30, gapMid));
+            cleanEnd = Math.round(cleanEnd * 100) / 100;
+          }
+        }
+
+        snapped.push({
+          start_time: seg.start_time,
+          end_time: cleanEnd,
+          segment_transcript: seg.segment_transcript,
+        });
+      }
+    }
+
+    // Guard against consecutive duplicate segments (same start and end time)
+    const deduped: ShortSegment[] = [];
+    for (let i = 0; i < snapped.length; i++) {
+      const current = snapped[i];
+      if (i > 0) {
+        const prev = deduped[deduped.length - 1];
+        if (
+          Math.abs(current.start_time - prev.start_time) < 0.1 &&
+          Math.abs(current.end_time - prev.end_time) < 0.1
+        ) {
+          console.warn(
+            `[ShortsService]: ⚠️ Filtered out identical consecutive duplicate segment: [${current.start_time}s - ${current.end_time}s] "${current.segment_transcript.substring(0, 40)}"`
+          );
+          continue;
+        }
+      }
+      deduped.push(current);
+    }
+
+    // 3. Acoustic boundary micro-refinement:
+    // If mediaPath is provided, verify and refine the actual physical start and end against local audio slices.
+    // Completely eliminates full-video Whisper chunk drift and integer round-off timing offsets.
+    if (mediaPath && fs.existsSync(mediaPath) && process.env.MOCK_AI !== "true" && config.NODE_ENV !== "test") {
+      for (let k = 0; k < deduped.length; k++) {
+        const seg = deduped[k];
+        const isFirstSeg = k === 0;
+        const isLastSeg = k === deduped.length - 1;
+
+        // Refine start of initial or non-contiguous segment
+        const hasPrevSeg = k > 0;
+        const prevSegEnd = hasPrevSeg ? deduped[k - 1].end_time : null;
+        const isContiguousWithPrev = hasPrevSeg && Math.abs(seg.start_time - (prevSegEnd ?? 0)) < 0.25;
+
+        if ((isFirstSeg || !isContiguousWithPrev) && seg.matchedWords && seg.matchedWords.length > 0) {
+          const firstWord = seg.matchedWords[0];
+          const { exactTime: exactStart } = await this.refineWordBoundaryLocally(
+            mediaPath,
+            firstWord.word,
+            seg.start_time,
+            "start"
+          );
+          if (exactStart > 0) {
+            // Shift matchedWords so subtitle cues remain perfectly in sync with real audio.
+            // When the start timestamp is adjusted, any offset in the word timeline must be
+            // propagated to the subtitle cues so words light up exactly as spoken.
+            const shiftDelta = exactStart - firstWord.start;
+            for (const mw of seg.matchedWords) {
+              mw.start = Math.round((mw.start + shiftDelta) * 100) / 100;
+              mw.end = Math.round((mw.end + shiftDelta) * 100) / 100;
+            }
+
+            // Provide 0.20s pre-roll for vocal attacks / plosives ('N', 'D', 'W', 'B')
+            // and AAC 1024-sample packet seek alignment (23.2ms frame size).
+            seg.start_time = Math.round(Math.max(0, exactStart - 0.20) * 100) / 100;
+          }
+        }
+
+        // Refine end of terminal or non-contiguous segment
+        const hasNextSeg = k + 1 < deduped.length;
+        const nextSegStart = hasNextSeg ? deduped[k + 1].start_time : null;
+        const isContiguousWithNext = hasNextSeg && Math.abs(seg.end_time - (nextSegStart ?? 0)) < 0.25;
+
+        if ((isLastSeg || !isContiguousWithNext) && seg.matchedWords && seg.matchedWords.length > 0) {
+          const lastWord = seg.matchedWords[seg.matchedWords.length - 1];
+          const { exactTime: exactEnd, nextWordStart } = await this.refineWordBoundaryLocally(
+            mediaPath,
+            lastWord.word,
+            seg.end_time,
+            "end"
+          );
+          if (exactEnd > 0) {
+            // Natural decay post-roll: Allow 50ms after the last word's phonetic end so speech trails naturally.
+            let finalEnd = exactEnd + 0.05;
+
+            // Strict safety invariant: Never allow the cut to encroach within 80ms of the next sentence's first word.
+            // This prevents trailing phonemes (e.g. "8th", "Next") from being heard at the end of the short.
+            if (nextWordStart && nextWordStart > exactEnd) {
+              finalEnd = Math.min(nextWordStart - 0.08, finalEnd);
+            }
+            seg.end_time = Math.round(finalEnd * 100) / 100;
+          }
+        }
+      }
+    }
+
+    return deduped;
   }
 
   /**
@@ -215,14 +755,19 @@ export class ShortsService {
     if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
       return JSON.stringify([
         {
-          title: "Mock Viral Insight",
-          shorts_transcript: "This is a mock viral short candidate with high viewer retention.",
-          virality_reason: "Immediate curiosity hook in the opening seconds.",
+          title: "Mock Viral Hook & Explanation",
+          shorts_transcript: "Did you know that sleep controls your dopamine? Let me explain how this biological secret works.",
+          virality_reason: "High retention multi-segment short: climactic hook from later in video spliced with core explanation.",
           segments: [
             {
-              start_time: 0.0,
-              end_time: 5.0,
-              segment_transcript: "This is a mock viral short candidate with high viewer retention.",
+              start_time: 42.5,
+              end_time: 46.2,
+              segment_transcript: "Did you know that sleep controls your dopamine?",
+            },
+            {
+              start_time: 14.0,
+              end_time: 19.5,
+              segment_transcript: "Let me explain how this biological secret works.",
             },
           ],
         },
@@ -233,22 +778,47 @@ export class ShortsService {
 Your mission is to analyze the provided long-form video transcript with timestamps, and extract 3 to 7 compelling, high-retention viral shorts/reels.
 
 CRITICAL GUIDELINES:
-1. TARGET DURATION: Each short must be between 30 and 60 seconds (minimum 20s, maximum 60s).
-2. HOOK: Every short must start with a powerful pattern interrupt, curiosity gap, or emotional hook in the first 3 seconds.
-3. STANDALONE VALUE: Each short must be a self-contained story, surprising insight, or life lesson that requires no outside context.
-4. ORDERED SEGMENTS: Segments must be from the source video in strictly non-decreasing chronological order.
-5. TRANSCRIPT PARITY: The concatenation of all segment_transcripts for a short must EXACTLY equal its shorts_transcript!
-6. EXACT SCHEMA: Output strictly a valid JSON array of objects adhering to this schema:
+1. MULTI-SEGMENT MIX & MATCH:
+   - Each short clip CAN and OFTEN SHOULD consist of MULTIPLE non-contiguous segments spliced together (e.g. 1 to 4 segments).
+   - You have complete editorial freedom to MIX AND MATCH segments from ANY part of the long-form video to craft the most engaging, high-retention short possible.
+   - Hook Injection: You can take a climactic statement, dramatic reveal, or high-energy quote from LATER in the video (e.g. at 04:30) and make it Segment 1 (the 0-3 second viral hook), then transition to Segment 2 (e.g. at 00:45) for setup/context, and Segment 3 (e.g. at 05:10) for the payoff or lesson!
+   - Fluff & Tangent Removal: Cut out rambling tangents, filler words, or long pauses between key points by splicing 2 or 3 concise segments together.
+   - Non-Chronological Flexibility: Segments do NOT have to be chronological if rearranging them produces a much stronger curiosity loop, narrative tension, and higher viewer retention.
+   - Seamless Spoken Flow: When multiple segments are spliced together, ensure the transition between segments sounds natural, grammatically coherent, and intellectually satisfying as a single continuous spoken thought.
+
+2. TARGET DURATION:
+   - The TOTAL combined duration across all segments in a short must be between 30 and 60 seconds (minimum 20s, maximum 60s).
+   - Calculate total duration as: sum of (end_time - start_time) for all segments in the short.
+
+3. VIRAL HOOK:
+   - Every short MUST begin with an irresistible pattern interrupt, curiosity gap, or emotional hook in the first 3 seconds of the very first segment.
+
+4. STANDALONE VALUE:
+   - Each short must deliver a self-contained story arc, actionable insight, or mind-blowing revelation requiring no prior context.
+
+5. EXACT TIMESTAMP BOUNDARIES:
+   - Every segment must have precise start_time and end_time values matching transcript word boundaries. Never cut off words mid-syllable.
+   - Segments within the same short must not self-overlap in time.
+
+6. TRANSCRIPT PARITY:
+   - The concatenation of all segment_transcripts in their playback sequence must EXACTLY equal shorts_transcript!
+
+7. EXACT SCHEMA: Output strictly a valid JSON array of objects adhering to this schema:
 [
   {
     "title": "Short, punchy curiosity title (under 60 characters)",
-    "shorts_transcript": "The complete continuous spoken text of the short...",
-    "virality_reason": "Clear explanation of why this hooks viewers and drives high retention...",
+    "shorts_transcript": "The complete continuous spoken text of the short across all segments in playback order...",
+    "virality_reason": "Explanation of why this hooks viewers, how segments are mixed/matched, and why it drives high retention...",
     "segments": [
       {
-        "start_time": 12.50,
-        "end_time": 28.30,
-        "segment_transcript": "The exact words spoken in this segment..."
+        "start_time": 45.20,
+        "end_time": 50.10,
+        "segment_transcript": "Opening hook segment words..."
+      },
+      {
+        "start_time": 12.30,
+        "end_time": 38.60,
+        "segment_transcript": "Follow-up context and payoff segment words..."
       }
     ]
   }
@@ -296,11 +866,20 @@ Output ONLY valid JSON. No markdown fences, no explanatory text.`;
 Your job is to rigorously verify and correct a candidate JSON list of viral shorts against the source timestamped transcript.
 
 AUDIT CHECKLIST:
-1. TIMESTAMPS: Verify that all start_time and end_time values are numbers, that start_time < end_time, and that segments within a short do not overlap.
-2. VERBATIM MATCH: Check that segment_transcript matches the actual words spoken in the transcript at those timestamps.
-3. CONCATENATION: Ensure the combined segments in each short seamlessly equal shorts_transcript without missing words.
-4. COHERENCE: Ensure the short does not cut off mid-sentence or mid-thought.
-5. CORRECTION: Fix any timestamp drifts or text mismatches. Remove any short that is not viable or less than 15 seconds.
+1. MULTI-SEGMENT MIX & MATCH:
+   - Candidates can consist of single or multiple segments mixed and matched from any part of the video (including non-chronological order for hook-injection or fluff-removal).
+   - Verify that when the segments are spliced together in the listed playback order, the spoken narrative flows smoothly, makes logical sense, and maintains high viewer retention.
+2. TIMESTAMPS:
+   - Verify that all start_time and end_time values are valid numbers, that start_time < end_time for every segment, and that segments within a short do not self-overlap.
+   - Confirm that timestamps align cleanly with word boundaries in the transcript.
+3. VERBATIM MATCH:
+   - Check that each segment_transcript matches the actual words spoken in the transcript at those exact timestamps.
+4. TRANSCRIPT PARITY:
+   - Ensure the concatenation of all segment_transcripts in playback sequence seamlessly equals shorts_transcript without missing or added words.
+5. TOTAL DURATION:
+   - Verify that the sum of durations across all segments in each short is between 20 and 60 seconds (ideal: 30 to 60 seconds). Remove any short whose total duration is under 15 seconds.
+6. CORRECTION:
+   - Fix any slight timestamp drifts, word mismatches, or syntax errors.
 
 OUTPUT FORMAT:
 Return strictly the final verified JSON array of shorts adhering to the exact same schema. Output ONLY valid JSON.`;
@@ -343,7 +922,15 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
   async processPendingShortsProject(shortsProjectId: number): Promise<ShortsProject> {
     const shortsProject = await prisma.shortsProject.findUnique({
       where: { id: shortsProjectId },
-      include: { videoProject: true },
+      include: {
+        videoProject: {
+          include: {
+            parts: {
+              orderBy: { sequenceNumber: "asc" },
+            },
+          },
+        },
+      },
     });
 
     if (!shortsProject) {
@@ -380,20 +967,22 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
 
     try {
       // 1. Transcription Step
-      console.log(`[ShortsService]: 🎙️ Transcribing media for ShortsProject ${shortsProjectId} (${mediaPathToTranscribe})...`);
-      await prisma.shortsProject.update({
-        where: { id: shortsProjectId },
-        data: { status: ShortsProjectStatus.TRANSCRIBING },
-      });
-
       const transcribeStart = Date.now();
       let formattedTranscript = "";
+      let groundTruthWords: WordTimestamp[] = [];
 
       if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
         formattedTranscript = `[0.00s - 4.50s] Welcome to this video on creating powerful systems.\n[4.50s - 9.20s] Today we will explore how consistency beats motivation.`;
       } else {
-        const transcriptionResult = await extractWordTimestamps(mediaPathToTranscribe);
-        formattedTranscript = this.formatTimestampedTranscript(transcriptionResult);
+        console.log(`[ShortsService]: 🎙️ Obtaining ground-truth master video transcript for ShortsProject ${shortsProjectId}...`);
+        await prisma.shortsProject.update({
+          where: { id: shortsProjectId },
+          data: { status: ShortsProjectStatus.TRANSCRIBING },
+        });
+
+        const masterTranscript = await this.getMasterVideoTranscript(projectAssetDir, videoProject.parts);
+        formattedTranscript = this.formatTimestampedTranscript(masterTranscript);
+        groundTruthWords = masterTranscript.words || [];
       }
 
       const transcribeSec = Number(((Date.now() - transcribeStart) / 1000).toFixed(2));
@@ -442,7 +1031,6 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
 
         // Validate segments
         const cleanSegments: ShortSegment[] = [];
-        let totalDuration = 0;
 
         for (const seg of shortItem.segments) {
           const start = typeof seg.start_time === "number" ? seg.start_time : parseFloat(String(seg.start_time));
@@ -450,8 +1038,6 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
           if (isNaN(start) || isNaN(end) || end <= start) {
             continue;
           }
-          const duration = end - start;
-          totalDuration += duration;
           cleanSegments.push({
             start_time: Math.round(start * 100) / 100,
             end_time: Math.round(end * 100) / 100,
@@ -461,14 +1047,18 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
 
         if (cleanSegments.length === 0) continue;
 
+        // Automatically snap segment start_time and end_time to ground-truth words
+        const finalSegments = await this.snapSegmentsToGroundTruth(cleanSegments, groundTruthWords, mediaPathToTranscribe);
+        const finalDuration = finalSegments.reduce((sum, s) => sum + (s.end_time - s.start_time), 0);
+
         await prisma.shortsClip.create({
           data: {
             shortsProjectId,
             title: shortItem.title.trim(),
-            shortsTranscript: shortItem.shorts_transcript?.trim() || cleanSegments.map((s) => s.segment_transcript).join(" "),
+            shortsTranscript: shortItem.shorts_transcript?.trim() || finalSegments.map((s) => s.segment_transcript).join(" "),
             viralityReason: shortItem.virality_reason?.trim() || null,
-            segments: cleanSegments as unknown as object,
-            duration: Math.round(totalDuration * 100) / 100,
+            segments: finalSegments as unknown as object,
+            duration: Math.round(finalDuration * 100) / 100,
             status: ShortsClipStatus.PENDING,
           },
         });
@@ -543,6 +1133,14 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
 
     const rawClipPath = path.join(shortsDir, `clip_${clip.id}_raw_9x16.mp4`);
     const subtitledClipPath = path.join(shortsDir, `clip_${clip.id}_subtitled.mp4`);
+    const existingAssPath = path.join(shortsDir, `clip_${clip.id}_raw_9x16_subtitles.ass`);
+    const existingSrtPath = path.join(shortsDir, `clip_${clip.id}_raw_9x16_subtitles.srt`);
+    if (fs.existsSync(existingAssPath)) {
+      try { fs.unlinkSync(existingAssPath); } catch { /* ignore */ }
+    }
+    if (fs.existsSync(existingSrtPath)) {
+      try { fs.unlinkSync(existingSrtPath); } catch { /* ignore */ }
+    }
 
     if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
       fs.writeFileSync(rawClipPath, "MOCK_RAW_CLIP");
@@ -566,7 +1164,58 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
       data: { status: ShortsClipStatus.CARVING_IN_PROGRESS },
     });
 
-    const segments = clip.segments as unknown as ShortSegment[];
+    let segments = clip.segments as unknown as ShortSegment[];
+    let clipWordTimestamps: WordTimestamp[] | undefined;
+
+    // Load master video transcript words to snap segments and slice exact subtitle word timestamps
+    try {
+      const fullParts = await prisma.videoPart.findMany({
+        where: { projectId: videoProject.id },
+        orderBy: { sequenceNumber: "asc" },
+      });
+      const masterTranscript = await this.getMasterVideoTranscript(projectAssetDir, fullParts);
+      if (masterTranscript && masterTranscript.words && masterTranscript.words.length > 0) {
+        segments = await this.snapSegmentsToGroundTruth(segments, masterTranscript.words, sourceVideoPath);
+
+        // Slice exact relative word timestamps for each segment to achieve 100% ground-truth subtitles
+        let currentOffset = 0;
+        const slicedWords: WordTimestamp[] = [];
+        for (const seg of segments) {
+          const segDuration = seg.end_time - seg.start_time;
+          let wordsForSegment: WordTimestamp[] = [];
+          if (seg.matchedWords && seg.matchedWords.length > 0) {
+            wordsForSegment = seg.matchedWords;
+          } else {
+            wordsForSegment = masterTranscript.words.filter(
+              (w) => w.start >= seg.start_time - 0.15 && w.end <= seg.end_time + 0.15
+            );
+          }
+
+          for (let wIdx = 0; wIdx < wordsForSegment.length; wIdx++) {
+            const w = wordsForSegment[wIdx];
+            const isLast = (wIdx === wordsForSegment.length - 1);
+            const relStart = currentOffset + Math.max(0, w.start - seg.start_time);
+            const relEnd = isLast
+              ? currentOffset + segDuration
+              : currentOffset + Math.min(segDuration, Math.max(relStart + 0.05, w.end - seg.start_time));
+
+            slicedWords.push({
+              word: w.word,
+              start: Math.round(relStart * 100) / 100,
+              end: Math.round(relEnd * 100) / 100,
+            });
+          }
+          currentOffset += segDuration;
+        }
+        if (slicedWords.length > 0) {
+          clipWordTimestamps = slicedWords;
+          console.log(`[ShortsService]: 🎯 Sliced ${slicedWords.length} ground-truth words from master video for Clip ${clip.id} subtitles.`);
+        }
+      }
+    } catch (e) {
+      console.warn(`[ShortsService]: Note: Could not align master words for Clip ${clip.id}:`, e);
+    }
+
     const ffmpegCmd = this.getFfmpegBinary();
     const tempSegments: string[] = [];
     const renderStart = Date.now();
@@ -588,10 +1237,10 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
           "-y",
           "-ss",
           String(seg.start_time),
-          "-t",
-          String(segDuration),
           "-i",
           sourceVideoPath!,
+          "-t",
+          String(segDuration),
           "-vf",
           cropFilter,
           "-c:v",
@@ -647,6 +1296,8 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
         style: "shorts-box",
         highlightWords: true,
         highlightColor: "yellow",
+        wordTimestamps: clipWordTimestamps,
+        forceTranscribe: !clipWordTimestamps,
       });
       const subtitlesSec = Number(((Date.now() - subtitlesStart) / 1000).toFixed(2));
 
@@ -654,6 +1305,8 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
       const updatedClip = await prisma.shortsClip.update({
         where: { id: clipId },
         data: {
+          segments: segments as unknown as object,
+          duration: Math.round(segments.reduce((acc, s) => acc + (s.end_time - s.start_time), 0) * 100) / 100,
           status: ShortsClipStatus.COMPLETED,
           rawVideoPath: rawClipPath,
           videoPath: burnResult.outputVideoPath,

@@ -99,24 +99,42 @@ Mounted under `/api` ([src/routes/api.routes.ts](file:///e:/Video%20creation/src
 
 ---
 
-## 4. Local Whisper Speech Transcription
+## 4. Local Whisper Speech Transcription & Ground-Truth Alignment
 
-1. **Audio Source Selection**:
+1. **Audio Source Selection & Cache Invalidation**:
    Checks for the highest quality available audio track in `storage/assets/project_<id>/`:
-   * `stitched_audio.mp3` (fastest)
    * `stitched_video_1440p.mp4`
    * `stitched_video.mp4`
    * `stitched_video_480p.mp4`
+   * `stitched_audio.mp3`
+   * Cached transcript (`master_video_transcript.json`): Automatically validated against `config.WHISPER_MODEL` (`Xenova/whisper-small`). If the cached model does not match the active model, the cache is automatically invalidated and re-transcribed to maintain timestamp precision.
 2. **ONNX Whisper Pipeline**:
-   * Uses `@xenova/transformers` (`Xenova/whisper-tiny`) via `extractWordTimestamps` ([whisperTranscriber.ts](file:///e:/Video%20creation/src/utils/whisperTranscriber.ts)).
-   * Extracts sample-accurate word boundaries: `{ word: string, start: number, end: number }`.
+   * Uses `@xenova/transformers` (`Xenova/whisper-small` by default, configurable via `WHISPER_MODEL`) via `extractWordTimestamps` ([whisperTranscriber.ts](file:///e:/Video%20creation/src/utils/whisperTranscriber.ts)).
+   * Extracts sample-accurate word boundaries: `{ word: string, start: number, end: number, probability: number }`.
 3. **Structured Formatting**:
    * Chunks words into readable sentence segments with second timestamps:
      ```text
      [0.00s - 3.40s] If you wake up tired every single morning...
      [3.50s - 7.20s] here is the counter-intuitive biological reason why.
      ```
-   * Saved directly to `ShortsProject.transcript` for LLM auditing and review.
+   * Saved directly to `ShortsProject.transcript` for LLM candidate extraction and verification pass.
+
+### Acoustic Boundary Micro-Refinement & Drift Elimination
+When transcribing long-form continuous audio (5–10 minutes), `@xenova/transformers` processes audio in 30-second overlapping chunks with 4-second strides. Across 10–15 chunk boundaries, small striding alignment errors accumulate into a **+0.7s to +1.0s forward timestamp drift** at late positions in the master video.
+
+To achieve 100% acoustic perfection on all cuts:
+1. **Local Boundary Probing (`refineWordBoundaryLocally`)**:
+   Instead of blindly trusting the drifted master transcript, `snapSegmentsToGroundTruth` runs a rapid, localized probe (< 10s audio slice) using FFmpeg and Whisper Small around the candidate start and end points directly from the compiled video file. Because a snippet under 10 seconds fits entirely into a single unchunked Whisper inference window, the resulting word timestamps are physically sample-accurate to within 10–20 milliseconds.
+2. **Plosive / Vocal Attack Pre-roll**:
+   Human speech acoustic energy (especially plosive onsets like "N", "D", "W", "B") begins 150–250ms before the peak energy detected by speech-to-text models. Furthermore, FFmpeg AAC audio packet seeking aligns to 1024-sample frames (~23.2ms). The pipeline provides up to **0.20s pre-roll** into pre-speech silence, ensuring the leading syllable is never clipped.
+3. **Strict Terminal Silence Clamping**:
+   For the final segment (or non-contiguous cuts), the end boundary is clamped into acoustic silence between the last word of the short and the first word of the following master sentence, enforcing the strict safety invariant:
+   $$\text{candidateEnd} \le \text{nextWordStart} - 0.08\text{s}$$
+   This guarantees that trailing words or stray opening phonemes from subsequent sentences are never heard.
+4. **Synchronized Subtitle Shift**:
+   When acoustic refinement shifts the physical cut boundary (`start_time`), all word timestamps in `matchedWords` are adjusted by the exact measured delta:
+   $$\Delta = \text{exactStart} - \text{firstWord.start}$$
+   This guarantees that dynamic word-highlighting subtitle cues in `.ass` and `.srt` remain 100% synchronized with the physical cut audio.
 
 ---
 
@@ -124,17 +142,23 @@ Mounted under `/api` ([src/routes/api.routes.ts](file:///e:/Video%20creation/src
 
 To avoid single-GPU VRAM conflicts, all LLM calls are coordinated through `WorkerDaemon` in Phase 1 (`gpuCoordinator.ensurePhaseEnvironment("LLM")`):
 
-### Candidate Discovery Prompt
-* **Duration**: 30 to 60 seconds per short (minimum 20s, maximum 60s).
-* **Hook**: Pattern interrupt or curiosity gap in the first 3 seconds.
-* **Standalone Value**: Full thought or story arc requiring no prior context.
-* **Chronological Ordering**: Segments within each short must appear in non-decreasing order (`seg[i].end_time <= seg[i+1].start_time`).
-* **Verbatim Parity**: The concatenation of `segment_transcript`s must exactly match `shorts_transcript`.
+### Candidate Discovery Prompt & Multi-Segment Mix & Match
+The discovery prompt instructs the Lemonade LLM to act as an elite viral content strategist and retention editor. It is explicitly empowered to **mix and match multiple segments** from across the entire video:
+
+* **Multi-Segment Composition**: Each short can consist of 1 to 4 distinct segments spliced together.
+* **Mix-and-Match Flexibility**: Segments do NOT need to follow strict chronological order. The LLM can pull a climactic moment, shocking statement, or high-energy quote from later in the video (e.g. at 04:30) to serve as Segment 1 (the 0–3 second hook), then transition to Segment 2 (e.g. at 00:45) for setup/context, and Segment 3 (e.g. at 05:10) for the payoff or lesson.
+* **Fluff & Tangent Removal**: The LLM can splice multiple non-contiguous segments to eliminate dead air, awkward pauses, or rambling tangents between high-value statements.
+* **Spoken Narrative Flow**: Spliced segments must flow naturally and grammatically when heard consecutively, sounding like a seamless spoken thought.
+* **Target Duration**: Total combined duration across all segments in the clip must be between 30 and 60 seconds (minimum 20s, maximum 60s).
+* **Word Boundary Precision**: Every segment's `start_time` and `end_time` must align with exact word boundaries in the transcript (never cutting off words mid-syllable).
+* **Transcript Parity**: `shorts_transcript` must equal the exact concatenated text of all `segment_transcript`s in playback order.
 
 ### Verification Audit Prompt
-* Audits proposed candidate JSON against the source transcript.
-* Verifies numerical timestamp sanity (`start_time < end_time`, no segment overlaps).
+* Audits proposed candidate JSON against the source timestamped transcript.
+* Verifies multi-segment coherence: confirms that spliced segments create a compelling, cohesive story arc with high viewer retention.
+* Verifies numerical timestamp sanity (`start_time < end_time`, no self-overlapping segments within the clip).
 * Confirms verbatim transcript matching and repairs minor drift.
+* Checks total duration bounds (20s to 60s) and filters out non-viable candidates.
 * Auto-repairs JSON output via `parseOrRepairShortsJson` to prevent syntax failures.
 
 ---

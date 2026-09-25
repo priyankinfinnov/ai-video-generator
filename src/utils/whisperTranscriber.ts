@@ -59,21 +59,26 @@ export function formatWordTimestamps(wordTimestampsJson: string): string {
 export const formatWordTimestampsPerSecond = formatWordTimestamps;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-let transcriberPipelinePromise: Promise<any> | null = null;
+const transcriberPipelines = new Map<string, Promise<any>>();
 
 /**
- * Lazy loads and caches the native Node.js Whisper ASR pipeline instance (@xenova/transformers).
+ * Lazy loads and caches native Node.js Whisper ASR pipeline instances (@xenova/transformers).
+ * Defaults to `Xenova/whisper-small` for significantly superior acoustic word-boundary precision
+ * over whisper-tiny/base, while running efficiently via ONNX Runtime CPU.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function getTranscriberPipeline(modelName: string = "Xenova/whisper-tiny"): Promise<any> {
-  if (!transcriberPipelinePromise) {
-    console.log(`[whisperTranscriber] Initializing native Node.js Whisper pipeline (${modelName})...`);
-    transcriberPipelinePromise = (async () => {
+export async function getTranscriberPipeline(modelName?: string): Promise<any> {
+  const resolvedModel = modelName || config.WHISPER_MODEL || "Xenova/whisper-small";
+  let pipelinePromise = transcriberPipelines.get(resolvedModel);
+  if (!pipelinePromise) {
+    console.log(`[whisperTranscriber] Initializing native Node.js Whisper pipeline (${resolvedModel})...`);
+    pipelinePromise = (async () => {
       const transformers = await (eval('import("@xenova/transformers")') as Promise<typeof import("@xenova/transformers")>);
-      return transformers.pipeline("automatic-speech-recognition", modelName);
+      return transformers.pipeline("automatic-speech-recognition", resolvedModel);
     })();
+    transcriberPipelines.set(resolvedModel, pipelinePromise);
   }
-  return await transcriberPipelinePromise;
+  return await pipelinePromise;
 }
 
 /**
@@ -122,7 +127,7 @@ export async function extractWordTimestamps(
     throw new Error(`Audio file does not exist at path: ${audioFilePath}`);
   }
 
-  const modelName = options?.modelName || "Xenova/whisper-tiny";
+  const modelName = options?.modelName || config.WHISPER_MODEL || "Xenova/whisper-small";
   const tempWavPath = path.join(
     path.dirname(audioFilePath),
     `temp_whisper_${Date.now()}_${path.basename(audioFilePath, path.extname(audioFilePath))}.wav`
@@ -134,13 +139,14 @@ export async function extractWordTimestamps(
 
     // Step 2: Read audio as Float32 array
     const audioData = readWavAudioAsFloat32(tempWavPath);
+    const audioDurationSec = Math.round((audioData.length / 16000) * 100) / 100;
 
     // Step 3: Run native ONNX Whisper ASR pipeline with word-level timestamps and chunking for long audio
     const transcriber = await getTranscriberPipeline(modelName);
     const output = (await transcriber(audioData as unknown as Float32Array, {
       return_timestamps: "word",
       chunk_length_s: options?.chunkLengthS ?? 30,
-      stride_length_s: options?.strideLengthS ?? 0,
+      stride_length_s: options?.strideLengthS ?? 4,
     })) as { text?: string; chunks?: Array<{ text?: string; timestamp?: [number, number] }> };
 
     const rawWords: WordTimestamp[] = [];
@@ -155,12 +161,12 @@ export async function extractWordTimestamps(
 
       if (Array.isArray(chunk.timestamp)) {
         if (typeof chunk.timestamp[0] === "number") {
-          start = Math.max(0, chunk.timestamp[0]);
+          start = Math.max(0, Math.min(chunk.timestamp[0], audioDurationSec));
         }
         if (typeof chunk.timestamp[1] === "number") {
-          end = Math.max(start, chunk.timestamp[1]);
+          end = Math.max(start, Math.min(chunk.timestamp[1], audioDurationSec));
         } else {
-          end = start + 0.2;
+          end = Math.min(start + 0.2, audioDurationSec);
         }
       }
 
@@ -188,8 +194,8 @@ export async function extractWordTimestamps(
         continue;
       }
 
-      const wordStart = Math.max(lastStart, w.start);
-      const wordEnd = Math.max(wordStart + 0.05, w.end);
+      const wordStart = Math.min(Math.max(lastStart, w.start), audioDurationSec);
+      const wordEnd = Math.min(Math.max(wordStart + 0.05, w.end), audioDurationSec);
       words.push({
         word: text,
         start: Math.round(wordStart * 100) / 100,

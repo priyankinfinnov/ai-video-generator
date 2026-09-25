@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { getAudioDurationInSeconds } from "./audioDuration";
+import { getAudioDurationInSeconds, getExactAudioDurationInSeconds } from "./audioDuration";
 
 describe("getAudioDurationInSeconds", () => {
   const tempDir = path.join(__dirname, "../../scratch_test_audio");
@@ -28,5 +28,12 @@ describe("getAudioDurationInSeconds", () => {
     fs.writeFileSync(filePath, "dummy content");
     const duration = await getAudioDurationInSeconds(filePath);
     expect(duration).toBe(5);
+  });
+
+  it("should calculate exact float duration via getExactAudioDurationInSeconds", async () => {
+    const filePath = path.join(tempDir, "sample_exact.txt");
+    fs.writeFileSync(filePath, "dummy content");
+    const duration = await getExactAudioDurationInSeconds(filePath);
+    expect(duration).toBe(5.0);
   });
 });

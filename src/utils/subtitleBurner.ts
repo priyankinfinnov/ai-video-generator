@@ -51,12 +51,14 @@ export interface BurnSubtitlesOptions {
   highlightColor?: string;
   /** Force Whisper re-transcription even if a local subtitle file exists. */
   forceTranscribe?: boolean;
-  /** Whisper model name to use if auto-transcribing. Defaults to "Xenova/whisper-tiny". */
+  /** Whisper model name to use if auto-transcribing. Defaults to config.WHISPER_MODEL or "Xenova/whisper-small". */
   whisperModelName?: string;
   /** Maximum words per subtitle cue when auto-generating subtitles. Defaults to 7 (or 4 for 9:16). */
   maxWordsPerCue?: number;
   /** Maximum duration in seconds per subtitle cue. Defaults to 3.5 (or 2.2 for 9:16). */
   maxDurationPerCue?: number;
+  /** Optional pre-computed word-level timestamps to bypass Whisper transcription. */
+  wordTimestamps?: WordTimestamp[];
   /** Constant Rate Factor (CRF) for video encoding quality (0-51). Lower is higher quality. Defaults to 18 (visually lossless high quality). */
   crf?: number;
 }
@@ -623,23 +625,31 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
     isAssSubtitles = finalSubtitlesPath.endsWith(".ass");
   }
 
-  // If still no subtitles, auto-transcribe using Whisper
+  // If still no subtitles, use pre-computed wordTimestamps or auto-transcribe using Whisper
   if (!finalSubtitlesPath || !fs.existsSync(finalSubtitlesPath)) {
-    console.log(`[SubtitleBurner]: No subtitle file provided. Auto-transcribing audio with Whisper for: ${resolvedVideoPath}...`);
-    const transcription = await extractWordTimestamps(resolvedVideoPath, {
-      modelName: options.whisperModelName || "Xenova/whisper-tiny",
-    });
+    let wordsToUse: WordTimestamp[] = [];
+    if (options.wordTimestamps && options.wordTimestamps.length > 0) {
+      console.log(`[SubtitleBurner]: 🎯 Using ${options.wordTimestamps.length} pre-computed word timestamps for: ${resolvedVideoPath}`);
+      wordsToUse = options.wordTimestamps;
+    } else {
+      const modelToUse = options.whisperModelName || config.WHISPER_MODEL || "Xenova/whisper-small";
+      console.log(`[SubtitleBurner]: No subtitle file provided. Auto-transcribing audio with Whisper (${modelToUse}) for: ${resolvedVideoPath}...`);
+      const transcription = await extractWordTimestamps(resolvedVideoPath, {
+        modelName: modelToUse,
+      });
 
-    if (!transcription.words || transcription.words.length === 0) {
-      throw new Error(`Audio transcription yielded no words for video: ${resolvedVideoPath}`);
+      if (!transcription.words || transcription.words.length === 0) {
+        throw new Error(`Audio transcription yielded no words for video: ${resolvedVideoPath}`);
+      }
+      wordsToUse = transcription.words;
     }
 
     const isVertical = options.aspectRatio === "9:16" || (typeof options.style === "string" && options.style.startsWith("shorts-"));
     const effectiveMaxWords = options.maxWordsPerCue ?? (isVertical ? 4 : 7);
     const effectiveMaxDuration = options.maxDurationPerCue ?? (isVertical ? 2.2 : 3.5);
 
-    console.log(`[SubtitleBurner]: Transcribed ${transcription.words.length} words. Building sentence cues (maxWords: ${effectiveMaxWords}, maxDuration: ${effectiveMaxDuration}s)...`);
-    const sentenceChunks = groupWordsIntoSentenceChunks(transcription.words, {
+    console.log(`[SubtitleBurner]: Processing ${wordsToUse.length} words. Building sentence cues (maxWords: ${effectiveMaxWords}, maxDuration: ${effectiveMaxDuration}s)...`);
+    const sentenceChunks = groupWordsIntoSentenceChunks(wordsToUse, {
       maxWords: effectiveMaxWords,
       maxDuration: effectiveMaxDuration,
     });

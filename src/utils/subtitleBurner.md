@@ -18,7 +18,7 @@ If no subtitle file (`.srt` or `.ass`) is provided, it automatically transcribes
 3. **Dual Subtitle Export**:
    - Simultaneously writes both `.ass` (dynamic per-word highlighting) and standard `.srt` (clean sentence cues suitable for YouTube/Vimeo caption uploads).
 4. **Offline AI Audio Transcription**:
-   - Employs local Whisper ONNX inference (`Xenova/whisper-tiny` by default).
+   - Employs local Whisper ONNX inference (`Xenova/whisper-small` by default).
    - Audio is pre-converted to 16kHz mono WAV using `ffmpeg-static` (`-vn`), eliminating container delay offsets.
 5. **Zero Overlaps & Drift Elimination**:
    - Uses zero-stride Whisper chunking (`stride_length_s: 0`) and strictly monotonic dialogue event tracking, mathematically preventing double subtitles (stacked text) and timestamp drift on long videos.
@@ -87,7 +87,7 @@ Options:
   --max-duration <sec>      Max duration per cue in seconds (default: 3.5 for 16:9, 2.2 for 9:16).
   --font-size <number>      Override font size (default: 22 for SRT / 48 for ASS / 52 for 9:16).
   --font-name <name>        Override font family name (default: Arial).
-  --model <name>            Whisper model name for auto-transcription (default: "Xenova/whisper-tiny").
+  --model <name>            Whisper model name for auto-transcription (default: "Xenova/whisper-small").
   -h, --help                Show help and exit.
 ```
 
@@ -184,7 +184,7 @@ export interface BurnSubtitlesOptions {
   highlightWords?: boolean;               // Word-by-word dynamic highlighting (default: true)
   highlightColor?: string;                // Highlight color name or hex (default: "yellow")
   forceTranscribe?: boolean;              // Ignore existing subtitle files on disk
-  whisperModelName?: string;              // Whisper ONNX model (default: "Xenova/whisper-tiny")
+  whisperModelName?: string;              // Whisper ONNX model (default: "Xenova/whisper-small")
   maxWordsPerCue?: number;                // Maximum words per subtitle cue (default: 7 for 16:9, 4 for 9:16)
   maxDurationPerCue?: number;             // Maximum duration per subtitle cue (default: 3.5s for 16:9, 2.2s for 9:16)
   crf?: number;                           // Video encoding CRF (default: 18)

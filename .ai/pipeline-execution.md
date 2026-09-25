@@ -128,8 +128,8 @@ To prevent GPU VRAM contention on single-GPU hardware, `WorkerDaemon` delegates 
 * **Phase 2 (TTS)**:
   * Stops ComfyUI, FlashHead, and Upscaler containers, and unloads Lemonade models to free GPU VRAM.
   * Starts optimized `fish-speech-s2pro` Docker container (with `--compile` PyTorch JIT acceleration enabled) and polls HTTP health.
-  * Invokes TTS sequentially for pending audio parts (`aud_001.mp3`, `aud_002.mp3`) using `Persona.referenceAudioPath` for voice cloning.
-  * Transcribes generated audio via Whisper (`WhisperTranscriber`) to store exact `wordTimestamps` (formatted via `formatWordTimestamps`) and `audioDuration` on `VideoPart`.
+  * Transcribes generated audio via Whisper (`WhisperTranscriber`, model `Xenova/whisper-small`) to store exact `wordTimestamps` (formatted via `formatWordTimestamps`).
+  * Measures physical audio duration via `getExactAudioDurationInSeconds` with 2-decimal floating-point precision (`Math.round(rawDuration * 100) / 100`) to record `VideoPart.audioDuration`, permanently avoiding cumulative timeline drift across multi-part stitched media.
   * **Project Type Routing upon Audio Completion**:
     * `FULL_AI_GENERATED_VIDEO`: Status updated to `VIDEO_PLANNING_PENDING`.
     * `AUDIOBOOK`: Skips video planning directly to audio stitching and project completion.
