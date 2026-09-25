@@ -27,6 +27,22 @@ export interface ProposedShortItem {
   segments: ShortSegment[];
 }
 
+export interface FramingShotDecision {
+  start: number;
+  end: number;
+  mode: "CROP" | "BLUR_STACK" | "DOUBLE_SPLIT";
+  cropX?: number | null;
+  topCropW?: number | null;
+  topCropH?: number | null;
+  topCropX?: number | null;
+  topCropY?: number | null;
+  bottomCropW?: number | null;
+  bottomCropH?: number | null;
+  bottomCropX?: number | null;
+  bottomCropY?: number | null;
+  reason?: string;
+}
+
 export class ShortsService {
   /**
    * Resolves the path to the ffmpeg executable.
@@ -1087,6 +1103,80 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
   }
 
   /**
+   * Invokes scripts/smart_reframe.py to analyze video framing for a segment.
+   * Detects person positioning (off-center tracking) and wide text/screen (blur-stack).
+   * Gracefully falls back to 9:16 center crop on any error or timeout.
+   */
+  async analyzeSegmentFraming(
+    sourceVideoPath: string,
+    startTime: number,
+    endTime: number
+  ): Promise<FramingShotDecision[]> {
+    if (process.env.MOCK_AI === "true" || config.NODE_ENV === "test") {
+      return [
+        {
+          start: startTime,
+          end: endTime,
+          mode: "CROP",
+          cropX: null,
+          reason: "Mock test mode default",
+        },
+      ];
+    }
+
+    const scriptPath = path.resolve(process.cwd(), "scripts", "smart_reframe.py");
+    if (!fs.existsSync(scriptPath)) {
+      return [
+        {
+          start: startTime,
+          end: endTime,
+          mode: "CROP",
+          cropX: null,
+          reason: "smart_reframe.py not found, fallback to center crop",
+        },
+      ];
+    }
+
+    const pythonBin = process.platform === "win32" ? "python" : "python3";
+    const args = [
+      scriptPath,
+      "--video",
+      sourceVideoPath,
+      "--start",
+      String(startTime),
+      "--end",
+      String(endTime),
+      "--ffmpeg",
+      this.getFfmpegBinary(),
+    ];
+
+    try {
+      const { stdout } = await execFileAsync(pythonBin, args, {
+        timeout: 30000,
+      });
+      const parsed = JSON.parse(stdout.trim());
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as FramingShotDecision[];
+      }
+    } catch (err) {
+      console.warn(
+        `[ShortsService]: ⚠️ Smart reframing analysis failed or timed out for [${startTime}s - ${endTime}s]. Falling back to center crop:`,
+        (err as Error).message
+      );
+    }
+
+    return [
+      {
+        start: startTime,
+        end: endTime,
+        mode: "CROP",
+        cropX: null,
+        reason: "Fallback to center crop",
+      },
+    ];
+  }
+
+  /**
    * Carves out segments with 9:16 center-crop, stitches them together,
    * and burns 9:16 vertical subtitles.
    */
@@ -1221,45 +1311,90 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
     const renderStart = Date.now();
 
     try {
-      // 1. Carve each segment with 9:16 center-crop
+      // 1. Carve each segment with smart reframing (off-center person crop or blur-stack)
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i];
-        const segDuration = seg.end_time - seg.start_time;
-        const tempSegPath = path.join(shortsDir, `temp_seg_${clip.id}_${i}.mp4`);
-        tempSegments.push(tempSegPath);
+        const shotDecisions = await this.analyzeSegmentFraming(sourceVideoPath!, seg.start_time, seg.end_time);
 
-        // FFmpeg filter:
-        // 1. crop to 9:16 centered (ih*9/16 width, ih height, centered X offset, even dimensions guaranteed)
-        // 2. scale to 1080x1920 Full HD vertical with lanczos interpolation
-        const cropFilter = "crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos";
+        for (let sIdx = 0; sIdx < shotDecisions.length; sIdx++) {
+          const shot = shotDecisions[sIdx];
+          const shotDuration = Math.max(0.1, shot.end - shot.start);
+          const tempSegPath = path.join(shortsDir, `temp_seg_${clip.id}_${i}_${sIdx}.mp4`);
+          tempSegments.push(tempSegPath);
 
-        const args = [
-          "-y",
-          "-ss",
-          String(seg.start_time),
-          "-i",
-          sourceVideoPath!,
-          "-t",
-          String(segDuration),
-          "-vf",
-          cropFilter,
-          "-c:v",
-          "libx264",
-          "-preset",
-          "fast",
-          "-crf",
-          "18",
-          "-pix_fmt",
-          "yuv420p",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "192k",
-          tempSegPath,
-        ];
+          let filterString: string;
+          let isComplexFilter = false;
 
-        console.log(`[ShortsService]: Carving segment ${i + 1}/${segments.length} for Clip ${clip.id} (${seg.start_time}s -> ${seg.end_time}s)...`);
-        await execFileAsync(ffmpegCmd, args);
+          if (shot.mode === "DOUBLE_SPLIT") {
+            isComplexFilter = true;
+            // Section 1 (Top Half): PRESENTER only
+            // Section 2 (Bottom Half): CONTENT / SLIDE only (no duplication of presenter)
+            const topCropW = typeof shot.topCropW === "number" ? shot.topCropW : 1280;
+            const topCropH = typeof shot.topCropH === "number" ? shot.topCropH : 1138;
+            const topCropX = typeof shot.topCropX === "number" ? shot.topCropX : 1280;
+            const topCropY = typeof shot.topCropY === "number" ? shot.topCropY : 0;
+
+            const bottomCropW = typeof shot.bottomCropW === "number" ? shot.bottomCropW : 1280;
+            const bottomCropH = typeof shot.bottomCropH === "number" ? shot.bottomCropH : 1138;
+            const bottomCropX = typeof shot.bottomCropX === "number" ? shot.bottomCropX : 0;
+            const bottomCropY = typeof shot.bottomCropY === "number" ? shot.bottomCropY : 0;
+
+            filterString =
+              `[0:v]crop=${topCropW}:${topCropH}:${topCropX}:${topCropY},scale=1080:960:flags=lanczos[top];` +
+              `[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=decrease[bot_fg];` +
+              `[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,boxblur=20:5,eq=brightness=-0.15[bot_bg];` +
+              `[bot_bg][bot_fg]overlay=(W-w)/2:(H-h)/2[bottom];` +
+              `[top][bottom]vstack=inputs=2[outv]`;
+          } else if (shot.mode === "BLUR_STACK") {
+            // Fit 16:9 into 1080 width, blurred & darkened background, positioned slightly above center
+            filterString =
+              "split[v1][v2];" +
+              "[v1]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.15[bg];" +
+              "[v2]scale=1080:-2[fg];" +
+              "[bg][fg]overlay=(W-w)/2:(H-h)/2-100";
+          } else {
+            // Crop mode: use calculated cropX offset (even integer) or default center
+            const cropX = typeof shot.cropX === "number" ? shot.cropX : "2*trunc((iw-ow)/4)";
+            filterString = `crop='2*trunc(ih*9/32)':'ih':'${cropX}':0,scale=1080:1920:flags=lanczos`;
+          }
+
+          const args = [
+            "-y",
+            "-ss",
+            String(shot.start),
+            "-i",
+            sourceVideoPath!,
+            "-t",
+            String(shotDuration),
+          ];
+
+          if (isComplexFilter) {
+            args.push("-filter_complex", filterString, "-map", "[outv]", "-map", "0:a");
+          } else {
+            args.push("-vf", filterString);
+          }
+
+          args.push(
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            tempSegPath
+          );
+
+          console.log(
+            `[ShortsService]: Carving segment ${i + 1}/${segments.length} shot ${sIdx + 1}/${shotDecisions.length} for Clip ${clip.id} (${shot.start}s -> ${shot.end}s, mode: ${shot.mode}, reason: ${shot.reason ?? "N/A"})...`
+          );
+          await execFileAsync(ffmpegCmd, args);
+        }
       }
 
       // 2. Stitch carved segments into a single 9:16 video

@@ -176,16 +176,38 @@ In YUV420p video encoding, odd dimensions or odd crop offsets cause macroblock a
 * **Centering X-Offset**: $X_{offset} = 2 \times \lfloor \frac{iw - W_{crop}}{4} \rfloor$
 * **Y-Offset**: $0$
 
-### FFmpeg Filter Chain
+### Content-Aware Smart Reframing (`scripts/smart_reframe.py`)
+Rather than blindly center-cropping all frames, the pipeline executes content-aware analysis on CPU using OpenCV Zoo models:
+1. **Face & Person Tracking (`YuNet`) with 15% Bounding Box Padding**: Detects the speaker's horizontal position with sensitive confidence (0.40) to catch side-profiles, tilted, or moving faces. Estimates the subject's upper-body bounding box across the shot and applies **15% padding** to provide natural breathing room and prevent cramped crops. Includes boundary checks strictly clamping offsets within $[0, video\_w - crop\_w]$ to avoid exceeding the screen dimensions, and applies a **2% deadband** so centered subjects maintain broadcast stability without jitter.
+2. **True Two-Up Split Screen Layout (`DOUBLE_SPLIT`)**: When BOTH a presenter AND wide external slide/screen content are detected simultaneously on separate parts of the screen, splits into a true two-up vertical layout where **each section has its own unique content without duplication**:
+   * **Top section (1080x960)**: Crops tightly around the **PRESENTER only** (`topCropX`, `topCropY`, `topCropW`, `topCropH`) with 15% headroom padding.
+   * **Bottom section (1080x960)**: Crops the **EXTERNAL CONTENT / SLIDE only** (`bottomCropX`, `bottomCropY`, `bottomCropW`, `bottomCropH`) with subtle darkened blur backing to guarantee no speaker duplication.
+3. **Wide Screen / Slide Detection (`BLUR_STACK`)**: When wide text/diagrams span $>35\%$ of screen width across $\ge 2$ lines without a presenter on screen, triggers **Blurred Stack Mode** so full-screen graphics are never cut off.
+4. **Shot Boundary Reset**: Detects scene transitions (luminance delta > 0.26 or face position jumps > 18% width) and resets framing immediately at cuts without whip-panning.
+
+### Dynamic FFmpeg Filter Chains
+
+#### A. Smart / Centered Subject Crop (`mode: CROP`)
 ```bash
--vf "crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos"
+-vf "crop='2*trunc(ih*9/32)':'ih':'${cropX}':0,scale=1080:1920:flags=lanczos"
+```
+
+#### B. Double Split Screen (`mode: DOUBLE_SPLIT`)
+```bash
+-filter_complex "[0:v]crop=${topCropW}:${topCropH}:${topCropX}:${topCropY},scale=1080:960:flags=lanczos[top];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=decrease[bot_fg];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,boxblur=20:5,eq=brightness=-0.15[bot_bg];[bot_bg][bot_fg]overlay=(W-w)/2:(H-h)/2[bottom];[top][bottom]vstack=inputs=2[outv]" -map "[outv]" -map 0:a
+```
+
+#### C. Blurred Background Stack (`mode: BLUR_STACK`)
+```bash
+-vf "split[v1][v2];[v1]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5,eq=brightness=-0.15[bg];[v2]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2-100"
 ```
 
 1. **Resolution Transformations**:
-   * For **2560x1440** (1440p): Crops center $810 \times 1440$, then scales via Lanczos to standard Full HD vertical **1080x1920**.
-   * For **1920x1080** (1080p): Crops center $608 \times 1080$, then scales via Lanczos to **1080x1920**.
+   * For **2560x1440** (1440p): Crops center or target $810 \times 1440$, then scales via Lanczos to standard Full HD vertical **1080x1920**.
+   * For **1920x1080** (1080p): Crops center or target $608 \times 1080$, then scales via Lanczos to **1080x1920**.
 2. **Audio Sync**: Audio is copied or re-encoded to AAC 192kbps (`-c:a aac -b:a 192k`) with exact start (`-ss`) and duration (`-t`) bounds.
-3. **Multi-Segment Concatenation**: If a short consists of multiple non-contiguous segments, intermediate clips are concatenated via the FFmpeg concat demuxer (`-f concat -safe 0`).
+3. **Multi-Segment Concatenation**: If a short consists of multiple non-contiguous segments or sub-shots, intermediate clips are concatenated via the FFmpeg concat demuxer (`-f concat -safe 0`).
+
 
 ---
 

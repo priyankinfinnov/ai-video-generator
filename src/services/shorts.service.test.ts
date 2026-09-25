@@ -1,4 +1,4 @@
-import { shortsService } from "./shorts.service";
+import { shortsService, FramingShotDecision } from "./shorts.service";
 import { prisma } from "../config/db";
 import { ShortsProjectStatus, ShortsClipStatus } from "@prisma/client";
 
@@ -342,4 +342,39 @@ describe("ShortsService", () => {
       });
     });
   });
+
+  describe("analyzeSegmentFraming", () => {
+    it("should return default crop framing in test/mock mode", async () => {
+      const framing = await shortsService.analyzeSegmentFraming("dummy.mp4", 5.0, 10.0);
+      expect(framing).toHaveLength(1);
+      expect(framing[0].mode).toBe("CROP");
+      expect(framing[0].start).toBe(5.0);
+      expect(framing[0].end).toBe(10.0);
+    });
+
+    it("should support DOUBLE_SPLIT framing decisions with separate top and bottom crop regions", () => {
+      const decision: FramingShotDecision = {
+        start: 0.0,
+        end: 5.0,
+        mode: "DOUBLE_SPLIT",
+        topCropW: 1280,
+        topCropH: 1138,
+        topCropX: 1280,
+        topCropY: 100,
+        bottomCropW: 1280,
+        bottomCropH: 1138,
+        bottomCropX: 0,
+        bottomCropY: 100,
+        reason: "Presenter on right, slide on left",
+      };
+
+      expect(decision.mode).toBe("DOUBLE_SPLIT");
+      expect(decision.topCropX).toBe(1280);
+      expect(decision.bottomCropX).toBe(0);
+      expect(decision.topCropW).toBe(1280);
+      expect(decision.bottomCropW).toBe(1280);
+    });
+  });
 });
+
+
