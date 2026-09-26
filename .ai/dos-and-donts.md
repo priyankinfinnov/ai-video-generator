@@ -1,6 +1,7 @@
 # Coding Standards: Do's and Don'ts
 
 ## DO's
+- **DO** use **CodeGraph** (`codegraph_explore` MCP tool or CLI `codegraph explore` / `query` / `callers` / `impact`) as the first step when planning tasks, searching for code functions, understanding architecture, or tracing call hierarchies before modifying files.
 - **DO** write unit tests in `*.test.ts` alongside every new service, controller, utility, or worker.
 - **DO** pull all AI service URLs, API keys, and model identifiers (`LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, `IMAGEGEN_MODEL`, `COMFYUI_API_URL`) dynamically from `config` / environment variables (`src/config/env.ts`).
 - **DO** ensure all Prisma/SQL migrations and database schema updates are executed safely and non-destructively (`npx prisma db push` without wipe flags) so that existing database data is preserved without loss.
@@ -11,6 +12,7 @@
 - **DO** auto-recover stuck tasks: enforce timeout thresholds (>10 minutes) for background tasks stuck in progress states (`CARVING_IN_PROGRESS`, `BURNING_SUBTITLES_IN_PROGRESS`) and retry failed items with backoff cooldowns.
 
 ## DON'Ts
+- **DON'T** perform blind, token-expensive multi-file text grep and read loops across the codebase when CodeGraph can return precise AST symbol definitions and call paths in a single query.
 - **DON'T** introduce new npm dependencies without explicit user confirmation.
 - **DON'T** store secrets or hardcode configuration in code — always pull from environment variables (`config` in `src/config/env.ts`). Never hardcode values for `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, or `IMAGEGEN_MODEL`.
 - **DON'T** run destructive database migration or sync commands (such as `npx prisma db push --force-reset` or table drops) that result in data loss.

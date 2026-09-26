@@ -49,6 +49,7 @@ Thumbs.db
 # IDE/editor files
 .idea/
 .vscode/
+.codegraph/
 
 # Misc
 *.tgz

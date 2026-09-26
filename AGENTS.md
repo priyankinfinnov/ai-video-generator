@@ -34,6 +34,8 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 * **Performance Telemetry**: Hardware monitoring & log correlation suite (`scripts/performance/PERFORMANCE_MONITORING.md`)
 * **Frontend / Auth**: None (runs locally; database-driven workflow)
 
+* **Code Intelligence**: **CodeGraph** local SQLite AST knowledge graph (`@colbymchenry/codegraph`) with tree-sitter indexing (`.codegraph/`).
+
 ---
 
 ## Fast Verification Commands
@@ -41,11 +43,13 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 * Run TypeScript compilation check: `npx tsc --noEmit`
 * Run Prisma schema validation check: `npx prisma validate`
 * Run linting checks: `npm run lint`
+* Check CodeGraph index status: `codegraph status`
 
 ---
 
 ## Quick Rules & Guardrails
 
+* **Code Intelligence & Planning (CodeGraph Mandatory)**: Always utilize **CodeGraph** (`codegraph_explore` MCP tool or CLI `codegraph explore` / `codegraph query` / `codegraph callers` / `codegraph callees` / `codegraph impact`) as the primary tool whenever planning implementations, looking for code functions/classes/interfaces, surveying architecture, tracing call chains, or analyzing blast radius before edits. Do NOT fall back to blind grep/read loops across the repository when CodeGraph delivers exact, line-numbered AST symbol source and call paths in a single round-trip.
 * **Language**: TypeScript with `strict: true`. No `any` types allowed.
 * **Database Schema Updates**: Always run database sync/migration (`npx prisma db push` or `npx prisma migrate dev`) whenever `schema.prisma` or database structure is altered. Ensure all migrations and commands are strictly non-destructive (never execute `--force-reset` or data-wiping commands).
 * **Environment Variables & Configuration**: Always pull AI service endpoints, API keys, and model identifiers dynamically from environment variables (`config` in `src/config/env.ts`). Never hardcode configuration variables (`LLM_PROVIDER`, `LLM_API_URL`, `LLM_API_KEY`, `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_SIZE`, `IMAGEGEN_ASPECT_RATIO`, `IMAGEGEN_QUALITY`, `COMFYUI_API_URL`, `COMFYUI_FLASHHEAD_API_URL`, `PAUSE_LLM_GENERATION`, `PAUSE_AUDIO_GENERATION`, `PAUSE_VIDEO_GENERATION`). Voice cloning reference audio paths are configured per persona in database (`Persona.referenceAudioPath`), not global env variables.
