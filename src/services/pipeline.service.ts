@@ -3,7 +3,7 @@ import path from "path";
 import { config } from "../config/env";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType, ProjectType, ProjectLanguage } from "@prisma/client";
+import { VideoProject, VideoProjectStatus, VideoPart, VideoPartAsset, ScriptIterationLog, PartAssetStatus, AssetType, ProjectType, ProjectLanguage, Prisma } from "@prisma/client";
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 import { sanitizeTtsText } from "../utils/ttsSanitizer";
@@ -846,6 +846,239 @@ export class PipelineService {
     }
 
     return deleted;
+  }
+
+  /**
+   * Lists video parts with optional filtering by videoProjectId and teamId, with optional pagination.
+   */
+  async listVideoParts(
+    videoProjectId?: number,
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<VideoPart[] | PaginatedResponse<VideoPart>> {
+    if (videoProjectId !== undefined && teamId !== undefined) {
+      const vp = await prisma.videoProject.findFirst({
+        where: { id: videoProjectId, teamId },
+      });
+      if (!vp) {
+        throw new Error(`Video project with ID ${videoProjectId} not found in this team`);
+      }
+    }
+
+    const where: Prisma.VideoPartWhereInput = {};
+    if (teamId !== undefined) {
+      where.teamId = teamId;
+    }
+    if (videoProjectId !== undefined) {
+      where.projectId = videoProjectId;
+    }
+
+    if (!pagination) {
+      return await prisma.videoPart.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        include: { assets: true },
+        orderBy: { sequenceNumber: "asc" },
+      });
+    }
+
+    const [totalCount, parts] = await Promise.all([
+      prisma.videoPart.count({ where: Object.keys(where).length > 0 ? where : undefined }),
+      prisma.videoPart.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        skip: pagination.skip,
+        take: pagination.take,
+        include: { assets: true },
+        orderBy: { sequenceNumber: "asc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(parts, totalCount, pagination);
+  }
+
+  /**
+   * Retrieves a single VideoPart by ID, optionally scoped to a team.
+   */
+  async getVideoPart(id: number, teamId?: number): Promise<VideoPart | null> {
+    if (teamId !== undefined) {
+      return await prisma.videoPart.findFirst({
+        where: { id, teamId },
+        include: { assets: true },
+      });
+    }
+
+    return await prisma.videoPart.findUnique({
+      where: { id },
+      include: { assets: true },
+    });
+  }
+
+  /**
+   * Lists video part assets with optional filtering by videoProjectId, videoPartId, and teamId, with optional pagination.
+   */
+  async listVideoPartAssets(
+    videoProjectId?: number,
+    videoPartId?: number,
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<VideoPartAsset[] | PaginatedResponse<VideoPartAsset>> {
+    if (videoProjectId !== undefined && teamId !== undefined) {
+      const vp = await prisma.videoProject.findFirst({
+        where: { id: videoProjectId, teamId },
+      });
+      if (!vp) {
+        throw new Error(`Video project with ID ${videoProjectId} not found in this team`);
+      }
+    }
+
+    if (videoPartId !== undefined && teamId !== undefined) {
+      const part = await prisma.videoPart.findFirst({
+        where: { id: videoPartId, teamId },
+      });
+      if (!part) {
+        throw new Error(`Video part with ID ${videoPartId} not found in this team`);
+      }
+    }
+
+    const where: Prisma.VideoPartAssetWhereInput = {};
+    if (teamId !== undefined) {
+      where.teamId = teamId;
+    }
+    if (videoProjectId !== undefined) {
+      where.projectId = videoProjectId;
+    }
+    if (videoPartId !== undefined) {
+      where.videoPartId = videoPartId;
+    }
+
+    if (!pagination) {
+      return await prisma.videoPartAsset.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        include: {
+          videoPart: {
+            select: {
+              id: true,
+              sequenceNumber: true,
+              partText: true,
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      });
+    }
+
+    const [totalCount, assets] = await Promise.all([
+      prisma.videoPartAsset.count({ where: Object.keys(where).length > 0 ? where : undefined }),
+      prisma.videoPartAsset.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        skip: pagination.skip,
+        take: pagination.take,
+        include: {
+          videoPart: {
+            select: {
+              id: true,
+              sequenceNumber: true,
+              partText: true,
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(assets, totalCount, pagination);
+  }
+
+  /**
+   * Retrieves a single VideoPartAsset by ID, optionally scoped to a team.
+   */
+  async getVideoPartAsset(id: number, teamId?: number): Promise<VideoPartAsset | null> {
+    if (teamId !== undefined) {
+      return await prisma.videoPartAsset.findFirst({
+        where: { id, teamId },
+        include: {
+          videoPart: {
+            select: {
+              id: true,
+              sequenceNumber: true,
+              partText: true,
+            },
+          },
+        },
+      });
+    }
+
+    return await prisma.videoPartAsset.findUnique({
+      where: { id },
+      include: {
+        videoPart: {
+          select: {
+            id: true,
+            sequenceNumber: true,
+            partText: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Lists script iteration logs with optional filtering by videoProjectId and teamId, with optional pagination.
+   */
+  async listScriptIterationLogs(
+    videoProjectId?: number,
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<ScriptIterationLog[] | PaginatedResponse<ScriptIterationLog>> {
+    if (videoProjectId !== undefined && teamId !== undefined) {
+      const vp = await prisma.videoProject.findFirst({
+        where: { id: videoProjectId, teamId },
+      });
+      if (!vp) {
+        throw new Error(`Video project with ID ${videoProjectId} not found in this team`);
+      }
+    }
+
+    const where: Prisma.ScriptIterationLogWhereInput = {};
+    if (teamId !== undefined) {
+      where.teamId = teamId;
+    }
+    if (videoProjectId !== undefined) {
+      where.projectId = videoProjectId;
+    }
+
+    if (!pagination) {
+      return await prisma.scriptIterationLog.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        orderBy: { attemptNumber: "asc" },
+      });
+    }
+
+    const [totalCount, logs] = await Promise.all([
+      prisma.scriptIterationLog.count({ where: Object.keys(where).length > 0 ? where : undefined }),
+      prisma.scriptIterationLog.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: { attemptNumber: "asc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(logs, totalCount, pagination);
+  }
+
+  /**
+   * Retrieves a single ScriptIterationLog by ID, optionally scoped to a team.
+   */
+  async getScriptIterationLog(id: number, teamId?: number): Promise<ScriptIterationLog | null> {
+    if (teamId !== undefined) {
+      return await prisma.scriptIterationLog.findFirst({
+        where: { id, teamId },
+      });
+    }
+
+    return await prisma.scriptIterationLog.findUnique({
+      where: { id },
+    });
   }
 }
 

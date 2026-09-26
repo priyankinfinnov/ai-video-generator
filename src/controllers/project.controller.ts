@@ -218,6 +218,211 @@ export class ProjectController {
       });
     }
   }
+
+  async listVideoParts(req: Request, res: Response): Promise<void> {
+    try {
+      let videoProjectId: number | undefined = undefined;
+      const rawVideoProjectId = req.query.videoProjectId ?? req.query.projectId;
+      if (rawVideoProjectId !== undefined && rawVideoProjectId !== null && rawVideoProjectId !== "") {
+        const parsed = parseInt(String(rawVideoProjectId), 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          sendApiError(res, 400, "Invalid videoProjectId: must be a positive integer", { error: "Bad Request" });
+          return;
+        }
+        videoProjectId = parsed;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await pipelineService.listVideoParts(videoProjectId, teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
+    } catch (error) {
+      console.error("[ProjectController.listVideoParts error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to list video parts";
+      if (errorMessage.includes("not found")) {
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
+        return;
+      }
+      sendApiError(res, 500, "Failed to list video parts", { error: "Internal Server Error" });
+    }
+  }
+
+  async getVideoPart(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid video part ID", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const videoPart = await pipelineService.getVideoPart(id, teamId);
+      if (!videoPart) {
+        sendApiError(res, 404, "Video part not found", { error: "Not Found" });
+        return;
+      }
+
+      res.status(200).json({ videoPart });
+    } catch (error) {
+      console.error("[ProjectController.getVideoPart error]:", error);
+      sendApiError(res, 500, "Failed to retrieve video part details", { error: "Internal Server Error" });
+    }
+  }
+
+  async listVideoPartAssets(req: Request, res: Response): Promise<void> {
+    try {
+      let videoProjectId: number | undefined = undefined;
+      const rawVideoProjectId = req.query.videoProjectId ?? req.query.projectId;
+      if (rawVideoProjectId !== undefined && rawVideoProjectId !== null && rawVideoProjectId !== "") {
+        const parsed = parseInt(String(rawVideoProjectId), 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          sendApiError(res, 400, "Invalid videoProjectId: must be a positive integer", { error: "Bad Request" });
+          return;
+        }
+        videoProjectId = parsed;
+      }
+
+      let videoPartId: number | undefined = undefined;
+      if (req.query.videoPartId !== undefined && req.query.videoPartId !== null && req.query.videoPartId !== "") {
+        const parsed = parseInt(String(req.query.videoPartId), 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          sendApiError(res, 400, "Invalid videoPartId: must be a positive integer", { error: "Bad Request" });
+          return;
+        }
+        videoPartId = parsed;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await pipelineService.listVideoPartAssets(videoProjectId, videoPartId, teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
+    } catch (error) {
+      console.error("[ProjectController.listVideoPartAssets error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to list video part assets";
+      if (errorMessage.includes("not found")) {
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
+        return;
+      }
+      sendApiError(res, 500, "Failed to list video part assets", { error: "Internal Server Error" });
+    }
+  }
+
+  async getVideoPartAsset(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid video part asset ID", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const videoPartAsset = await pipelineService.getVideoPartAsset(id, teamId);
+      if (!videoPartAsset) {
+        sendApiError(res, 404, "Video part asset not found", { error: "Not Found" });
+        return;
+      }
+
+      res.status(200).json({ videoPartAsset });
+    } catch (error) {
+      console.error("[ProjectController.getVideoPartAsset error]:", error);
+      sendApiError(res, 500, "Failed to retrieve video part asset details", { error: "Internal Server Error" });
+    }
+  }
+
+  async listScriptIterationLogs(req: Request, res: Response): Promise<void> {
+    try {
+      let videoProjectId: number | undefined = undefined;
+      const rawVideoProjectId = req.query.videoProjectId ?? req.query.projectId;
+      if (rawVideoProjectId !== undefined && rawVideoProjectId !== null && rawVideoProjectId !== "") {
+        const parsed = parseInt(String(rawVideoProjectId), 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          sendApiError(res, 400, "Invalid videoProjectId: must be a positive integer", { error: "Bad Request" });
+          return;
+        }
+        videoProjectId = parsed;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await pipelineService.listScriptIterationLogs(videoProjectId, teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
+    } catch (error) {
+      console.error("[ProjectController.listScriptIterationLogs error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to list script iteration logs";
+      if (errorMessage.includes("not found")) {
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
+        return;
+      }
+      sendApiError(res, 500, "Failed to list script iteration logs", { error: "Internal Server Error" });
+    }
+  }
+
+  async getScriptIterationLog(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid script iteration log ID", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const scriptIterationLog = await pipelineService.getScriptIterationLog(id, teamId);
+      if (!scriptIterationLog) {
+        sendApiError(res, 404, "Script iteration log not found", { error: "Not Found" });
+        return;
+      }
+
+      res.status(200).json({ scriptIterationLog });
+    } catch (error) {
+      console.error("[ProjectController.getScriptIterationLog error]:", error);
+      sendApiError(res, 500, "Failed to retrieve script iteration log details", { error: "Internal Server Error" });
+    }
+  }
 }
 
 export const projectController = new ProjectController();

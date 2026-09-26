@@ -483,11 +483,17 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 | `GET` | `/api/projects/:id` | JWT | `teamId` (query/header) | Get full project details and parts (scoped to team) |
 | `PATCH`| `/api/projects/:id` | JWT | `teamId` (body/header) | Update project publishing link or metadata |
 | `DELETE`| `/api/projects/:id` | JWT | `teamId` (query/header) | Delete video project and associated records |
+| `GET` | `/api/video-parts` | JWT | `teamId`, `videoProjectId` (query) | List video parts (paginated, scoped to team & project) |
+| `GET` | `/api/video-parts/:id` | JWT | `teamId` (query/header) | Get video part details by ID (scoped to team) |
+| `GET` | `/api/video-part-assets` | JWT | `teamId`, `videoProjectId` (query) | List video part assets (paginated, scoped to team & project) |
+| `GET` | `/api/video-part-assets/:id`| JWT | `teamId` (query/header) | Get video part asset details by ID (scoped to team) |
+| `GET` | `/api/script-iteration-logs`| JWT | `teamId`, `videoProjectId` (query) | List script iteration logs (paginated, scoped to team & project) |
+| `GET` | `/api/script-iteration-logs/:id`| JWT | `teamId` (query/header) | Get script iteration log details by ID (scoped to team) |
 | `POST` | `/api/shorts-projects`| JWT | `teamId` (body/header) | Initialize vertical short conversion (scoped to team) |
 | `GET` | `/api/shorts-projects`| JWT | `teamId` (query/header) | List shorts conversion projects (paginated, scoped to team) |
 | `GET` | `/api/shorts-projects/:id`| JWT | `teamId` (query/header) | Get shorts project details and clips |
 | `DELETE`| `/api/shorts-projects/:id`| JWT | `teamId` (query/header) | Delete shorts conversion project and generated clips |
-| `GET` | `/api/shorts-projects/:id/clips`| JWT | `teamId` (query/header) | List generated shorts clips for project |
+| `GET` | `/api/shorts-clips` | JWT | `teamId`, `videoProjectId` (query) | List shorts clips (paginated, scoped to team & project) |
 | `GET` | `/api/shorts-clips/:id` | JWT | `teamId` (query/header) | Get specific shorts clip details |
 
 > [!NOTE]

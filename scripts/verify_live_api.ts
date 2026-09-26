@@ -218,7 +218,152 @@ async function runLiveVerification() {
       throw new Error("GET /api/personas/:id verification failed after PATCH");
     }
 
-    console.log("14. Testing DELETE /api/personas/:id to clean up test persona...");
+    console.log("14. Testing GET APIs for VideoParts, VideoPartAssets, ScriptIterationLogs, and ShortsClips...");
+    // Create test project and resources
+    const liveProject = await prisma.videoProject.create({
+      data: {
+        teamId: userTeamId,
+        personaId: createdPersona.id,
+        rawInputText: "Live Test Project",
+        status: "PENDING",
+      },
+    });
+
+    const livePart = await prisma.videoPart.create({
+      data: {
+        teamId: userTeamId,
+        projectId: liveProject.id,
+        personaId: createdPersona.id,
+        sequenceNumber: 1,
+        partText: "Live test chapter part 1 text",
+      },
+    });
+
+    const liveAsset = await prisma.videoPartAsset.create({
+      data: {
+        teamId: userTeamId,
+        projectId: liveProject.id,
+        videoPartId: livePart.id,
+        assetType: "IMAGE",
+        prompt: "A beautiful cinematic digital render",
+      },
+    });
+
+    const liveLog = await prisma.scriptIterationLog.create({
+      data: {
+        teamId: userTeamId,
+        projectId: liveProject.id,
+        attemptNumber: 1,
+        scriptText: "Live test script iteration 1 text",
+        verdict: "PASS",
+        score: 92,
+      },
+    });
+
+    const liveShortsProject = await prisma.shortsProject.create({
+      data: {
+        teamId: userTeamId,
+        videoProjectId: liveProject.id,
+        status: "COMPLETED",
+      },
+    });
+
+    const liveClip = await prisma.shortsClip.create({
+      data: {
+        teamId: userTeamId,
+        shortsProjectId: liveShortsProject.id,
+        title: "Live Viral Short Clip",
+        shortsTranscript: "Transcript snippet for short clip",
+        segments: [{ start_time: 0, end_time: 15, segment_transcript: "Transcript snippet for short clip" }],
+        status: "COMPLETED",
+      },
+    });
+
+    // 14a. Test GET /api/video-parts with teamId & videoProjectId
+    console.log("14a. Testing GET /api/video-parts?teamId=...&videoProjectId=...");
+    const vpRes = await fetch(`${baseUrl}/api/video-parts?teamId=${userTeamId}&videoProjectId=${liveProject.id}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const vpData = (await vpRes.json()) as { data: Array<{ id: number; projectId: number; assets: unknown[] }> };
+    console.log("VideoParts list status:", vpRes.status, "Count:", vpData.data?.length);
+    if (vpRes.status !== 200 || !Array.isArray(vpData.data) || vpData.data.length === 0 || vpData.data[0]?.id !== livePart.id) {
+      throw new Error("GET /api/video-parts failed with filters: " + JSON.stringify(vpData));
+    }
+
+    const vpSingleRes = await fetch(`${baseUrl}/api/video-parts/${livePart.id}?teamId=${userTeamId}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const vpSingleData = (await vpSingleRes.json()) as { videoPart?: { id: number } };
+    if (vpSingleRes.status !== 200 || vpSingleData.videoPart?.id !== livePart.id) {
+      throw new Error("GET /api/video-parts/:id failed: " + JSON.stringify(vpSingleData));
+    }
+
+    // 14b. Test GET /api/video-part-assets with teamId & videoProjectId
+    console.log("14b. Testing GET /api/video-part-assets?teamId=...&videoProjectId=...");
+    const vpaRes = await fetch(`${baseUrl}/api/video-part-assets?teamId=${userTeamId}&videoProjectId=${liveProject.id}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const vpaData = (await vpaRes.json()) as { data: Array<{ id: number; projectId: number; videoPartId: number }> };
+    console.log("VideoPartAssets list status:", vpaRes.status, "Count:", vpaData.data?.length);
+    if (vpaRes.status !== 200 || !Array.isArray(vpaData.data) || vpaData.data.length === 0 || vpaData.data[0]?.id !== liveAsset.id) {
+      throw new Error("GET /api/video-part-assets failed with filters: " + JSON.stringify(vpaData));
+    }
+
+    const vpaSingleRes = await fetch(`${baseUrl}/api/video-part-assets/${liveAsset.id}?teamId=${userTeamId}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const vpaSingleData = (await vpaSingleRes.json()) as { videoPartAsset?: { id: number } };
+    if (vpaSingleRes.status !== 200 || vpaSingleData.videoPartAsset?.id !== liveAsset.id) {
+      throw new Error("GET /api/video-part-assets/:id failed: " + JSON.stringify(vpaSingleData));
+    }
+
+    // 14c. Test GET /api/script-iteration-logs with teamId & videoProjectId
+    console.log("14c. Testing GET /api/script-iteration-logs?teamId=...&videoProjectId=...");
+    const silRes = await fetch(`${baseUrl}/api/script-iteration-logs?teamId=${userTeamId}&videoProjectId=${liveProject.id}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const silData = (await silRes.json()) as { data: Array<{ id: number; projectId: number; score: number }> };
+    console.log("ScriptIterationLogs list status:", silRes.status, "Count:", silData.data?.length);
+    if (silRes.status !== 200 || !Array.isArray(silData.data) || silData.data.length === 0 || silData.data[0]?.id !== liveLog.id) {
+      throw new Error("GET /api/script-iteration-logs failed with filters: " + JSON.stringify(silData));
+    }
+
+    const silSingleRes = await fetch(`${baseUrl}/api/script-iteration-logs/${liveLog.id}?teamId=${userTeamId}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const silSingleData = (await silSingleRes.json()) as { scriptIterationLog?: { id: number } };
+    if (silSingleRes.status !== 200 || silSingleData.scriptIterationLog?.id !== liveLog.id) {
+      throw new Error("GET /api/script-iteration-logs/:id failed: " + JSON.stringify(silSingleData));
+    }
+
+    // 14d. Test GET /api/shorts-clips with teamId & videoProjectId
+    console.log("14d. Testing GET /api/shorts-clips?teamId=...&videoProjectId=...");
+    const scRes = await fetch(`${baseUrl}/api/shorts-clips?teamId=${userTeamId}&videoProjectId=${liveProject.id}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const scData = (await scRes.json()) as { data: Array<{ id: number; title: string }> };
+    console.log("ShortsClips list status:", scRes.status, "Count:", scData.data?.length);
+    if (scRes.status !== 200 || !Array.isArray(scData.data) || scData.data.length === 0 || scData.data[0]?.id !== liveClip.id) {
+      throw new Error("GET /api/shorts-clips failed with filters: " + JSON.stringify(scData));
+    }
+
+    const scSingleRes = await fetch(`${baseUrl}/api/shorts-clips/${liveClip.id}?teamId=${userTeamId}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const scSingleData = (await scSingleRes.json()) as { shortsClip?: { id: number } };
+    if (scSingleRes.status !== 200 || scSingleData.shortsClip?.id !== liveClip.id) {
+      throw new Error("GET /api/shorts-clips/:id failed: " + JSON.stringify(scSingleData));
+    }
+
+    // Clean up created resources
+    await prisma.shortsClip.delete({ where: { id: liveClip.id } });
+    await prisma.shortsProject.delete({ where: { id: liveShortsProject.id } });
+    await prisma.scriptIterationLog.delete({ where: { id: liveLog.id } });
+    await prisma.videoPartAsset.delete({ where: { id: liveAsset.id } });
+    await prisma.videoPart.delete({ where: { id: livePart.id } });
+    await prisma.videoProject.delete({ where: { id: liveProject.id } });
+
+    console.log("15. Testing DELETE /api/personas/:id to clean up test persona...");
     const deletePersonaRes = await fetch(`${baseUrl}/api/personas/${createdPersona.id}?teamId=${userTeamId}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${authToken}` },
@@ -300,7 +445,7 @@ async function runLiveVerification() {
 
     // 16. Test In-Memory Rate Limiting on /api/auth/login
     console.log("16. Testing In-Memory Rate Limiting on POST /api/auth/login...");
-    const rateLimitTestIp = "203.0.113.199";
+    const rateLimitTestIp = `203.0.113.${Math.floor(Math.random() * 200) + 10}`;
 
     // 1st request - should have limit: 10, remaining: 9
     const rlFirstRes = await fetch(`${baseUrl}/api/auth/login`, {

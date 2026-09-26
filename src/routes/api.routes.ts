@@ -118,6 +118,48 @@ router.delete("/projects/:id", requireTeamAccess, (req, res, next) => {
   projectController.deleteProject(req, res).catch(next);
 });
 
+// Video Parts Routes (Scoped to Team)
+router.get("/video-parts", requireTeamAccess, (req, res, next) => {
+  projectController.listVideoParts(req, res).catch(next);
+});
+
+router.get("/video-parts/:id", requireTeamAccess, (req, res, next) => {
+  projectController.getVideoPart(req, res).catch(next);
+});
+
+router.get("/projects/:projectId/parts", requireTeamAccess, (req, res, next) => {
+  req.query.videoProjectId = req.params.projectId;
+  projectController.listVideoParts(req, res).catch(next);
+});
+
+// Video Part Assets Routes (Scoped to Team)
+router.get("/video-part-assets", requireTeamAccess, (req, res, next) => {
+  projectController.listVideoPartAssets(req, res).catch(next);
+});
+
+router.get("/video-part-assets/:id", requireTeamAccess, (req, res, next) => {
+  projectController.getVideoPartAsset(req, res).catch(next);
+});
+
+router.get("/projects/:projectId/assets", requireTeamAccess, (req, res, next) => {
+  req.query.videoProjectId = req.params.projectId;
+  projectController.listVideoPartAssets(req, res).catch(next);
+});
+
+// Script Iteration Logs Routes (Scoped to Team)
+router.get("/script-iteration-logs", requireTeamAccess, (req, res, next) => {
+  projectController.listScriptIterationLogs(req, res).catch(next);
+});
+
+router.get("/script-iteration-logs/:id", requireTeamAccess, (req, res, next) => {
+  projectController.getScriptIterationLog(req, res).catch(next);
+});
+
+router.get("/projects/:projectId/logs", requireTeamAccess, (req, res, next) => {
+  req.query.videoProjectId = req.params.projectId;
+  projectController.listScriptIterationLogs(req, res).catch(next);
+});
+
 // Shorts Routes (Scoped to Team)
 router.post("/shorts-projects", requireTeamAccess, validateBody(createShortsProjectSchema), (req, res, next) => {
   shortsController.createShortsProject(req, res).catch(next);
@@ -135,8 +177,17 @@ router.delete("/shorts-projects/:id", requireTeamAccess, (req, res, next) => {
   shortsController.deleteShortsProject(req, res).catch(next);
 });
 
+router.get("/shorts-clips", requireTeamAccess, (req, res, next) => {
+  shortsController.listShortsClips(req, res).catch(next);
+});
+
 router.get("/shorts-clips/:id", requireTeamAccess, (req, res, next) => {
   shortsController.getShortsClip(req, res).catch(next);
+});
+
+router.get("/projects/:projectId/shorts-clips", requireTeamAccess, (req, res, next) => {
+  req.query.videoProjectId = req.params.projectId;
+  shortsController.listShortsClips(req, res).catch(next);
 });
 
 export default router;

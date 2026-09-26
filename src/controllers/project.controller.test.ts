@@ -485,5 +485,259 @@ describe("ProjectController", () => {
       expect(responseJson).toHaveBeenCalledWith(mockResult);
     });
   });
+
+  describe("listVideoParts", () => {
+    it("should return 200 with paginated video parts list", async () => {
+      const mockResult = {
+        data: [{ id: 10, projectId: 1, sequenceNumber: 1, partText: "Hello" }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      };
+      mockRequest.query = { page: "1", limit: "10" };
+
+      (pipelineService.listVideoParts as jest.Mock).mockResolvedValue(mockResult);
+
+      await projectController.listVideoParts(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listVideoParts).toHaveBeenCalledWith(undefined, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+
+    it("should pass videoProjectId filter if provided", async () => {
+      mockRequest.query = { videoProjectId: "5" };
+      const mockList = [{ id: 10, projectId: 5, sequenceNumber: 1 }];
+      (pipelineService.listVideoParts as jest.Mock).mockResolvedValue(mockList);
+
+      await projectController.listVideoParts(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listVideoParts).toHaveBeenCalledWith(5, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+    });
+
+    it("should return 400 for invalid videoProjectId", async () => {
+      mockRequest.query = { videoProjectId: "abc" };
+
+      await projectController.listVideoParts(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid videoProjectId: must be a positive integer" })
+      );
+    });
+
+    it("should return 404 if project is not found in team", async () => {
+      mockRequest.query = { videoProjectId: "99" };
+      (pipelineService.listVideoParts as jest.Mock).mockRejectedValue(new Error("Video project with ID 99 not found in this team"));
+
+      await projectController.listVideoParts(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Video project with ID 99 not found in this team" })
+      );
+    });
+  });
+
+  describe("getVideoPart", () => {
+    it("should return 200 with video part on success", async () => {
+      mockRequest.params = { id: "10" };
+      const mockPart = { id: 10, projectId: 1, sequenceNumber: 1, partText: "Part 1" };
+      (pipelineService.getVideoPart as jest.Mock).mockResolvedValue(mockPart);
+
+      await projectController.getVideoPart(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.getVideoPart).toHaveBeenCalledWith(10, 1);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ videoPart: mockPart });
+    });
+
+    it("should return 400 for invalid video part ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await projectController.getVideoPart(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid video part ID" })
+      );
+    });
+
+    it("should return 404 if video part is not found", async () => {
+      mockRequest.params = { id: "999" };
+      (pipelineService.getVideoPart as jest.Mock).mockResolvedValue(null);
+
+      await projectController.getVideoPart(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Video part not found" })
+      );
+    });
+  });
+
+  describe("listVideoPartAssets", () => {
+    it("should return 200 with paginated video part assets list", async () => {
+      const mockResult = {
+        data: [{ id: 1, projectId: 1, videoPartId: 10, assetType: "IMAGE" }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      };
+      mockRequest.query = { page: "1", limit: "10" };
+
+      (pipelineService.listVideoPartAssets as jest.Mock).mockResolvedValue(mockResult);
+
+      await projectController.listVideoPartAssets(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listVideoPartAssets).toHaveBeenCalledWith(undefined, undefined, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+
+    it("should pass videoProjectId and videoPartId filters if provided", async () => {
+      mockRequest.query = { videoProjectId: "5", videoPartId: "12" };
+      (pipelineService.listVideoPartAssets as jest.Mock).mockResolvedValue([]);
+
+      await projectController.listVideoPartAssets(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listVideoPartAssets).toHaveBeenCalledWith(5, 12, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+    });
+
+    it("should return 400 for invalid videoPartId", async () => {
+      mockRequest.query = { videoPartId: "invalid" };
+
+      await projectController.listVideoPartAssets(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid videoPartId: must be a positive integer" })
+      );
+    });
+
+    it("should return 404 if project/part not found", async () => {
+      mockRequest.query = { videoProjectId: "99" };
+      (pipelineService.listVideoPartAssets as jest.Mock).mockRejectedValue(new Error("Video project with ID 99 not found in this team"));
+
+      await projectController.listVideoPartAssets(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found" })
+      );
+    });
+  });
+
+  describe("getVideoPartAsset", () => {
+    it("should return 200 with video part asset on success", async () => {
+      mockRequest.params = { id: "25" };
+      const mockAsset = { id: 25, projectId: 1, videoPartId: 10, assetType: "IMAGE" };
+      (pipelineService.getVideoPartAsset as jest.Mock).mockResolvedValue(mockAsset);
+
+      await projectController.getVideoPartAsset(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.getVideoPartAsset).toHaveBeenCalledWith(25, 1);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ videoPartAsset: mockAsset });
+    });
+
+    it("should return 400 for invalid video part asset ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await projectController.getVideoPartAsset(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid video part asset ID" })
+      );
+    });
+
+    it("should return 404 if video part asset is not found", async () => {
+      mockRequest.params = { id: "999" };
+      (pipelineService.getVideoPartAsset as jest.Mock).mockResolvedValue(null);
+
+      await projectController.getVideoPartAsset(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Video part asset not found" })
+      );
+    });
+  });
+
+  describe("listScriptIterationLogs", () => {
+    it("should return 200 with paginated script iteration logs list", async () => {
+      const mockResult = {
+        data: [{ id: 1, projectId: 1, attemptNumber: 1, verdict: "PASS" }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      };
+      mockRequest.query = { page: "1", limit: "10" };
+
+      (pipelineService.listScriptIterationLogs as jest.Mock).mockResolvedValue(mockResult);
+
+      await projectController.listScriptIterationLogs(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listScriptIterationLogs).toHaveBeenCalledWith(undefined, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+
+    it("should pass videoProjectId filter if provided", async () => {
+      mockRequest.query = { videoProjectId: "5" };
+      (pipelineService.listScriptIterationLogs as jest.Mock).mockResolvedValue([]);
+
+      await projectController.listScriptIterationLogs(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listScriptIterationLogs).toHaveBeenCalledWith(5, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+    });
+
+    it("should return 404 if project is not found in team", async () => {
+      mockRequest.query = { videoProjectId: "99" };
+      (pipelineService.listScriptIterationLogs as jest.Mock).mockRejectedValue(new Error("Video project with ID 99 not found in this team"));
+
+      await projectController.listScriptIterationLogs(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found" })
+      );
+    });
+  });
+
+  describe("getScriptIterationLog", () => {
+    it("should return 200 with script iteration log on success", async () => {
+      mockRequest.params = { id: "1" };
+      const mockLog = { id: 1, projectId: 1, attemptNumber: 1, verdict: "PASS" };
+      (pipelineService.getScriptIterationLog as jest.Mock).mockResolvedValue(mockLog);
+
+      await projectController.getScriptIterationLog(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.getScriptIterationLog).toHaveBeenCalledWith(1, 1);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ scriptIterationLog: mockLog });
+    });
+
+    it("should return 400 for invalid script iteration log ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await projectController.getScriptIterationLog(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid script iteration log ID" })
+      );
+    });
+
+    it("should return 404 if script iteration log is not found", async () => {
+      mockRequest.params = { id: "999" };
+      (pipelineService.getScriptIterationLog as jest.Mock).mockResolvedValue(null);
+
+      await projectController.getScriptIterationLog(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Script iteration log not found" })
+      );
+    });
+  });
 });
 

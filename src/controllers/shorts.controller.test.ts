@@ -221,6 +221,68 @@ describe("ShortsController", () => {
     });
   });
 
+  describe("listShortsClips", () => {
+    it("should return 200 with paginated shorts clips list", async () => {
+      const mockResult = {
+        data: [{ id: 1, shortsProjectId: 2, title: "Viral Moment" }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      };
+      mockRequest.query = { page: "1", limit: "10" };
+
+      (shortsService.listShortsClips as jest.Mock).mockResolvedValue(mockResult);
+
+      await shortsController.listShortsClips(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.listShortsClips).toHaveBeenCalledWith(undefined, undefined, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+
+    it("should pass videoProjectId and shortsProjectId filters if provided", async () => {
+      mockRequest.query = { videoProjectId: "15", shortsProjectId: "3" };
+      (shortsService.listShortsClips as jest.Mock).mockResolvedValue([]);
+
+      await shortsController.listShortsClips(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.listShortsClips).toHaveBeenCalledWith(15, 3, 1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+    });
+
+    it("should return 400 for invalid videoProjectId", async () => {
+      mockRequest.query = { videoProjectId: "abc" };
+
+      await shortsController.listShortsClips(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid videoProjectId: must be a positive integer" })
+      );
+    });
+
+    it("should return 400 for invalid shortsProjectId", async () => {
+      mockRequest.query = { shortsProjectId: "xyz" };
+
+      await shortsController.listShortsClips(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid shortsProjectId: must be a positive integer" })
+      );
+    });
+
+    it("should return 404 if project is not found", async () => {
+      mockRequest.query = { videoProjectId: "99" };
+      (shortsService.listShortsClips as jest.Mock).mockRejectedValue(new Error("Video project with ID 99 not found in this team"));
+
+      await shortsController.listShortsClips(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Video project with ID 99 not found in this team" })
+      );
+    });
+  });
+
   describe("deleteShortsProject", () => {
     it("should return 200 with deleted shorts project on success", async () => {
       mockRequest.params = { id: "3" };

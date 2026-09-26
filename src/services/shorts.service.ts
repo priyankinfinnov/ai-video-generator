@@ -9,7 +9,7 @@ import { gpuCoordinator } from "../cron/gpuCoordinator";
 import { extractWordTimestamps, AudioTranscriptionResult, WordTimestamp } from "../utils/whisperTranscriber";
 import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { burnVerticalShortSubtitles } from "../utils/subtitleBurner";
-import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus } from "@prisma/client";
+import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus, Prisma } from "@prisma/client";
 import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
 
 const execFileAsync = util.promisify(execFile);
@@ -203,6 +203,85 @@ export class ShortsService {
         },
       },
     });
+  }
+
+  /**
+   * Lists ShortsClips with optional filtering by videoProjectId, shortsProjectId, and teamId, with optional pagination.
+   */
+  async listShortsClips(
+    videoProjectId?: number,
+    shortsProjectId?: number,
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<ShortsClip[] | PaginatedResponse<ShortsClip>> {
+    if (videoProjectId !== undefined && teamId !== undefined) {
+      const vp = await prisma.videoProject.findFirst({
+        where: { id: videoProjectId, teamId },
+      });
+      if (!vp) {
+        throw new Error(`Video project with ID ${videoProjectId} not found in this team`);
+      }
+    }
+
+    if (shortsProjectId !== undefined && teamId !== undefined) {
+      const sp = await prisma.shortsProject.findFirst({
+        where: { id: shortsProjectId, teamId },
+      });
+      if (!sp) {
+        throw new Error(`Shorts project with ID ${shortsProjectId} not found in this team`);
+      }
+    }
+
+    const where: Prisma.ShortsClipWhereInput = {};
+    if (teamId !== undefined) {
+      where.teamId = teamId;
+    }
+    if (shortsProjectId !== undefined) {
+      where.shortsProjectId = shortsProjectId;
+    }
+    if (videoProjectId !== undefined) {
+      where.shortsProject = {
+        videoProjectId,
+        ...(teamId !== undefined ? { teamId } : {}),
+      };
+    }
+
+    if (!pagination) {
+      return await prisma.shortsClip.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        include: {
+          shortsProject: {
+            select: {
+              id: true,
+              videoProjectId: true,
+              status: true,
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      });
+    }
+
+    const [totalCount, clips] = await Promise.all([
+      prisma.shortsClip.count({ where: Object.keys(where).length > 0 ? where : undefined }),
+      prisma.shortsClip.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        skip: pagination.skip,
+        take: pagination.take,
+        include: {
+          shortsProject: {
+            select: {
+              id: true,
+              videoProjectId: true,
+              status: true,
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(clips, totalCount, pagination);
   }
 
   /**

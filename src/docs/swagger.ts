@@ -556,6 +556,136 @@ export const swaggerSpec = {
         },
       },
     },
+    "/api/video-parts": {
+      get: {
+        summary: "List Video Parts (Paginated)",
+        tags: ["Video Parts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+          { name: "videoProjectId", in: "query", schema: { type: "integer" }, description: "Filter by video project ID" },
+          { name: "projectId", in: "query", schema: { type: "integer" }, description: "Alias for videoProjectId" },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of video parts" },
+          400: { description: "Invalid parameters" },
+          404: { description: "Video project not found" },
+        },
+      },
+    },
+    "/api/video-parts/{id}": {
+      get: {
+        summary: "Get Video Part Details",
+        tags: ["Video Parts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
+        responses: {
+          200: { description: "Video part details" },
+          404: { description: "Video part not found" },
+        },
+      },
+    },
+    "/api/video-part-assets": {
+      get: {
+        summary: "List Video Part Assets (Paginated)",
+        tags: ["Video Part Assets"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+          { name: "videoProjectId", in: "query", schema: { type: "integer" }, description: "Filter by video project ID" },
+          { name: "projectId", in: "query", schema: { type: "integer" }, description: "Alias for videoProjectId" },
+          { name: "videoPartId", in: "query", schema: { type: "integer" }, description: "Filter by video part ID" },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of video part assets" },
+          400: { description: "Invalid parameters" },
+          404: { description: "Video project or part not found" },
+        },
+      },
+    },
+    "/api/video-part-assets/{id}": {
+      get: {
+        summary: "Get Video Part Asset Details",
+        tags: ["Video Part Assets"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
+        responses: {
+          200: { description: "Video part asset details" },
+          404: { description: "Video part asset not found" },
+        },
+      },
+    },
+    "/api/script-iteration-logs": {
+      get: {
+        summary: "List Script Iteration Logs (Paginated)",
+        tags: ["Script Iteration Logs"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+          { name: "videoProjectId", in: "query", schema: { type: "integer" }, description: "Filter by video project ID" },
+          { name: "projectId", in: "query", schema: { type: "integer" }, description: "Alias for videoProjectId" },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of script iteration logs" },
+          400: { description: "Invalid parameters" },
+          404: { description: "Video project not found" },
+        },
+      },
+    },
+    "/api/script-iteration-logs/{id}": {
+      get: {
+        summary: "Get Script Iteration Log Details",
+        tags: ["Script Iteration Logs"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
+        responses: {
+          200: { description: "Script iteration log details" },
+          404: { description: "Script iteration log not found" },
+        },
+      },
+    },
+    "/api/shorts-clips": {
+      get: {
+        summary: "List Shorts Clips (Paginated)",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+          { name: "videoProjectId", in: "query", schema: { type: "integer" }, description: "Filter by video project ID" },
+          { name: "projectId", in: "query", schema: { type: "integer" }, description: "Alias for videoProjectId" },
+          { name: "shortsProjectId", in: "query", schema: { type: "integer" }, description: "Filter by shorts project ID" },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of shorts clips" },
+          400: { description: "Invalid parameters" },
+          404: { description: "Project not found" },
+        },
+      },
+    },
     "/api/shorts-clips/{id}": {
       get: {
         summary: "Get Shorts Clip Details",
