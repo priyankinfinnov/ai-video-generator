@@ -8,26 +8,28 @@ This document outlines the codebase layout, system topology, database models, an
 
 The codebase follows a modular layout organized by layer and domain concern:
 
-* **`src/server.ts`**: Dedicated REST API HTTP Server entry point exposing client endpoints (GET, POST, PATCH, DELETE) and `/health` probe on `config.PORT` (6001) without background worker execution.
-* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving), and optional worker health check server on `config.WORKER_PORT` (6002).
+* **`src/server.ts`**: Dedicated REST API HTTP Server entry point exposing client endpoints (GET, POST, PATCH, DELETE) and `/health` probe on `config.PORT` (default: 6001) without background worker execution.
+* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving & smart reframing), and optional worker health check server on `config.WORKER_PORT` (default: 6002).
 * **`src/index.ts`**: Primary API entry point re-exporting `src/server.ts`.
-* **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`).
+* **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`, `db.ts`).
 * **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).
 * **`src/routes/`**: Express router definitions (`api.routes.ts`) mounting public auth/docs routes and protected team-scoped routes.
 * **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`) and Zod schema payload validation (`validation.middleware.ts`).
 * **`src/schemas/`**: Zod validation schemas for requests (`api.schemas.ts`).
 * **`src/docs/`**: Interactive Swagger OpenAPI 3.0 specification (`swagger.ts`) served at `/docs` and `/api/docs`.
 * **`src/types/`**: TypeScript type definitions and Express request augmentations (`auth.types.ts`).
-* **`src/services/`**: Core business services including authentication (`auth.service.ts`), team management (`team.service.ts`), user operations (`user.service.ts`), script generation, translation, LLM judging, chapter splitting, Whisper transcription, and local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
+* **`src/services/`**: Core business services including authentication (`auth.service.ts`), team management (`team.service.ts`), user operations (`user.service.ts`), script generation, translation, LLM judging, chapter splitting, Whisper transcription, smart reframing, and local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
 * **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), dedicated shorts carving/subtitling worker (`shortsClipWorker.ts`), and cron execution documentation (`crons.md`).
 * **`src/utils/`**: Media utilities and security helpers including password hashing/JWT token management (`auth.ts`), standardized query pagination (`pagination.ts`), automated FFmpeg video/audio segment stitching, 1440p upscaling orchestration (`ffmpegStitcher.ts`), and 9:16 / 16:9 subtitle burning (`subtitleBurner.ts`).
-* **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), subtitle burning (`burn_subtitles.ps1`), safe database migrations (`run_migration.ts`), end-to-end live API verification (`verify_live_api.ts`), and hardware telemetry analysis (`performance/`).
+* **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), CPU content-aware smart reframing (`smart_reframe.py`), subtitle burning (`burn_subtitles.ps1`), safe database migrations (`run_migration.ts`), end-to-end live API verification (`verify_live_api.ts`), and hardware telemetry analysis (`performance/`).
 * **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
-* **`storage/`**: Local filesystem storage containing generated assets, persona presets, and export outputs.
+* **`storage/`**: Local filesystem storage containing generated assets (`storage/assets/`), persona presets (`storage/personas/`), export outputs (`storage/exports/`), and local ONNX vision models (`storage/models/reframe/`).
 * **`video-upscaler/`**: Dedicated Docker container setup (`setup-upscaler.md`), Dockerfile, and docker-compose for high-throughput Phase 6 video super-resolution (`realesr-general-x4v3.pth` SRVGGNetCompact) to 1440p master resolution.
 * **`comfyui-minimax-h3/`**: Setup guide (`setup-minimax-h3.md`), docker compose, node patch (`patch_turbo.py`), and API workflows for MiniMax H3 video generation.
 * **`comfyui-flashhead/`**: Setup guide (`setup-flashhead.md`) and API workflow for SoulX FlashHead talking head video generation.
 * **`comfyui-ltx/`**: Setup guide (`setup-ltx.md`) and workflow files for LTX video generation.
+* **`.codegraph/`**: Local SQLite AST knowledge graph database indexed via `@colbymchenry/codegraph` for instantaneous code symbol search, caller/callee tracing, and blast radius impact analysis.
+* **`.agents/skills/`**: Custom development automation skills including post-development code and artifact cleanup (`cleanup-code/SKILL.md`).
 
 ---
 
@@ -36,24 +38,34 @@ The codebase follows a modular layout organized by layer and domain concern:
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User
-    participant API as Express API
+    actor Client as Web Client / User
+    participant API as Express API Server (Port 6001)
     participant DB as PostgreSQL DB
-    participant Worker as Worker Daemon
+    participant Worker as Background Worker Server (Port 6002)
+    participant Daemon as WorkerDaemon (7-Phase GPU)
+    participant Shorts as ShortsClipWorker (9:16 CPU)
     participant GPU as GPU Coordinator
-    participant Models as Local AI Models (Lemonade, Fish Speech, ComfyUI, Whisper)
+    participant Models as Local AI Models (Lemonade, Fish Speech, ComfyUI, Whisper, YuNet ONNX)
 
-    User->>API: POST /api/projects (rawInputText or generatedScript, type, language)
-    API->>DB: Validate Persona & Create Project (status: PENDING)
-    API-->>User: Return Project (status: PENDING)
+    Client->>API: POST /api/auth/login (email, password)
+    API-->>Client: Return 30-day JWT Bearer token
+    Client->>API: POST /api/projects (rawInputText or generatedScript, type, language)
+    API->>DB: Validate Persona/Team & Persist Project (status: PENDING)
+    API-->>Client: Return 201 Created Project (status: PENDING)
 
-    loop Background Daemon Single-GPU Cycle
-        Worker->>DB: Query for next PENDING task (Script, TTS, Image, Video, FlashHead, Stitching, Upscaling)
-        Worker->>GPU: ensurePhaseEnvironment(targetPhase)
-        GPU->>Models: Manage containers & model VRAM loading (10s health check polling)
-        Worker->>Models: Invoke Local AI service request
-        Models-->>Worker: Return generated script / asset / transcription payload
-        Worker->>DB: Save asset file & update database state (atomic progress persist)
+    par Long-Form Pipeline Loop (WorkerDaemon)
+        Worker->>Daemon: Poll next PENDING task
+        Daemon->>DB: Fetch project & part records
+        Daemon->>GPU: ensurePhaseEnvironment(targetPhase)
+        GPU->>Models: Manage containers & VRAM loading (10s health check polling)
+        Daemon->>Models: Generate Script / Audio / Video / Upscale / Subtitles
+        Models-->>Daemon: Return asset files & execution telemetry
+        Daemon->>DB: Update database state & mark COMPLETED
+    and Shorts Conversion Loop (ShortsClipWorker)
+        Worker->>Shorts: Poll next PENDING shorts clip
+        Shorts->>Models: CPU Smart Reframing (YuNet 15% pad, double split, blur stack)
+        Shorts->>Models: Whisper clip transcription & dynamic word-highlight ASS burning
+        Shorts->>DB: Persist final 9:16 subtitled MP4 & mark COMPLETED
     end
 ```
 
@@ -143,6 +155,7 @@ erDiagram
         Float totalAudioGenSec
         Float totalVideoGenSec
         Float upscaleGenSec
+        Float subtitlesGenSec
         String exportDirectory
         DateTime createdAt
         DateTime updatedAt
@@ -177,6 +190,7 @@ erDiagram
         String path
         PartAssetStatus status
         Float desiredDuration
+        Float promptGenSec
         Float genSec
         Int retryCount
         DateTime createdAt
@@ -192,6 +206,7 @@ erDiagram
         String verdict
         Int score
         String judgeFeedback
+        Float judgeGenSec
         DateTime createdAt
     }
 
@@ -203,6 +218,7 @@ erDiagram
         String transcript
         String llmRawOutput
         String llmVerifiedOutput
+        String errorMessage
         Float transcribeSec
         Float llmSearchSec
         Float llmVerifySec
@@ -277,13 +293,13 @@ Tracks video generation project lifecycle and aggregate execution telemetry, sco
 * **`roughLengthInMins`** (Float, Optional): User-requested video duration target in minutes.
 * **`generatedScript`** (String, Optional): LLM-generated or pre-supplied script.
 * **`wordCount`** (Int, Optional): Calculated target word count.
-* **`type`** (Enum: `FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`): Project variant.
+* **`type`** (Enum: `FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`, `REMOTION_VIDEO`): Project variant.
 * **`language`** (Enum: `ENGLISH`, `GERMAN`, `SPANISH`): Project script language.
-* **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `VIDEO_PLANNING_PENDING` .. `ASSET_GENERATION_IN_PROGRESS` .. `UPSCALING_PENDING` .. `UPSCALING_IN_PROGRESS` .. `COMPLETED` / `FAILED`).
+* **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `VIDEO_PLANNING_PENDING` .. `ASSET_GENERATION_IN_PROGRESS` .. `UPSCALING_PENDING` .. `UPSCALING_IN_PROGRESS` .. `BURNING_SUBTITLES_PENDING` .. `BURNING_SUBTITLES_IN_PROGRESS` .. `COMPLETED` / `FAILED`).
 * **`isPublished`** (Boolean): Indicates whether the video project has been published (defaults to `false`).
 * **`publishedLink`** (String, Optional): External URL of the published video for future reference.
 * **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
-* **`totalAudioGenSec`, `totalVideoGenSec`, `upscaleGenSec`** (Float, Optional): Aggregate audio, video synthesis, and 1440p upscaling metrics.
+* **`totalAudioGenSec`, `totalVideoGenSec`, `upscaleGenSec`, `subtitlesGenSec`** (Float, Optional): Aggregate audio, video synthesis, 1440p upscaling, and subtitle generation metrics.
 * **`exportDirectory`** (String, Optional): Output directory path for exported files.
 * **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
@@ -310,12 +326,13 @@ Represents visual assets (images, videos, talking head clips) attached to a `Vid
 * **`teamId`** (Int, FK): Multi-tenant reference to owning [Team](file:///e:/Video%20creation/.ai/architecture.md#2-team-table-teams).
 * **`projectId`** (Int, FK): Foreign key to `VideoProject`.
 * **`videoPartId`** (Int, FK): Foreign key to `VideoPart`.
-* **`assetType`** (Enum `AssetType`: `IMAGE`, `VIDEO`, `TALKING_HEAD`): Media asset type.
+* **`assetType`** (Enum `AssetType`: `IMAGE`, `VIDEO`, `TALKING_HEAD`, `REMOTION`): Media asset type.
 * **`prompt`** (String, Optional): Structured visual planning prompt.
 * **`generationPromptText`** (String, Optional): Final expanded prompt sent to AI generation engines.
 * **`path`** (String, Optional): File path to generated asset (`img_00X.png` / `vid_00X_X.mp4`).
 * **`status`** (Enum `PartAssetStatus`): Generation status (`PENDING`, `GENERATING`, `COMPLETED`, `FAILED`).
 * **`desiredDuration`** (Float, Optional): Target duration in seconds for video clips.
+* **`promptGenSec`** (Float, Optional): Latency of prompt expansion in seconds.
 * **`genSec`** (Float, Optional): Time taken to synthesize asset in seconds.
 * **`retryCount`** (Int): Attempt counter.
 * **`createdAt` / `updatedAt`** (DateTime): Timestamps.
@@ -330,6 +347,7 @@ Logs script judge evaluation scores and feedback during script improvement itera
 * **`verdict`** (String, Optional): Evaluation decision (`APPROVED` / `NEEDS_REVISION`).
 * **`score`** (Int, Optional): Numerical score (0-100).
 * **`judgeFeedback`** (String, Optional): Detailed judge critique and feedback.
+* **`judgeGenSec`** (Float, Optional): Latency of LLM judge evaluation in seconds.
 * **`createdAt`** (DateTime): Timestamp of evaluation.
 
 ### 8. `ShortsProject` Table (`ShortsProjects`)
@@ -403,6 +421,7 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
+| `GET` | `/health` | Public | REST API Server health check probe (returns service status & environment) |
 | `GET` | `/docs` / `/api/docs` | Public | Interactive Swagger OpenAPI 3.0 Documentation UI |
 | `GET` | `/api/docs.json` | Public | Raw OpenAPI 3.0 JSON specification |
 | `POST` | `/api/auth/signup` | Public | Register new user + auto-provision default team |
@@ -426,8 +445,12 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 | `POST` | `/api/shorts-projects`| JWT | Initialize vertical short conversion (scoped to team) |
 | `GET` | `/api/shorts-projects`| JWT | List shorts conversion projects (paginated) |
 | `GET` | `/api/shorts-projects/:id`| JWT | Get shorts project details and clips |
+| `DELETE`| `/api/shorts-projects/:id`| JWT | Delete shorts conversion project and generated clips |
 | `GET` | `/api/shorts-projects/:id/clips`| JWT | List generated shorts clips for project |
 | `GET` | `/api/shorts-clips/:id` | JWT | Get specific shorts clip details |
+
+> [!NOTE]
+> The Background Worker Server exposes its own dedicated health telemetry probe at `GET http://localhost:6002/health` (configurable via `WORKER_PORT` and `ENABLE_WORKER_HEALTH_SERVER`), reporting overall worker uptime, active `gpuPhase`, and execution states of `workerDaemon` and `shortsClipWorker`.
 
 ---
 
@@ -439,3 +462,26 @@ To optimize GPU hardware utilization and avoid out-of-memory crashes:
 3. **Atomic Resilience**: Task execution updates DB status per item, enabling seamless background recovery if an AI service fails or is interrupted.
 
 For complete execution logic, refer to [Pipeline Execution & Single-GPU Workflow](file:///e:/Video%20creation/.ai/pipeline-execution.md).
+
+---
+
+## Content-Aware Smart Reframing & 9:16 Video Carving Architecture
+
+Rather than blindly center-cropping 16:9 widescreen footage into 9:16 vertical video, the pipeline incorporates an intelligent CPU-based vision analysis engine (`scripts/smart_reframe.py`) executed during the shorts carving phase by `ShortsClipWorker`:
+
+1. **Lightweight CPU ONNX Models**:
+   - **Face Detection (`YuNet`)**: `storage/models/reframe/face_detection_yunet_2023mar.onnx` detects presenter faces with 0.40 confidence threshold, tracking head positions across shot boundaries.
+   - **Text & Slide Detection (`PaddleOCR PP-OCRv3`)**: `storage/models/reframe/text_detection_en_ppocrv3_2023may.onnx` identifies wide presentation slides, diagrams, and code snippets.
+2. **15% Bounding Box Padding**:
+   - Applies 15% margin around the upper-body and head crop to provide natural breathing room and prevent claustrophobic crops. Offsets are strictly clamped within $[0, video\_w - crop\_w]$.
+3. **2% Deadband Stabilization**:
+   - Suppresses micro-jitter when the subject is relatively stationary within a 2% width window, delivering stable, broadcast-grade framing.
+4. **Adaptive Framing Layout Modes**:
+   - **`CROP`**: Subject-centered dynamic tracking following the speaker with smooth panning across shot cuts.
+   - **`DOUBLE_SPLIT`**: True two-up split screen triggered when BOTH a presenter AND slide/diagram content appear on opposite sides. The vertical canvas is divided into two distinct 1080x960 zones without duplicating the speaker (top = presenter with 15% head padding, bottom = external slide with dimmed blur backing).
+   - **`BLUR_STACK`**: Blurred background stack triggered when wide diagrams/slides (>35% width over multiple lines) appear without a presenter.
+   - **Center-Crop Fallback**: Automatic fallback to 9:16 Lanczos center-crop if ONNX vision analysis fails or models are absent.
+5. **Shot Boundary Cut Detection**:
+   - Detects scene cuts (luminance delta > 0.26 or face position displacement > 18% width) to reset framing instantly without jarring whip-pans.
+
+For full technical specifications and filter graph recipes, refer to [Shorts Pipeline Specification](file:///e:/Video%20creation/.ai/shorts-pipeline.md).
