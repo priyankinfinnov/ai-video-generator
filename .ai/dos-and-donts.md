@@ -11,11 +11,15 @@
 - **DO** maintain strict non-destructive file operations: store generated vertical clips and subtitles in `storage/assets/project_<id>/shorts/` while preserving long-form master videos (`stitched_video_1440p.mp4`, `stitched_video.mp4`) completely untouched.
 - **DO** auto-recover stuck tasks: enforce timeout thresholds (>10 minutes) for background tasks stuck in progress states (`CARVING_IN_PROGRESS`, `BURNING_SUBTITLES_IN_PROGRESS`) and retry failed items with backoff cooldowns.
 - **DO** enforce team multi-tenancy verification on all non-user APIs: require `teamId` in request body/query/headers, verify that the authenticated user belongs to that team (`requireTeamAccess`), and filter/validate that target entities (`persona`, `project`, `shortsProject`, `shortsClip`) belong to that `teamId` before reading or mutating data.
+- **DO** maintain the decoupled dual-service architecture: keep the REST API server (`src/server.ts`, port 6001, `npm run dev:api`) lightweight and stateless, running long-running model generations, upscaling, and background queues exclusively in the background worker server (`src/worker.ts`, port 6002, `npm run dev:worker`).
+- **DO** use CPU content-aware smart reframing (`scripts/smart_reframe.py` with YuNet face tracking with 15% bounding box padding, 2% deadband stabilization, `DOUBLE_SPLIT` two-up split screen, and `BLUR_STACK`) for 9:16 vertical shorts conversion, falling back to centered crop if vision models are absent.
 - **DO** standardize all REST API error responses using `sendApiError(res, statusCode, message, options?)` (`src/utils/errors.ts`) ensuring every failure returns uniform `{ error, message, statusCode, details? }`, and protect sensitive endpoints with configurable in-memory rate limiting (`createRateLimiter`).
 
 ## DON'Ts
 - **DON'T** perform blind, token-expensive multi-file text grep and read loops across the codebase when CodeGraph can return precise AST symbol definitions and call paths in a single query.
 - **DON'T** introduce new npm dependencies without explicit user confirmation.
+- **DON'T** start background worker loops or daemons (`WorkerDaemon`, `ShortsClipWorker`) inside `src/server.ts` or during HTTP request handling.
+- **DON'T** hardcode server ports — always read `config.PORT` (default 6001) and `config.WORKER_PORT` (default 6002).
 - **DON'T** store secrets or hardcode configuration in code — always pull from environment variables (`config` in `src/config/env.ts`). Never hardcode values for `LEMONADE_API_URL`, `LEMONADE_API_KEY`, `LLM_MODEL`, `TTS_MODEL`, `TTS_API_URL`, or `IMAGEGEN_MODEL`.
 - **DON'T** run destructive database migration or sync commands (such as `npx prisma db push --force-reset` or table drops) that result in data loss.
 - **DON'T** apply 16:9 ASS subtitles (`PlayResX: 1920, PlayResY: 1080`) directly onto 9:16 vertical video without specifying `aspectRatio: "9:16"` — doing so causes severe $0.56\times$ horizontal squishing and $1.78\times$ vertical stretching.

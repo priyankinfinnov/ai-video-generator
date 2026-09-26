@@ -14,13 +14,13 @@ The codebase follows a modular layout organized by layer and domain concern:
 * **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`, `db.ts`).
 * **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).
 * **`src/routes/`**: Express router definitions (`api.routes.ts`) mounting public auth/docs routes and protected team-scoped routes.
-* **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`), team tenancy verification (`team.middleware.ts`), and Zod schema payload validation (`validation.middleware.ts`).
+* **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`), team tenancy verification (`team.middleware.ts`), Zod schema payload validation (`validation.middleware.ts`), centralized error handling (`errorHandler.middleware.ts`), and configurable in-memory rate limiting (`rateLimiter.middleware.ts`).
 * **`src/schemas/`**: Zod validation schemas for requests (`api.schemas.ts`).
 * **`src/docs/`**: Interactive Swagger OpenAPI 3.0 specification (`swagger.ts`) served at `/docs` and `/api/docs`.
 * **`src/types/`**: TypeScript type definitions and Express request augmentations (`auth.types.ts`).
 * **`src/services/`**: Core business services including authentication (`auth.service.ts`), team management (`team.service.ts`), user operations (`user.service.ts`), script generation, translation, LLM judging, chapter splitting, Whisper transcription, smart reframing, and local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
 * **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), dedicated shorts carving/subtitling worker (`shortsClipWorker.ts`), and cron execution documentation (`crons.md`).
-* **`src/utils/`**: Media utilities and security helpers including password hashing/JWT token management (`auth.ts`), standardized query pagination (`pagination.ts`), automated FFmpeg video/audio segment stitching, 1440p upscaling orchestration (`ffmpegStitcher.ts`), and 9:16 / 16:9 subtitle burning (`subtitleBurner.ts`).
+* **`src/utils/`**: Media utilities and security helpers including standardized API error formatting (`errors.ts`), password hashing/JWT token management (`auth.ts`), standardized query pagination (`pagination.ts`), automated FFmpeg video/audio segment stitching, 1440p upscaling orchestration (`ffmpegStitcher.ts`), and 9:16 / 16:9 subtitle burning (`subtitleBurner.ts`).
 * **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), CPU content-aware smart reframing (`smart_reframe.py`), subtitle burning (`burn_subtitles.ps1`), safe database migrations (`run_migration.ts`), end-to-end live API verification (`verify_live_api.ts`), and hardware telemetry analysis (`performance/`).
 * **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
 * **`storage/`**: Local filesystem storage containing generated assets (`storage/assets/`), persona presets (`storage/personas/`), export outputs (`storage/exports/`), and local ONNX vision models (`storage/models/reframe/`).
@@ -399,6 +399,46 @@ All endpoints (except public auth and Swagger documentation) are protected by th
 3. **Login (`POST /api/auth/login`)**: Verifies credentials, confirms `isVerified: true` and `isEnabled: true`, and issues a 30-day JWT signed with `JWT_SECRET`.
 4. **Current Profile (`GET /api/auth/me`)**: Returns user profile and associated team details.
 
+### Team Tenancy & Access Enforcement (`requireTeamAccess`)
+Every API endpoint other than the user APIs (`/api/auth/*` and `/api/users/*`) strictly requires a valid `teamId`.
+* **Resolution Order**: The middleware inspects `req.body.teamId`, `req.query.teamId`, and `req.headers["x-team-id"]`.
+* **Validation**:
+  * Missing or malformed `teamId` returns `400 Bad Request` with `StandardErrorResponse`.
+  * If the authenticated user does not belong to the resolved `teamId`, the request is immediately rejected with `403 Forbidden`.
+* **Resource Isolation**: All service methods and repository queries for `Persona`, `VideoProject`, `VideoPart`, `VideoPartAsset`, `ShortsProject`, and `ShortsClip` explicitly filter by `teamId` to eliminate cross-tenant data leakage.
+
+### Standardized Error Handling Architecture
+All API endpoints, middlewares, and route handlers adhere to a unified error envelope defined by `StandardErrorResponse` (`src/utils/errors.ts`):
+```json
+{
+  "error": "BAD_REQUEST",
+  "message": "Target resource does not belong to specified team",
+  "statusCode": 400,
+  "details": []
+}
+```
+* **`sendApiError(res, statusCode, message, options?)`**: Standard utility for dispatching uniform error responses. Automatically populates standard error names (e.g., `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMIT_EXCEEDED`, `INTERNAL_SERVER_ERROR`).
+* **`ApiError`**: Operational exception class extending `Error` with `statusCode`, error code, and optional `details`.
+* **`globalErrorHandler`** (`src/middlewares/errorHandler.middleware.ts`): Terminal Express error middleware catching unhandled exceptions, Zod validation failures, and operational errors, converting them into `StandardErrorResponse`.
+* **`notFoundHandler`**: Catches unmapped routes and returns standardized 404 errors.
+
+### Configurable In-Memory Rate Limiting
+Sensitive authentication routes and public endpoints are guarded by `createRateLimiter` (`src/middlewares/rateLimiter.middleware.ts`):
+* **Storage Engine**: `MemoryRateLimitStore` with background garbage collection (`setInterval`) to purge expired windows.
+* **Tracking Strategies**:
+  * `ip`: Tracks client IP (accounting for proxies via `x-forwarded-for`). Used on unauthenticated endpoints.
+  * `userId`: Tracks authenticated `req.user.id`. Used on protected routes.
+  * `userOrIp`: Prefers `req.user.id` when authenticated, falling back to client IP.
+* **Response Headers**:
+  * `X-RateLimit-Limit`: Maximum requests allowed within the window.
+  * `X-RateLimit-Remaining`: Remaining request quota.
+  * `X-RateLimit-Reset`: Unix timestamp when the current quota window resets.
+  * `Retry-After`: Cooldown duration in seconds when rate limit is exceeded (HTTP `429 Too Many Requests`).
+* **Active Endpoint Policies**:
+  * `POST /api/auth/login`: 5 requests per 15-minute window (`strategy: "ip"`).
+  * `POST /api/auth/signup`: 10 requests per 1-hour window (`strategy: "ip"`).
+  * `GET/POST /api/auth/verify`: 10 requests per 15-minute window (`strategy: "ip"`).
+
 ### Pagination Mechanism
 All `GET` list endpoints utilize standardized pagination parsed via `parsePagination`:
 - **Query parameters**: `page` (default `1`, min `1`), `limit` / `pageSize` (default `20`, min `1`, max `100`).
@@ -419,36 +459,36 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 
 ### API Endpoints Summary
 
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/health` | Public | REST API Server health check probe (returns service status & environment) |
-| `GET` | `/docs` / `/api/docs` | Public | Interactive Swagger OpenAPI 3.0 Documentation UI |
-| `GET` | `/api/docs.json` | Public | Raw OpenAPI 3.0 JSON specification |
-| `POST` | `/api/auth/signup` | Public | Register new user + auto-provision default team |
-| `GET/POST`| `/api/auth/verify` | Public | Verify user email with JWT verification token |
-| `POST` | `/api/auth/login` | Public | Login with email + password, receive 30-day JWT |
-| `GET` | `/api/auth/me` | JWT | Get current authenticated user and team info |
-| `GET` | `/api/users` | JWT | List users in current team (paginated) |
-| `GET` | `/api/users/:id` | JWT | Get user details by ID (team-scoped) |
-| `PATCH`| `/api/users/:id/status`| JWT | Enable or disable user account |
-| `GET` | `/api/teams/current` | JWT | Get current team details and member list |
-| `POST` | `/api/teams/members` | JWT | Add/assign existing user to current team |
-| `POST` | `/api/personas` | JWT | Create creator persona (scoped to team) |
-| `GET` | `/api/personas` | JWT | List creator personas (paginated, scoped to team) |
-| `GET` | `/api/personas/:id` | JWT | Get creator persona by ID (scoped to team) |
-| `PATCH`| `/api/personas/:id` | JWT | Update creator persona fields (scoped to team) |
-| `DELETE`| `/api/personas/:id` | JWT | Delete creator persona (scoped to team) |
-| `POST` | `/api/projects` | JWT | Create video generation project (scoped to team) |
-| `GET` | `/api/projects` | JWT | List video projects (paginated, scoped to team) |
-| `GET` | `/api/projects/:id` | JWT | Get full project details and parts (scoped to team) |
-| `PATCH`| `/api/projects/:id` | JWT | Update project publishing link or metadata |
-| `DELETE`| `/api/projects/:id` | JWT | Delete video project and associated records |
-| `POST` | `/api/shorts-projects`| JWT | Initialize vertical short conversion (scoped to team) |
-| `GET` | `/api/shorts-projects`| JWT | List shorts conversion projects (paginated) |
-| `GET` | `/api/shorts-projects/:id`| JWT | Get shorts project details and clips |
-| `DELETE`| `/api/shorts-projects/:id`| JWT | Delete shorts conversion project and generated clips |
-| `GET` | `/api/shorts-projects/:id/clips`| JWT | List generated shorts clips for project |
-| `GET` | `/api/shorts-clips/:id` | JWT | Get specific shorts clip details |
+| Method | Endpoint | Auth | Scope / Headers | Description |
+|---|---|---|---|---|
+| `GET` | `/health` | Public | None | REST API Server health check probe |
+| `GET` | `/docs` / `/api/docs` | Public | None | Interactive Swagger OpenAPI 3.0 Documentation UI |
+| `GET` | `/api/docs.json` | Public | None | Raw OpenAPI 3.0 JSON specification |
+| `POST` | `/api/auth/signup` | Public | Rate-limited (10/hr) | Register new user + auto-provision default team |
+| `GET/POST`| `/api/auth/verify` | Public | Rate-limited (10/15m) | Verify user email with JWT verification token |
+| `POST` | `/api/auth/login` | Public | Rate-limited (5/15m) | Login with email + password, receive 30-day JWT |
+| `GET` | `/api/auth/me` | JWT | None | Get current authenticated user and team info |
+| `GET` | `/api/users` | JWT | None | List users in current team (paginated) |
+| `GET` | `/api/users/:id` | JWT | None | Get user details by ID (team-scoped) |
+| `PATCH`| `/api/users/:id/status`| JWT | None | Enable or disable user account |
+| `GET` | `/api/teams/current` | JWT | None | Get current team details and member list |
+| `POST` | `/api/teams/members` | JWT | None | Add/assign existing user to current team |
+| `POST` | `/api/personas` | JWT | `teamId` (body/header) | Create creator persona (scoped to team) |
+| `GET` | `/api/personas` | JWT | `teamId` (query/header) | List creator personas (paginated, scoped to team) |
+| `GET` | `/api/personas/:id` | JWT | `teamId` (query/header) | Get creator persona by ID (scoped to team) |
+| `PATCH`| `/api/personas/:id` | JWT | `teamId` (body/header) | Update creator persona fields (scoped to team) |
+| `DELETE`| `/api/personas/:id` | JWT | `teamId` (query/header) | Delete creator persona (scoped to team) |
+| `POST` | `/api/projects` | JWT | `teamId` (body/header) | Create video generation project (scoped to team) |
+| `GET` | `/api/projects` | JWT | `teamId` (query/header) | List video projects (paginated, scoped to team) |
+| `GET` | `/api/projects/:id` | JWT | `teamId` (query/header) | Get full project details and parts (scoped to team) |
+| `PATCH`| `/api/projects/:id` | JWT | `teamId` (body/header) | Update project publishing link or metadata |
+| `DELETE`| `/api/projects/:id` | JWT | `teamId` (query/header) | Delete video project and associated records |
+| `POST` | `/api/shorts-projects`| JWT | `teamId` (body/header) | Initialize vertical short conversion (scoped to team) |
+| `GET` | `/api/shorts-projects`| JWT | `teamId` (query/header) | List shorts conversion projects (paginated, scoped to team) |
+| `GET` | `/api/shorts-projects/:id`| JWT | `teamId` (query/header) | Get shorts project details and clips |
+| `DELETE`| `/api/shorts-projects/:id`| JWT | `teamId` (query/header) | Delete shorts conversion project and generated clips |
+| `GET` | `/api/shorts-projects/:id/clips`| JWT | `teamId` (query/header) | List generated shorts clips for project |
+| `GET` | `/api/shorts-clips/:id` | JWT | `teamId` (query/header) | Get specific shorts clip details |
 
 > [!NOTE]
 > The Background Worker Server exposes its own dedicated health telemetry probe at `GET http://localhost:6002/health` (configurable via `WORKER_PORT` and `ENABLE_WORKER_HEALTH_SERVER`), reporting overall worker uptime, active `gpuPhase`, and execution states of `workerDaemon` and `shortsClipWorker`.

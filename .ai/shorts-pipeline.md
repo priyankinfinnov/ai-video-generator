@@ -8,9 +8,9 @@ This document provides a comprehensive operational guide and architectural refer
 
 ```mermaid
 flowchart TD
-    API["POST /api/shorts-projects\n(videoProjectId)"] --> DB_Create["Create ShortsProject\n(status: PENDING)"]
+    API["POST /api/shorts-projects\n(videoProjectId, teamId)"] --> DB_Create["Create ShortsProject\n(status: PENDING)"]
 
-    subgraph PrimaryWorker ["Primary WorkerDaemon (LLM Phase / Single-GPU)"]
+    subgraph PrimaryWorker ["Primary WorkerDaemon in src/worker.ts (LLM Phase / Single-GPU)"]
         DB_Create --> CheckPending["Query PENDING ShortsProject"]
         CheckPending --> Transcribe["1. Whisper Speech Transcription\n(extractWordTimestamps -> wordTimestamps JSON)"]
         Transcribe --> GPU_Prep["2. GpuCoordinator.ensurePhaseEnvironment('LLM')\n(Stops TTS/ComfyUI/Upscaler, loads LLM)"]
@@ -19,11 +19,11 @@ flowchart TD
         LLM_Verify --> PopulateClips["5. Insert ShortsClip records\n(status: PENDING)\nUpdate ShortsProject (CLIPS_IN_PROGRESS)"]
     end
 
-    subgraph ClipWorker ["Dedicated ShortsClipWorker (Background Daemon)"]
+    subgraph ClipWorker ["Dedicated ShortsClipWorker in src/worker.ts (Background Daemon)"]
         PopulateClips --> PollClip["6. Polls next PENDING ShortsClip"]
         PollClip --> ResolveMaster["7. Resolve master video\n(stitched_video_1440p.mp4 or stitched_video.mp4)"]
-        ResolveMaster --> FFmpegCrop["8. FFmpeg 9:16 Center-Crop & Carve\n(crop='2*trunc(ih*9/32)':'ih'..., scale=1080:1920)"]
-        FFmpegCrop --> FFmpegConcat["9. FFmpeg Concat Demuxer\n(Produces raw stitched 9:16 video)"]
+        ResolveMaster --> SmartReframe["8. CPU Smart Reframing & Carving\n(scripts/smart_reframe.py: YuNet 15% pad, DOUBLE_SPLIT, BLUR_STACK)"]
+        SmartReframe --> FFmpegConcat["9. FFmpeg Concat Demuxer\n(Produces raw stitched 9:16 video)"]
         FFmpegConcat --> BurnVertSubs["10. 9:16 Vertical Subtitle Burner\n(PlayResX: 1080, PlayResY: 1920, MarginV: 440)"]
         BurnVertSubs --> CompleteShort["11. Update ShortsClip (COMPLETED)\nCheck if all clips done -> ShortsProject (COMPLETED)"]
     end
@@ -55,24 +55,28 @@ Managed via Prisma ([prisma/schema.prisma](file:///e:/Video%20creation/prisma/sc
 
 ## 3. REST API Reference
 
-Mounted under `/api` ([src/routes/api.routes.ts](file:///e:/Video%20creation/src/routes/api.routes.ts)):
+Mounted under `/api` ([src/routes/api.routes.ts](file:///e:/Video%20creation/src/routes/api.routes.ts)). All endpoints require Bearer JWT authentication (`authenticateJwt`) and verified team access (`requireTeamAccess`). Every request must supply `teamId` via request body, query parameter, or `X-Team-ID` header. All errors return `StandardErrorResponse` (`{ error, message, statusCode, details? }`).
 
 ### 1. Create Shorts Project
 * **Endpoint**: `POST /api/shorts-projects`
+* **Headers**: `Authorization: Bearer <token>`, `X-Team-ID: <teamId>` (optional if `teamId` in body)
 * **Request Body**:
   ```json
   {
-    "videoProjectId": 81
+    "videoProjectId": 81,
+    "teamId": 1
   }
   ```
 * **Validation**:
-  * `videoProjectId` must be a positive integer.
-  * The referenced `VideoProject` must exist.
+  * `teamId` must belong to the authenticated user.
+  * `videoProjectId` must be a positive integer belonging to the specified `teamId`.
+  * The referenced `VideoProject` must exist and have finalized assets (`stitched_audio.mp3` or `stitched_video_1440p.mp4`).
 * **Response** (`201 Created`):
   ```json
   {
     "shortsProject": {
       "id": 1,
+      "teamId": 1,
       "videoProjectId": 81,
       "status": "PENDING",
       "exportDirectory": "storage/assets/project_81",
@@ -82,18 +86,45 @@ Mounted under `/api` ([src/routes/api.routes.ts](file:///e:/Video%20creation/src
   }
   ```
 
-### 2. Get Shorts Project Details
-* **Endpoint**: `GET /api/shorts-projects/:id`
+### 2. List Shorts Projects
+* **Endpoint**: `GET /api/shorts-projects?teamId=1&videoProjectId=81&page=1&limit=20`
+* **Response** (`200 OK`):
+  Returns a paginated list of `ShortsProject` records with standard envelope:
+  ```json
+  {
+    "data": [...],
+    "pagination": {
+      "page": 1,
+      "pageSize": 20,
+      "totalCount": 5,
+      "totalPages": 1,
+      "hasNextPage": false,
+      "hasPrevPage": false
+    }
+  }
+  ```
+
+### 3. Get Shorts Project Details
+* **Endpoint**: `GET /api/shorts-projects/:id?teamId=1`
 * **Response** (`200 OK`):
   Returns the `ShortsProject` along with its parent `VideoProject` and child `ShortsClip` array.
 
-### 3. List Shorts Projects
-* **Endpoint**: `GET /api/shorts-projects?videoProjectId=81`
+### 4. Delete Shorts Project
+* **Endpoint**: `DELETE /api/shorts-projects/:id?teamId=1`
 * **Response** (`200 OK`):
-  Returns an array of `ShortsProject` records ordered by creation date descending.
+  ```json
+  {
+    "message": "Shorts project deleted successfully"
+  }
+  ```
 
-### 4. Get Individual Shorts Clip
-* **Endpoint**: `GET /api/shorts-clips/:id`
+### 5. List Generated Shorts Clips for Project
+* **Endpoint**: `GET /api/shorts-projects/:id/clips?teamId=1&page=1&limit=20`
+* **Response** (`200 OK`):
+  Returns a paginated list of child `ShortsClip` records for the specified project.
+
+### 6. Get Individual Shorts Clip
+* **Endpoint**: `GET /api/shorts-clips/:id?teamId=1`
 * **Response** (`200 OK`):
   Returns clip status, segment timestamps, title, virality reason, and local video paths (`videoPath`, `rawVideoPath`, `subtitlesPath`).
 
@@ -242,7 +273,7 @@ Located at [src/cron/shortsClipWorker.ts](file:///e:/Video%20creation/src/cron/s
 * **Workload Isolation**: Runs independently from `WorkerDaemon`. FFmpeg CPU encoding does not lock or conflict with GPU VRAM.
 * **Auto-Recovery**: Recovers tasks stuck in `CARVING_IN_PROGRESS` or `BURNING_SUBTITLES_IN_PROGRESS` for >10 minutes, resetting status to `PENDING`.
 * **Retry Backoff**: Failed clips back off for 2 minutes and retry up to 3 times before locking in `FAILED` status.
-* **Lifecycle**: Automatically started on server boot in [src/index.ts](file:///e:/Video%20creation/src/index.ts) and gracefully stopped on `SIGINT` / `SIGTERM`.
+* **Lifecycle**: Automatically started inside the dedicated background worker server ([src/worker.ts](file:///e:/Video%20creation/src/worker.ts), launched via `npm run dev:worker`) and gracefully stopped on `SIGINT` / `SIGTERM`. The REST API HTTP server (`src/server.ts`) operates purely statelessly without background worker loops.
 
 ---
 

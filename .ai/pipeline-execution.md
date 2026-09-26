@@ -47,13 +47,14 @@ Personas store creator presets in PostgreSQL (`Persona` table) and referenced fi
 
 * **Endpoint**: `POST /api/projects`
 * **Inputs**:
-  * `personaId`: Active persona ID.
+  * `teamId`: Target team workspace ID (provided in body or via `X-Team-ID` header, verified by `requireTeamAccess`).
+  * `personaId`: Active persona ID (verified to belong to `teamId`).
   * `rawInputText`: Optional raw topic / script prompt.
   * `generatedScript`: Optional pre-supplied complete script (bypasses raw LLM script generation).
   * `roughLengthInMins`: Target video duration in minutes.
   * `type`: Project variant enum (defaults to `FULL_AI_GENERATED_VIDEO`, extensible with `AUDIOBOOK` and `TALKING_HEAD_VIDEO`).
   * `language`: Project language enum (defaults to `ENGLISH`, with `GERMAN` and `SPANISH`).
-* **Execution**: Validates persona, computes initial target word count (`wordCount`), creates a `VideoProject` record in `PENDING` state, and returns immediately to the client.
+* **Execution**: Validates team access and persona ownership, computes initial target word count (`wordCount`), creates a `VideoProject` record in `PENDING` state, and returns immediately to the client.
 
 ---
 
@@ -208,9 +209,9 @@ The Reels/Shorts conversion pipeline transforms completed long-form videos into 
 
 ```mermaid
 flowchart TD
-    API["POST /api/shorts-projects\n(videoProjectId)"] --> DB_Shorts["Create ShortsProject\n(status: PENDING)"]
+    API["POST /api/shorts-projects\n(videoProjectId, teamId)"] --> DB_Shorts["Create ShortsProject\n(status: PENDING)"]
     
-    subgraph PrimaryWorker ["Primary WorkerDaemon (Single-GPU)"]
+    subgraph PrimaryWorker ["Primary WorkerDaemon in src/worker.ts (Single-GPU)"]
         DB_Shorts --> WhisperASR["1. Local Whisper ASR\n(extractWordTimestamps)"]
         WhisperASR --> GPU_Lock["2. gpuCoordinator.ensurePhaseEnvironment('LLM')\n(Halts TTS/ComfyUI/Upscaler, loads LLM)"]
         GPU_Lock --> LLM_Discover["3. LLM Candidate Discovery\n(Extracts 30-60s viral hooks with segments)"]
@@ -218,18 +219,18 @@ flowchart TD
         LLM_Verify --> PopulateClips["5. Insert ShortsClip records\n(status: PENDING)\nUpdate ShortsProject (CLIPS_IN_PROGRESS)"]
     end
 
-    subgraph ClipWorker ["Dedicated ShortsClipWorker (Background Daemon)"]
+    subgraph ClipWorker ["Dedicated ShortsClipWorker in src/worker.ts (Background Daemon)"]
         PopulateClips --> PollClip["6. Polls next PENDING ShortsClip"]
-        PollClip --> FFmpegCrop["7. FFmpeg 9:16 Center-Crop & Carve\n(crop='2*trunc(ih*9/32)':'ih'..., scale=1080:1920)"]
-        FFmpegCrop --> FFmpegConcat["8. FFmpeg Concat Demuxer\n(Produces raw stitched 9:16 video)"]
+        PollClip --> Reframe["7. CPU Smart Reframing & Carving\n(scripts/smart_reframe.py: YuNet 15% pad, DOUBLE_SPLIT, BLUR_STACK)"]
+        Reframe --> FFmpegConcat["8. FFmpeg Concat Demuxer\n(Produces raw stitched 9:16 video)"]
         FFmpegConcat --> BurnVertSubs["9. 9:16 Vertical Subtitle Burner\n(PlayResX: 1080, PlayResY: 1920, MarginV: 440)"]
         BurnVertSubs --> CompleteShort["10. Update ShortsClip (COMPLETED)\nCheck if all clips done -> ShortsProject (COMPLETED)"]
     end
 ```
 
 ### 1. Detached API Project Creation
-* **Endpoint**: `POST /api/shorts-projects` with body `{ videoProjectId: number }`.
-* **Behavior**: Validates that the referenced `VideoProject` exists and has exported media files (`stitched_audio.mp3` or `stitched_video_1440p.mp4`). Creates a `ShortsProject` in `PENDING` status and returns immediately.
+* **Endpoint**: `POST /api/shorts-projects` with body `{ videoProjectId: number, teamId: number }` (or `X-Team-ID` header).
+* **Behavior**: Validates team access via `requireTeamAccess` and verifies that the referenced `VideoProject` exists and has exported media files (`stitched_audio.mp3` or `stitched_video_1440p.mp4`). Creates a `ShortsProject` in `PENDING` status scoped to `teamId` and returns immediately.
 
 ### 2. Speech Transcription & Word-Level Timestamps
 * The worker daemon invokes `extractWordTimestamps` ([whisperTranscriber.ts](file:///e:/Video%20creation/src/utils/whisperTranscriber.ts)) using the native ONNX `@xenova/transformers` model (`Xenova/whisper-tiny`).
@@ -243,13 +244,15 @@ flowchart TD
 * **Database Population**: Inserts each verified short into `ShortsClip` with `status: PENDING`, setting parent `ShortsProject.status = CLIPS_IN_PROGRESS`.
 
 ### 4. Dedicated Background Shorts Worker (`ShortsClipWorker`)
-* An independent background daemon running every 3 seconds (`src/cron/shortsClipWorker.ts`) handles clip rendering without competing for GPU VRAM.
-* **FFmpeg 9:16 Center-Cropping**:
-  * Extracts segments using exact start and duration parameters (`-ss`, `-t`).
-  * Applies centering crop and Lanczos scaling to Full HD vertical 1080x1920:
-    ```bash
-    -vf "crop='2*trunc(ih*9/32)':'ih':'2*trunc((iw-ow)/4)':0,scale=1080:1920:flags=lanczos" -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k
-    ```
+* An independent background daemon running every 3 seconds (`src/cron/shortsClipWorker.ts`) inside `src/worker.ts` handles clip rendering without competing for GPU VRAM.
+* **Content-Aware Smart Reframing & 9:16 Carving (`scripts/smart_reframe.py`)**:
+  * Executes CPU vision analysis using OpenCV Zoo YuNet face detection and PaddleOCR slide detection.
+  * Applies **15% bounding box padding** to ensure head and torso breathing room, with **2% deadband stabilization** to prevent micro-jitter.
+  * Supports adaptive layouts:
+    * **`CROP`**: Smooth dynamic subject panning tracking speaker face positions.
+    * **`DOUBLE_SPLIT`**: True two-up vertical split screen (top = presenter with 15% headroom, bottom = slide/screen without speaker duplication).
+    * **`BLUR_STACK`**: Blurred background stack for wide presentation slides without presenter.
+    * **Center-Crop Fallback**: Centered 9:16 Lanczos crop if vision models or faces are absent.
 * **Segment Concatenation**: Merges multiple segments into `clip_<id>_raw_9x16.mp4` via the FFmpeg concat demuxer.
 * **Safe-Zone 9:16 Subtitle Burning**:
   * Employs `burnVerticalShortSubtitles` ([subtitleBurner.ts](file:///e:/Video%20creation/src/utils/subtitleBurner.ts)).
