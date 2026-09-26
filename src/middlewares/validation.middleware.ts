@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodSchema, ZodError } from "zod";
+import { sendApiError } from "../utils/errors";
 
 /**
  * Express middleware that validates request body against a Zod schema.
@@ -15,14 +16,19 @@ export function validateBody<T>(schema: ZodSchema<T>) {
           field: issue.path.join("."),
           message: issue.message,
         }));
-        res.status(400).json({
-          error: "Validation Error",
-          message: issues.map((i) => `${i.field || "root"}: ${i.message}`).join(", "),
-          details: issues,
-        });
+        sendApiError(
+          res,
+          400,
+          issues.map((i) => `${i.field || "root"}: ${i.message}`).join(", "),
+          {
+            error: "Validation Error",
+            details: issues,
+          }
+        );
         return;
       }
-      res.status(400).json({ error: "Invalid request payload" });
+      sendApiError(res, 400, "Invalid request payload", { error: "Validation Error" });
     }
   };
 }
+

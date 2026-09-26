@@ -46,7 +46,11 @@ describe("TeamController (src/controllers/team.controller.ts)", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith(
-        expect.objectContaining({ error: expect.stringContaining("Missing required field: email") })
+        expect.objectContaining({
+          error: "Bad Request",
+          message: expect.stringContaining("Missing required field: email"),
+          statusCode: 400,
+        })
       );
     });
 

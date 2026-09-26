@@ -228,8 +228,147 @@ async function runLiveVerification() {
       throw new Error("DELETE /api/personas/:id failed");
     }
 
-    // 15. Clean up test user & team
-    console.log("15. Cleaning up test data...");
+    // 15. Test Standardized Error Responses Across APIs (400, 401, 403, 404)
+    console.log("15. Testing Standardized Error Responses across APIs...");
+
+    // 15a. 400 Bad Request (Validation Error)
+    const err400Res = await fetch(`${baseUrl}/api/personas`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        // Missing required 'name' field
+        teamId: userTeamId,
+      }),
+    });
+    const err400Data = (await err400Res.json()) as { error: string; message: string; statusCode: number; details?: unknown };
+    console.log("400 Error test status:", err400Res.status, "Body:", err400Data);
+    if (
+      err400Res.status !== 400 ||
+      err400Data.statusCode !== 400 ||
+      typeof err400Data.error !== "string" ||
+      typeof err400Data.message !== "string" ||
+      !err400Data.details
+    ) {
+      throw new Error("Standardized 400 error response structure mismatch: " + JSON.stringify(err400Data));
+    }
+
+    // 15b. 401 Unauthorized (Missing Bearer Token)
+    const err401Res = await fetch(`${baseUrl}/api/personas?teamId=${userTeamId}`);
+    const err401Data = (await err401Res.json()) as { error: string; message: string; statusCode: number };
+    console.log("401 Error test status:", err401Res.status, "Body:", err401Data);
+    if (
+      err401Res.status !== 401 ||
+      err401Data.statusCode !== 401 ||
+      err401Data.error !== "Unauthorized" ||
+      typeof err401Data.message !== "string"
+    ) {
+      throw new Error("Standardized 401 error response structure mismatch: " + JSON.stringify(err401Data));
+    }
+
+    // 15c. 403 Forbidden (Cross-Tenant Access)
+    const err403Res = await fetch(`${baseUrl}/api/teams/current?teamId=99999`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const err403Data = (await err403Res.json()) as { error: string; message: string; statusCode: number };
+    console.log("403 Error test status:", err403Res.status, "Body:", err403Data);
+    if (
+      err403Res.status !== 403 ||
+      err403Data.statusCode !== 403 ||
+      err403Data.error !== "Forbidden" ||
+      typeof err403Data.message !== "string"
+    ) {
+      throw new Error("Standardized 403 error response structure mismatch: " + JSON.stringify(err403Data));
+    }
+
+    // 15d. 404 Not Found (Unmatched API Route)
+    const err404Res = await fetch(`${baseUrl}/api/non-existent-endpoint-xyz`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const err404Data = (await err404Res.json()) as { error: string; message: string; statusCode: number };
+    console.log("404 Error test status:", err404Res.status, "Body:", err404Data);
+    if (
+      err404Res.status !== 404 ||
+      err404Data.statusCode !== 404 ||
+      err404Data.error !== "Not Found" ||
+      typeof err404Data.message !== "string"
+    ) {
+      throw new Error("Standardized 404 error response structure mismatch: " + JSON.stringify(err404Data));
+    }
+
+    // 16. Test In-Memory Rate Limiting on /api/auth/login
+    console.log("16. Testing In-Memory Rate Limiting on POST /api/auth/login...");
+    const rateLimitTestIp = "203.0.113.199";
+
+    // 1st request - should have limit: 10, remaining: 9
+    const rlFirstRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": rateLimitTestIp,
+      },
+      body: JSON.stringify({ email: "invalid@example.com", password: "wrong" }),
+    });
+
+    const rlLimit = rlFirstRes.headers.get("x-ratelimit-limit");
+    const rlRemaining = rlFirstRes.headers.get("x-ratelimit-remaining");
+    const rlReset = rlFirstRes.headers.get("x-ratelimit-reset");
+    console.log("Rate Limit headers (1st req):", { limit: rlLimit, remaining: rlRemaining, reset: rlReset });
+
+    if (rlLimit !== "10" || rlRemaining !== "9" || !rlReset) {
+      throw new Error(`Rate limit headers unexpected on 1st request: limit=${rlLimit}, remaining=${rlRemaining}`);
+    }
+
+    // Exhaust remaining 9 requests (requests 2 to 10)
+    for (let i = 2; i <= 10; i++) {
+      await fetch(`${baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": rateLimitTestIp,
+        },
+        body: JSON.stringify({ email: "invalid@example.com", password: "wrong" }),
+      });
+    }
+
+    // 11th request - should be blocked with 429 Too Many Requests
+    const rlBlockedRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": rateLimitTestIp,
+      },
+      body: JSON.stringify({ email: "invalid@example.com", password: "wrong" }),
+    });
+
+    const rlBlockedData = (await rlBlockedRes.json()) as {
+      error: string;
+      message: string;
+      statusCode: number;
+      details?: { limit: number; current: number; retryAfterSeconds: number };
+    };
+    const retryAfter = rlBlockedRes.headers.get("retry-after");
+
+    console.log("11th request (Rate Limited) status:", rlBlockedRes.status, "Retry-After:", retryAfter);
+    console.log("11th request body:", rlBlockedData);
+
+    if (
+      rlBlockedRes.status !== 429 ||
+      rlBlockedData.statusCode !== 429 ||
+      rlBlockedData.error !== "Too Many Requests" ||
+      rlBlockedData.details?.limit !== 10 ||
+      rlBlockedData.details?.current !== 11 ||
+      !retryAfter ||
+      parseInt(retryAfter, 10) <= 0
+    ) {
+      throw new Error("Rate limiting failed to properly block or format 429: " + JSON.stringify(rlBlockedData));
+    }
+    console.log("Rate limiting successfully enforced 429 with standardized response and headers.");
+
+    // 17. Clean up test user & team
+    console.log("17. Cleaning up test data...");
     if (signupData.user?.id) {
       await prisma.user.update({
         where: { id: signupData.user.id },

@@ -138,7 +138,9 @@ describe("Team Middleware (src/middlewares/team.middleware.ts)", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith(
         expect.objectContaining({
-          error: expect.stringContaining("Missing required field: teamId"),
+          error: "Bad Request",
+          message: expect.stringContaining("Missing required field: teamId"),
+          statusCode: 400,
         })
       );
       expect(nextFunction).not.toHaveBeenCalled();
@@ -152,7 +154,9 @@ describe("Team Middleware (src/middlewares/team.middleware.ts)", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith(
         expect.objectContaining({
-          error: expect.stringContaining("must be a positive integer"),
+          error: "Bad Request",
+          message: expect.stringContaining("must be a positive integer"),
+          statusCode: 400,
         })
       );
       expect(nextFunction).not.toHaveBeenCalled();

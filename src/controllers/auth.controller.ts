@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { authService } from "../services/auth.service";
+import { sendApiError } from "../utils/errors";
 
 export class AuthController {
   async signup(req: Request, res: Response): Promise<void> {
@@ -16,10 +17,10 @@ export class AuthController {
       console.error("[AuthController.signup error]:", error);
       const message = error instanceof Error ? error.message : "Signup failed";
       if (message.includes("already exists")) {
-        res.status(409).json({ error: "Conflict", message });
+        sendApiError(res, 409, message, { error: "Conflict" });
         return;
       }
-      res.status(500).json({ error: "Failed to sign up", message });
+      sendApiError(res, 500, message, { error: "Failed to sign up" });
     }
   }
 
@@ -28,7 +29,9 @@ export class AuthController {
       const token = (req.query.token as string) || (req.body?.token as string);
 
       if (!token || typeof token !== "string" || token.trim() === "") {
-        res.status(400).json({ error: "Missing required verification token in query parameter or body" });
+        sendApiError(res, 400, "Missing required verification token in query parameter or body", {
+          error: "Bad Request",
+        });
         return;
       }
 
@@ -71,9 +74,8 @@ export class AuthController {
     } catch (error) {
       console.error("[AuthController.verifyEmail error]:", error);
       const message = error instanceof Error ? error.message : "Verification failed";
-      res.status(400).json({
+      sendApiError(res, 400, message, {
         error: "Verification Failed",
-        message,
       });
     }
   }
@@ -90,16 +92,15 @@ export class AuthController {
       console.error("[AuthController.login error]:", error);
       const message = error instanceof Error ? error.message : "Login failed";
       const statusCode = (error as unknown as { statusCode?: number })?.statusCode || 401;
-      res.status(statusCode).json({
+      sendApiError(res, statusCode, message, {
         error: statusCode === 403 ? "Forbidden" : "Authentication Failed",
-        message,
       });
     }
   }
 
   async getMe(req: Request, res: Response): Promise<void> {
     if (!req.user) {
-      res.status(401).json({ error: "Unauthorized" });
+      sendApiError(res, 401, "Authentication required", { error: "Unauthorized" });
       return;
     }
     res.status(200).json({ user: req.user });

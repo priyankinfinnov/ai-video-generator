@@ -42,6 +42,16 @@ export const swaggerSpec = {
       },
     },
     schemas: {
+      ErrorResponse: {
+        type: "object",
+        required: ["error", "message", "statusCode"],
+        properties: {
+          error: { type: "string", example: "Bad Request" },
+          message: { type: "string", example: "Descriptive explanation of the error" },
+          statusCode: { type: "integer", example: 400 },
+          details: { type: "object", nullable: true },
+        },
+      },
       PaginationMeta: {
         type: "object",
         properties: {

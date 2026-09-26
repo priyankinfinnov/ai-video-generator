@@ -6,6 +6,8 @@ import { disconnectDb } from "./config/db";
 import apiRoutes from "./routes/api.routes";
 import { initTimestampLogger } from "./utils/logger";
 
+import { globalErrorHandler, notFoundHandler } from "./middlewares/errorHandler.middleware";
+
 // Enable automatic console timestamping for API logging and correlation
 initTimestampLogger();
 
@@ -34,11 +36,11 @@ app.get("/health", (_req, res) => {
   });
 });
 
+// 404 Not Found Handler
+app.use(notFoundHandler);
+
 // Global Error Handler
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("[REST API Global Error]:", err);
-  res.status(500).json({ error: "Internal Server Error", message: err.message });
-});
+app.use(globalErrorHandler);
 
 let server: http.Server | null = null;
 

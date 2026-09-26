@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { userService } from "../services/user.service";
 import { parsePagination } from "../utils/pagination";
+import { sendApiError } from "../utils/errors";
 
 export class UserController {
   async listUsers(req: Request, res: Response): Promise<void> {
@@ -11,7 +12,7 @@ export class UserController {
       res.status(200).json(result);
     } catch (error) {
       console.error("[UserController.listUsers error]:", error);
-      res.status(500).json({ error: "Failed to list users" });
+      sendApiError(res, 500, "Failed to list users", { error: "Internal Server Error" });
     }
   }
 
@@ -20,20 +21,20 @@ export class UserController {
       const teamId = req.user?.teamId || 1;
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id) || id <= 0) {
-        res.status(400).json({ error: "Invalid user ID" });
+        sendApiError(res, 400, "Invalid user ID", { error: "Bad Request" });
         return;
       }
 
       const user = await userService.getUserById(id, teamId);
       if (!user) {
-        res.status(404).json({ error: "User not found" });
+        sendApiError(res, 404, "User not found", { error: "Not Found" });
         return;
       }
 
       res.status(200).json({ user });
     } catch (error) {
       console.error("[UserController.getUserById error]:", error);
-      res.status(500).json({ error: "Failed to retrieve user" });
+      sendApiError(res, 500, "Failed to retrieve user", { error: "Internal Server Error" });
     }
   }
 
@@ -43,13 +44,13 @@ export class UserController {
       const requestingUserId = req.user?.id || 1;
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id) || id <= 0) {
-        res.status(400).json({ error: "Invalid user ID" });
+        sendApiError(res, 400, "Invalid user ID", { error: "Bad Request" });
         return;
       }
 
       const { isEnabled } = req.body as { isEnabled?: boolean };
       if (typeof isEnabled !== "boolean") {
-        res.status(400).json({ error: "isEnabled must be a boolean" });
+        sendApiError(res, 400, "isEnabled must be a boolean", { error: "Bad Request" });
         return;
       }
 
@@ -58,7 +59,7 @@ export class UserController {
     } catch (error) {
       console.error("[UserController.setUserStatus error]:", error);
       const message = error instanceof Error ? error.message : "Failed to update user status";
-      res.status(400).json({ error: message });
+      sendApiError(res, 400, message, { error: "Bad Request" });
     }
   }
 }

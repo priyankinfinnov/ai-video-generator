@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { shortsService } from "../services/shorts.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 import { extractTeamId } from "../middlewares/team.middleware";
+import { sendApiError } from "../utils/errors";
 
 export class ShortsController {
   async createShortsProject(req: Request, res: Response): Promise<void> {
@@ -9,13 +10,13 @@ export class ShortsController {
       const { videoProjectId } = req.body as { videoProjectId?: number };
 
       if (videoProjectId === undefined || typeof videoProjectId !== "number" || isNaN(videoProjectId) || videoProjectId <= 0) {
-        res.status(400).json({ error: "Missing or invalid required field: videoProjectId (positive number)" });
+        sendApiError(res, 400, "Missing or invalid required field: videoProjectId (positive number)", { error: "Bad Request" });
         return;
       }
 
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
         return;
       }
 
@@ -25,12 +26,11 @@ export class ShortsController {
       console.error("[ShortsController.createShortsProject error]:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       if (errorMessage.includes("not found")) {
-        res.status(404).json({ error: errorMessage });
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
         return;
       }
-      res.status(500).json({
-        error: "Failed to create shorts project",
-        message: errorMessage,
+      sendApiError(res, 500, errorMessage, {
+        error: "Internal Server Error",
       });
     }
   }
@@ -39,26 +39,26 @@ export class ShortsController {
     try {
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id) || id <= 0) {
-        res.status(400).json({ error: "Invalid shorts project ID" });
+        sendApiError(res, 400, "Invalid shorts project ID", { error: "Bad Request" });
         return;
       }
 
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
         return;
       }
 
       const shortsProject = await shortsService.getShortsProject(id, teamId);
       if (!shortsProject) {
-        res.status(404).json({ error: "Shorts project not found" });
+        sendApiError(res, 404, "Shorts project not found", { error: "Not Found" });
         return;
       }
 
       res.status(200).json({ shortsProject });
     } catch (error) {
       console.error("[ShortsController.getShortsProject error]:", error);
-      res.status(500).json({ error: "Failed to retrieve shorts project details" });
+      sendApiError(res, 500, "Failed to retrieve shorts project details", { error: "Internal Server Error" });
     }
   }
 
@@ -74,7 +74,7 @@ export class ShortsController {
 
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
         return;
       }
 
@@ -90,10 +90,10 @@ export class ShortsController {
       console.error("[ShortsController.listShortsProjects error]:", error);
       const errorMessage = error instanceof Error ? error.message : "Failed to list shorts projects";
       if (errorMessage.includes("not found")) {
-        res.status(404).json({ error: errorMessage });
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
         return;
       }
-      res.status(500).json({ error: "Failed to list shorts projects" });
+      sendApiError(res, 500, "Failed to list shorts projects", { error: "Internal Server Error" });
     }
   }
 
@@ -101,26 +101,26 @@ export class ShortsController {
     try {
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id) || id <= 0) {
-        res.status(400).json({ error: "Invalid shorts clip ID" });
+        sendApiError(res, 400, "Invalid shorts clip ID", { error: "Bad Request" });
         return;
       }
 
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
         return;
       }
 
       const shortsClip = await shortsService.getShortsClip(id, teamId);
       if (!shortsClip) {
-        res.status(404).json({ error: "Shorts clip not found" });
+        sendApiError(res, 404, "Shorts clip not found", { error: "Not Found" });
         return;
       }
 
       res.status(200).json({ shortsClip });
     } catch (error) {
       console.error("[ShortsController.getShortsClip error]:", error);
-      res.status(500).json({ error: "Failed to retrieve shorts clip details" });
+      sendApiError(res, 500, "Failed to retrieve shorts clip details", { error: "Internal Server Error" });
     }
   }
 
@@ -128,13 +128,13 @@ export class ShortsController {
     try {
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id) || id <= 0) {
-        res.status(400).json({ error: "Invalid shorts project ID" });
+        sendApiError(res, 400, "Invalid shorts project ID", { error: "Bad Request" });
         return;
       }
 
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
         return;
       }
 
@@ -144,12 +144,11 @@ export class ShortsController {
       console.error("[ShortsController.deleteShortsProject error]:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       if (errorMessage.includes("not found")) {
-        res.status(404).json({ error: errorMessage });
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
         return;
       }
-      res.status(500).json({
-        error: "Failed to delete shorts project",
-        message: errorMessage,
+      sendApiError(res, 500, errorMessage, {
+        error: "Internal Server Error",
       });
     }
   }

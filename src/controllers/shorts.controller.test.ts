@@ -39,7 +39,11 @@ describe("ShortsController", () => {
       mockRequest.body = {};
       await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Missing or invalid required field: videoProjectId (positive number)" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Missing or invalid required field: videoProjectId (positive number)",
+        statusCode: 400,
+      });
 
       mockRequest.body = { videoProjectId: "abc" };
       await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
@@ -76,7 +80,11 @@ describe("ShortsController", () => {
       await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Video project with ID 999 not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Video project with ID 999 not found",
+        statusCode: 404,
+      });
     });
 
     it("should return 500 on unexpected errors", async () => {
@@ -87,8 +95,9 @@ describe("ShortsController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(500);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Failed to create shorts project",
+        error: "Internal Server Error",
         message: "Database connection lost",
+        statusCode: 500,
       });
     });
   });
@@ -98,7 +107,11 @@ describe("ShortsController", () => {
       mockRequest.params = { id: "invalid" };
       await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts project ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid shorts project ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 404 if shorts project is not found", async () => {
@@ -109,7 +122,11 @@ describe("ShortsController", () => {
 
       expect(shortsService.getShortsProject).toHaveBeenCalledWith(99, 1);
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts project not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Shorts project not found",
+        statusCode: 404,
+      });
     });
 
     it("should return 200 with shorts project details on success", async () => {
@@ -164,7 +181,11 @@ describe("ShortsController", () => {
       mockRequest.params = { id: "abc" };
       await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts clip ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid shorts clip ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 404 if clip is not found", async () => {
@@ -175,7 +196,11 @@ describe("ShortsController", () => {
 
       expect(shortsService.getShortsClip).toHaveBeenCalledWith(10, 1);
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts clip not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Shorts clip not found",
+        statusCode: 404,
+      });
     });
 
     it("should return 200 with clip details on success", async () => {
@@ -215,7 +240,11 @@ describe("ShortsController", () => {
       await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts project ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid shorts project ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 404 if shorts project not found", async () => {
@@ -225,7 +254,11 @@ describe("ShortsController", () => {
       await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts project with ID 99 not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Shorts project with ID 99 not found",
+        statusCode: 404,
+      });
     });
   });
 });

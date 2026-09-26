@@ -10,6 +10,11 @@ import { requireTeamAccess } from "../middlewares/team.middleware";
 import { validateBody } from "../middlewares/validation.middleware";
 import { createSwaggerRouter } from "../docs/swagger";
 import {
+  authLoginLimiter,
+  authSignupLimiter,
+  authVerifyLimiter,
+} from "../middlewares/rateLimiter.middleware";
+import {
   signupSchema,
   loginSchema,
   verifyEmailSchema,
@@ -25,20 +30,20 @@ const router = Router();
 // Swagger Documentation (Public)
 router.use("/", createSwaggerRouter());
 
-// Public Authentication Routes
-router.post("/auth/signup", validateBody(signupSchema), (req, res, next) => {
+// Public Authentication Routes (Protected by In-Memory Rate Limiters)
+router.post("/auth/signup", authSignupLimiter, validateBody(signupSchema), (req, res, next) => {
   authController.signup(req, res).catch(next);
 });
 
-router.get("/auth/verify", (req, res, next) => {
+router.get("/auth/verify", authVerifyLimiter, (req, res, next) => {
   authController.verifyEmail(req, res).catch(next);
 });
 
-router.post("/auth/verify", validateBody(verifyEmailSchema), (req, res, next) => {
+router.post("/auth/verify", authVerifyLimiter, validateBody(verifyEmailSchema), (req, res, next) => {
   authController.verifyEmail(req, res).catch(next);
 });
 
-router.post("/auth/login", validateBody(loginSchema), (req, res, next) => {
+router.post("/auth/login", authLoginLimiter, validateBody(loginSchema), (req, res, next) => {
   authController.login(req, res).catch(next);
 });
 

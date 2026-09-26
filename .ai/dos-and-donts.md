@@ -11,6 +11,7 @@
 - **DO** maintain strict non-destructive file operations: store generated vertical clips and subtitles in `storage/assets/project_<id>/shorts/` while preserving long-form master videos (`stitched_video_1440p.mp4`, `stitched_video.mp4`) completely untouched.
 - **DO** auto-recover stuck tasks: enforce timeout thresholds (>10 minutes) for background tasks stuck in progress states (`CARVING_IN_PROGRESS`, `BURNING_SUBTITLES_IN_PROGRESS`) and retry failed items with backoff cooldowns.
 - **DO** enforce team multi-tenancy verification on all non-user APIs: require `teamId` in request body/query/headers, verify that the authenticated user belongs to that team (`requireTeamAccess`), and filter/validate that target entities (`persona`, `project`, `shortsProject`, `shortsClip`) belong to that `teamId` before reading or mutating data.
+- **DO** standardize all REST API error responses using `sendApiError(res, statusCode, message, options?)` (`src/utils/errors.ts`) ensuring every failure returns uniform `{ error, message, statusCode, details? }`, and protect sensitive endpoints with configurable in-memory rate limiting (`createRateLimiter`).
 
 ## DON'Ts
 - **DON'T** perform blind, token-expensive multi-file text grep and read loops across the codebase when CodeGraph can return precise AST symbol definitions and call paths in a single query.
@@ -23,3 +24,4 @@
 - **DON'T** hold single-GPU locks during long-running CPU video operations like FFmpeg encoding or audio extraction.
 - **DON'T** overwrite or mutate the original input video during subtitle burning or segment carving; always produce a separate output file.
 - **DON'T** expose or mutate any team-scoped resource without validating that the authenticated user has verified access to that resource's `teamId`.
+- **DON'T** send unstandardized or ad-hoc error responses like `{ msg: "..." }` or raw strings; always use `sendApiError()` or throw `ApiError`.

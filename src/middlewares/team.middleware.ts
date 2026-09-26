@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { prisma } from "../config/db";
+import { sendApiError } from "../utils/errors";
 
 /**
  * Checks whether a given user has membership or administrative ownership of a team.
@@ -62,24 +63,24 @@ export async function requireTeamAccess(
   try {
     const { teamId, error } = extractTeamId(req);
     if (!teamId) {
-      res.status(400).json({ error: error || "Missing or invalid required field: teamId" });
+      sendApiError(res, 400, error || "Missing or invalid required field: teamId", {
+        error: "Bad Request",
+      });
       return;
     }
 
     const userId = req.user?.id;
     if (!userId) {
-      res.status(401).json({
+      sendApiError(res, 401, "Authentication required to access team resources", {
         error: "Unauthorized",
-        message: "Authentication required to access team resources",
       });
       return;
     }
 
     const hasAccess = await hasTeamAccess(userId, teamId);
     if (!hasAccess) {
-      res.status(403).json({
+      sendApiError(res, 403, "You do not have access to this team", {
         error: "Forbidden",
-        message: "You do not have access to this team",
       });
       return;
     }
@@ -93,9 +94,8 @@ export async function requireTeamAccess(
     next();
   } catch (err) {
     console.error("[requireTeamAccess error]:", err);
-    res.status(500).json({
+    sendApiError(res, 500, "An unexpected error occurred while verifying team access", {
       error: "Internal Server Error",
-      message: "An unexpected error occurred while verifying team access",
     });
   }
 }

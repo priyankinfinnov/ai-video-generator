@@ -200,7 +200,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: publishedLink must be a non-empty string",
+        error: "Bad Request",
+        message: "Invalid field: publishedLink must be a non-empty string",
+        statusCode: 400,
       });
     });
 
@@ -215,7 +217,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: isPublished must be a boolean",
+        error: "Bad Request",
+        message: "Invalid field: isPublished must be a boolean",
+        statusCode: 400,
       });
     });
 
@@ -230,7 +234,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: `Invalid field: type must be one of ${Object.values(ProjectType).join(", ")}`,
+        error: "Bad Request",
+        message: `Invalid field: type must be one of ${Object.values(ProjectType).join(", ")}`,
+        statusCode: 400,
       });
     });
 
@@ -245,7 +251,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: language must be one of ENGLISH, GERMAN, SPANISH",
+        error: "Bad Request",
+        message: "Invalid field: language must be one of ENGLISH, GERMAN, SPANISH",
+        statusCode: 400,
       });
     });
 
@@ -258,7 +266,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Missing required field: either rawInputText or generatedScript must be provided",
+        error: "Bad Request",
+        message: "Missing required field: either rawInputText or generatedScript must be provided",
+        statusCode: 400,
       });
     });
 
@@ -271,7 +281,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Missing or invalid required field: personaId (number)",
+        error: "Bad Request",
+        message: "Missing or invalid required field: personaId (number)",
+        statusCode: 400,
       });
     });
 
@@ -286,7 +298,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: roughLengthInMins must be a positive number",
+        error: "Bad Request",
+        message: "Invalid field: roughLengthInMins must be a positive number",
+        statusCode: 400,
       });
     });
   });
@@ -346,7 +360,11 @@ describe("ProjectController", () => {
       await projectController.updateProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid project ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid project ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 400 if neither isPublished nor publishedLink is provided", async () => {
@@ -357,7 +375,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "At least one field (isPublished or publishedLink) must be provided",
+        error: "Bad Request",
+        message: "At least one field (isPublished or publishedLink) must be provided",
+        statusCode: 400,
       });
     });
 
@@ -369,7 +389,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: isPublished must be a boolean",
+        error: "Bad Request",
+        message: "Invalid field: isPublished must be a boolean",
+        statusCode: 400,
       });
     });
 
@@ -381,7 +403,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: publishedLink must be a string or null",
+        error: "Bad Request",
+        message: "Invalid field: publishedLink must be a string or null",
+        statusCode: 400,
       });
     });
 
@@ -395,7 +419,9 @@ describe("ProjectController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(404);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Video project with ID 999 not found",
+        error: "Not Found",
+        message: "Video project with ID 999 not found",
+        statusCode: 404,
       });
     });
   });
@@ -419,7 +445,11 @@ describe("ProjectController", () => {
       await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid project ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid project ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 404 if project is not found", async () => {
@@ -429,7 +459,11 @@ describe("ProjectController", () => {
       await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Video project with ID 999 not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Video project with ID 999 not found",
+        statusCode: 404,
+      });
     });
   });
 

@@ -1,13 +1,16 @@
 import { Request, Response } from "express";
 import { teamService } from "../services/team.service";
 import { extractTeamId } from "../middlewares/team.middleware";
+import { sendApiError } from "../utils/errors";
 
 export class TeamController {
   async getCurrentTeam(req: Request, res: Response): Promise<void> {
     try {
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", {
+          error: "Bad Request",
+        });
         return;
       }
 
@@ -16,7 +19,7 @@ export class TeamController {
     } catch (error) {
       console.error("[TeamController.getCurrentTeam error]:", error);
       const message = error instanceof Error ? error.message : "Failed to retrieve team details";
-      res.status(500).json({ error: message });
+      sendApiError(res, 500, message, { error: "Internal Server Error" });
     }
   }
 
@@ -24,7 +27,9 @@ export class TeamController {
     try {
       const teamId = req.teamId ?? extractTeamId(req).teamId;
       if (!teamId) {
-        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", {
+          error: "Bad Request",
+        });
         return;
       }
 
@@ -32,7 +37,9 @@ export class TeamController {
       const { email } = req.body as { email?: string };
 
       if (!email || typeof email !== "string" || email.trim() === "") {
-        res.status(400).json({ error: "Missing required field: email (string)" });
+        sendApiError(res, 400, "Missing required field: email (string)", {
+          error: "Bad Request",
+        });
         return;
       }
 
@@ -41,7 +48,7 @@ export class TeamController {
     } catch (error) {
       console.error("[TeamController.addMember error]:", error);
       const message = error instanceof Error ? error.message : "Failed to add member to team";
-      res.status(400).json({ error: message });
+      sendApiError(res, 400, message, { error: "Bad Request" });
     }
   }
 }

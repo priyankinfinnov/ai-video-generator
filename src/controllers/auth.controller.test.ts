@@ -73,7 +73,11 @@ describe("AuthController (src/controllers/auth.controller.ts)", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith(
-        expect.objectContaining({ error: expect.stringContaining("Missing required verification token") })
+        expect.objectContaining({
+          error: "Bad Request",
+          message: expect.stringContaining("Missing required verification token"),
+          statusCode: 400,
+        })
       );
     });
 

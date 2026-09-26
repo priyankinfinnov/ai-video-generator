@@ -96,7 +96,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: characterSheetPath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: characterSheetPath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -111,7 +113,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: headPicturePath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: headPicturePath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -126,7 +130,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: writingDnaPath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: writingDnaPath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -141,7 +147,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: visualDnaPath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: visualDnaPath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -156,7 +164,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: scriptPromptPath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: scriptPromptPath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -171,7 +181,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: videoPromptPath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: videoPromptPath must be a string if provided",
+        statusCode: 400,
       });
     });
 
@@ -186,7 +198,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: scriptJudgePath must be a string if provided",
+        error: "Bad Request",
+        message: "Invalid field: scriptJudgePath must be a string if provided",
+        statusCode: 400,
       });
     });
   });
@@ -242,7 +256,11 @@ describe("PersonaController", () => {
       await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid persona ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid persona ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 404 if persona not found", async () => {
@@ -252,7 +270,11 @@ describe("PersonaController", () => {
       await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(404);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Persona with ID 99 not found" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Not Found",
+        message: "Persona with ID 99 not found",
+        statusCode: 404,
+      });
     });
   });
 
@@ -322,7 +344,11 @@ describe("PersonaController", () => {
       await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
 
       expect(responseStatus).toHaveBeenCalledWith(400);
-      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid persona ID" });
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Bad Request",
+        message: "Invalid persona ID",
+        statusCode: 400,
+      });
     });
 
     it("should return 400 when teamId is missing", async () => {
@@ -335,7 +361,11 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith(
-        expect.objectContaining({ error: expect.stringContaining("teamId") })
+        expect.objectContaining({
+          error: "Bad Request",
+          message: expect.stringContaining("teamId"),
+          statusCode: 400,
+        })
       );
     });
 
@@ -347,7 +377,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "At least one field must be provided to update",
+        error: "Bad Request",
+        message: "At least one field must be provided to update",
+        statusCode: 400,
       });
     });
 
@@ -359,7 +391,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: name must be a non-empty string if provided",
+        error: "Bad Request",
+        message: "Invalid field: name must be a non-empty string if provided",
+        statusCode: 400,
       });
     });
 
@@ -371,7 +405,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: topics must be a non-empty array of strings if provided",
+        error: "Bad Request",
+        message: "Invalid field: topics must be a non-empty array of strings if provided",
+        statusCode: 400,
       });
     });
 
@@ -383,7 +419,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Invalid field: characterSheetPath must be a string or null if provided",
+        error: "Bad Request",
+        message: "Invalid field: characterSheetPath must be a string or null if provided",
+        statusCode: 400,
       });
     });
 
@@ -398,7 +436,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(404);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Persona with ID 99 not found in this team",
+        error: "Not Found",
+        message: "Persona with ID 99 not found in this team",
+        statusCode: 404,
       });
     });
 
@@ -413,8 +453,9 @@ describe("PersonaController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(500);
       expect(responseJson).toHaveBeenCalledWith({
-        error: "Failed to update persona",
+        error: "Internal Server Error",
         message: "Database connection failure",
+        statusCode: 500,
       });
     });
   });
