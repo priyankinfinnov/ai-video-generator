@@ -43,7 +43,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined, undefined, undefined, undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "AI and Future", 1.5, undefined, undefined, undefined, undefined, undefined, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -67,7 +67,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.", undefined, undefined, undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, undefined, undefined, "Custom pre-written script lines.", undefined, undefined, undefined, undefined, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -94,7 +94,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.", undefined, undefined, undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Topic summary", 2, "Pre-written script content.", undefined, undefined, undefined, undefined, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -121,7 +121,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Audiobook chapter idea", undefined, undefined, "AUDIOBOOK", "GERMAN", undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Audiobook chapter idea", undefined, undefined, "AUDIOBOOK", "GERMAN", undefined, undefined, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -146,7 +146,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Talking head intro", undefined, undefined, ProjectType.TALKING_HEAD_VIDEO, undefined, undefined, undefined);
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Talking head intro", undefined, undefined, ProjectType.TALKING_HEAD_VIDEO, undefined, undefined, undefined, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -172,7 +172,7 @@ describe("ProjectController", () => {
 
       await projectController.createProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Publish ready video", undefined, undefined, undefined, undefined, true, "https://youtu.be/test1234");
+      expect(pipelineService.createProject).toHaveBeenCalledWith(1, "Publish ready video", undefined, undefined, undefined, undefined, true, "https://youtu.be/test1234", 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ project: mockProject });
     });
@@ -420,4 +420,24 @@ describe("ProjectController", () => {
       expect(responseJson).toHaveBeenCalledWith({ error: "Video project with ID 999 not found" });
     });
   });
+
+  describe("listProjects", () => {
+    it("should return 200 with paginated projects list", async () => {
+      const mockResult = {
+        data: [{ id: 1, rawInputText: "Sample", status: "COMPLETED" }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      };
+      mockRequest.user = { id: 1, email: "admin@test.com", name: "Admin", teamId: 1, isEnabled: true, isVerified: true, phoneNumber: null };
+      mockRequest.query = { page: "1", limit: "10" };
+
+      (pipelineService.listProjects as jest.Mock).mockResolvedValue(mockResult);
+
+      await projectController.listProjects(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.listProjects).toHaveBeenCalledWith(1, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+  });
 });
+

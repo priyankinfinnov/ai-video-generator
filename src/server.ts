@@ -19,6 +19,11 @@ app.use(express.urlencoded({ extended: true }));
 // Mounting API Routes under /api
 app.use("/api", apiRoutes);
 
+// Swagger Documentation Redirect
+app.get("/docs", (_req, res) => {
+  res.redirect("/api/docs");
+});
+
 // Health Check Route
 app.get("/health", (_req, res) => {
   res.json({

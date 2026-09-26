@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { ProjectType, ProjectLanguage } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
+import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
@@ -54,6 +55,8 @@ export class ProjectController {
         return;
       }
 
+      const teamId = req.user?.teamId ?? 1;
+
       const project = await pipelineService.createProject(
         personaId,
         hasRawInput ? rawInputText.trim() : undefined,
@@ -62,7 +65,8 @@ export class ProjectController {
         type,
         language,
         isPublished,
-        publishedLink ? publishedLink.trim() : undefined
+        publishedLink ? publishedLink.trim() : undefined,
+        teamId
       );
       res.status(201).json({ project });
     } catch (error) {
@@ -76,6 +80,23 @@ export class ProjectController {
         error: "Failed to create video project",
         message: errorMessage
       });
+    }
+  }
+
+  async listProjects(req: Request, res: Response): Promise<void> {
+    try {
+      const teamId = req.user?.teamId;
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await pipelineService.listProjects(teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
+    } catch (error) {
+      console.error("[ProjectController.listProjects error]:", error);
+      res.status(500).json({ error: "Failed to list video projects" });
     }
   }
 

@@ -124,9 +124,14 @@ describe("ShortsController", () => {
 
       await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(undefined);
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(undefined, undefined, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
-      expect(responseJson).toHaveBeenCalledWith({ shortsProjects: mockList });
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: mockList,
+          pagination: expect.objectContaining({ page: 1, limit: 10, totalCount: 1 }),
+        })
+      );
     });
 
     it("should pass videoProjectId filter if provided", async () => {
@@ -135,7 +140,7 @@ describe("ShortsController", () => {
 
       await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(15);
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(15, undefined, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
     });
   });

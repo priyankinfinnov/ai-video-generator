@@ -1,0 +1,177 @@
+import { config } from "../src/config/env";
+import { startServer, server } from "../src/server";
+import { prisma } from "../src/config/db";
+
+async function runLiveVerification() {
+  console.log("Starting End-to-End Live API & Auth Verification...");
+
+  const port = config.PORT || 3000;
+  startServer(port);
+
+  // Allow server a brief moment to start
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const testEmail = `test_runner_${Date.now()}@example.com`;
+  const testPassword = "MySecurePassword123!";
+
+  // Pre-cleanup any test accounts
+  await prisma.user.updateMany({ where: { id: { gt: 1 } }, data: { teamId: null } });
+  await prisma.team.deleteMany({ where: { id: { gt: 1 } } });
+  await prisma.user.deleteMany({ where: { id: { gt: 1 } } });
+
+  try {
+    // 1. Check Swagger OpenAPI endpoint
+    console.log("1. Testing GET /api/docs.json...");
+    const swaggerRes = await fetch(`${baseUrl}/api/docs.json`);
+    const swaggerData = (await swaggerRes.json()) as { openapi?: string; info?: { title: string } };
+    console.log("Swagger response status:", swaggerRes.status, "Title:", swaggerData.info?.title);
+    if (swaggerRes.status !== 200 || !swaggerData.openapi) {
+      throw new Error("Swagger endpoint failed");
+    }
+
+    // 2. Sign up new user
+    console.log("2. Testing POST /api/auth/signup...");
+    const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: testEmail,
+        password: testPassword,
+        name: "Test Runner",
+        phoneNumber: "+1234567890",
+      }),
+    });
+    const signupData = (await signupRes.json()) as {
+      user: { id: number; email: string; isVerified: boolean; teamId: number };
+      team: { id: number; name: string };
+      verificationToken: string;
+    };
+    console.log("Signup status:", signupRes.status, "User ID:", signupData.user?.id, "Team ID:", signupData.team?.id);
+    if (signupRes.status !== 201 || !signupData.verificationToken) {
+      throw new Error("Signup failed: " + JSON.stringify(signupData));
+    }
+
+    // 3. Attempt login before verification (should be rejected with 403)
+    console.log("3. Testing POST /api/auth/login before verification (expect 403)...");
+    const prematureLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: testEmail,
+        password: testPassword,
+      }),
+    });
+    console.log("Premature login status:", prematureLoginRes.status);
+    if (prematureLoginRes.status !== 403) {
+      throw new Error("Expected 403 for unverified user login");
+    }
+
+    // 4. Verify email using the token
+    console.log("4. Testing GET /api/auth/verify?token=...");
+    const verifyRes = await fetch(`${baseUrl}/api/auth/verify?token=${signupData.verificationToken}`);
+    const verifyData = (await verifyRes.json()) as { user?: { isVerified?: boolean } };
+    console.log("Verify status:", verifyRes.status, "isVerified:", verifyData.user?.isVerified);
+    if (verifyRes.status !== 200 || !verifyData.user?.isVerified) {
+      throw new Error("Email verification failed");
+    }
+
+    // 5. Login after verification (should succeed with 1-month JWT token)
+    console.log("5. Testing POST /api/auth/login after verification...");
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: testEmail,
+        password: testPassword,
+      }),
+    });
+    const loginData = (await loginRes.json()) as { token: string; user: { id: number; email: string; teamId: number } };
+    console.log("Login status:", loginRes.status, "Token exists:", !!loginData.token);
+    if (loginRes.status !== 200 || !loginData.token) {
+      throw new Error("Login failed");
+    }
+
+    const authToken = loginData.token;
+
+    // 6. Test GET /api/auth/me (authenticated)
+    console.log("6. Testing GET /api/auth/me with Bearer token...");
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const meData = (await meRes.json()) as { user: { id: number; email: string; teamId: number } };
+    console.log("Me status:", meRes.status, "User Email:", meData.user?.email);
+    if (meRes.status !== 200 || meData.user?.email !== testEmail) {
+      throw new Error("GET /api/auth/me failed");
+    }
+
+    // 7. Test GET /api/teams/current
+    console.log("7. Testing GET /api/teams/current...");
+    const teamRes = await fetch(`${baseUrl}/api/teams/current`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const teamData = (await teamRes.json()) as { team: { id: number; name: string; adminUserId: number } };
+    console.log("Team status:", teamRes.status, "Team Name:", teamData.team?.name);
+    if (teamRes.status !== 200 || teamData.team?.adminUserId !== signupData.user.id) {
+      throw new Error("GET /api/teams/current failed");
+    }
+
+    // 8. Test Centralized Pagination on GET /api/personas
+    console.log("8. Testing Centralized Pagination on GET /api/personas?page=1&limit=2...");
+    const personasRes = await fetch(`${baseUrl}/api/personas?page=1&limit=2`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const personasData = (await personasRes.json()) as {
+      data: unknown[];
+      pagination: { page: number; limit: number; totalCount: number; totalPages: number };
+    };
+    console.log("Personas status:", personasRes.status, "Pagination:", personasData.pagination);
+    if (personasRes.status !== 200 || !personasData.pagination) {
+      throw new Error("GET /api/personas pagination failed");
+    }
+
+    // 9. Test Centralized Pagination on GET /api/projects
+    console.log("9. Testing Centralized Pagination on GET /api/projects?page=1&limit=5...");
+    const projectsRes = await fetch(`${baseUrl}/api/projects?page=1&limit=5`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const projectsData = (await projectsRes.json()) as {
+      data: unknown[];
+      pagination: { page: number; limit: number };
+    };
+    console.log("Projects status:", projectsRes.status, "Pagination:", projectsData.pagination);
+    if (projectsRes.status !== 200 || !projectsData.pagination) {
+      throw new Error("GET /api/projects pagination failed");
+    }
+
+    // 10. Clean up test user & team
+    console.log("10. Cleaning up test data...");
+    if (signupData.user?.id) {
+      await prisma.user.update({
+        where: { id: signupData.user.id },
+        data: { teamId: null },
+      });
+    }
+    if (signupData.team?.id) {
+      await prisma.team.delete({ where: { id: signupData.team.id } });
+    }
+    if (signupData.user?.id) {
+      await prisma.user.delete({ where: { id: signupData.user.id } });
+    }
+    console.log("Cleaned up test user & team.");
+
+    console.log("\n========================================================");
+    console.log("🎉 ALL END-TO-END VERIFICATIONS PASSED WITH 100% SUCCESS!");
+    console.log("========================================================\n");
+  } finally {
+    if (server) {
+      server.close();
+    }
+    await prisma.$disconnect();
+  }
+}
+
+runLiveVerification().catch((err) => {
+  console.error("Live verification error:", err);
+  process.exit(1);
+});

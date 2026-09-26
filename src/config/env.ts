@@ -46,6 +46,9 @@ export interface Config {
   PAUSE_LLM_GENERATION: boolean;
   PAUSE_AUDIO_GENERATION: boolean;
   PAUSE_VIDEO_GENERATION: boolean;
+  JWT_SECRET: string;
+  PASSWORD_PEPPER: string;
+  JWT_EXPIRES_IN: string;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -116,6 +119,9 @@ export const config: Config = {
   get PAUSE_VIDEO_GENERATION(): boolean {
     return getEnvBoolean("PAUSE_VIDEO_GENERATION", false);
   },
+  JWT_SECRET: getEnvFallback("JWT_SECRET", "ai-video-generator-auth-secret-key-2026"),
+  PASSWORD_PEPPER: getEnvFallback("PASSWORD_PEPPER", "ai-video-generator-pepper-secret-2026"),
+  JWT_EXPIRES_IN: getEnvFallback("JWT_EXPIRES_IN", "30d"),
 };
 
 // Ensure storage directories exist

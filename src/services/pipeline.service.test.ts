@@ -231,6 +231,7 @@ describe("PipelineService", () => {
           status: VideoProjectStatus.PENDING,
           isPublished: false,
           publishedLink: null,
+          teamId: 1,
         },
       });
 
@@ -382,6 +383,7 @@ describe("PipelineService", () => {
           status: VideoProjectStatus.PENDING,
           isPublished: false,
           publishedLink: null,
+          teamId: 1,
         },
       });
 
@@ -452,6 +454,7 @@ describe("PipelineService", () => {
           status: VideoProjectStatus.PENDING,
           isPublished: false,
           publishedLink: null,
+          teamId: 1,
         },
       });
 

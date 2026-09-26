@@ -66,7 +66,8 @@ describe("PersonaController", () => {
         "/visual_dna.md",
         "/script_prompt.md",
         "/video_prompt.md",
-        "/script_judge.md"
+        "/script_judge.md",
+        1
       );
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
@@ -198,8 +199,14 @@ describe("PersonaController", () => {
 
       await personaController.listPersonas(mockRequest as Request, mockResponse as Response);
 
+      expect(personaService.listPersonas).toHaveBeenCalledWith(undefined, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
-      expect(responseJson).toHaveBeenCalledWith(mockPersonas);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: mockPersonas,
+          pagination: expect.objectContaining({ page: 1, limit: 10, totalCount: 1 }),
+        })
+      );
     });
   });
 

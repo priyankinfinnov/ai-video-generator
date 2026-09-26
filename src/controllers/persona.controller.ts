@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { personaService } from "../services/persona.service";
+import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
@@ -67,6 +68,8 @@ export class PersonaController {
         return;
       }
 
+      const teamId = req.user?.teamId ?? 1;
+
       const persona = await personaService.createPersona(
         name.trim(),
         topics,
@@ -77,7 +80,8 @@ export class PersonaController {
         visualDnaPath ? visualDnaPath.trim() : undefined,
         scriptPromptPath ? scriptPromptPath.trim() : undefined,
         videoPromptPath ? videoPromptPath.trim() : undefined,
-        scriptJudgePath ? scriptJudgePath.trim() : undefined
+        scriptJudgePath ? scriptJudgePath.trim() : undefined,
+        teamId
       );
       res.status(201).json(persona);
     } catch (error) {
@@ -107,10 +111,17 @@ export class PersonaController {
     }
   }
 
-  async listPersonas(_req: Request, res: Response): Promise<void> {
+  async listPersonas(req: Request, res: Response): Promise<void> {
     try {
-      const personas = await personaService.listPersonas();
-      res.status(200).json(personas);
+      const teamId = req.user?.teamId;
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await personaService.listPersonas(teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
     } catch (error) {
       console.error("[PersonaController.listPersonas error]:", error);
       res.status(500).json({ error: "Failed to list personas" });

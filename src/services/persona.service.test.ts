@@ -61,6 +61,7 @@ describe("PersonaService", () => {
           scriptPromptPath: "/path/script_prompt.md",
           videoPromptPath: "/path/video_prompt.md",
           scriptJudgePath: "/path/script_judge.md",
+          teamId: 1,
         },
       });
 
@@ -103,6 +104,7 @@ describe("PersonaService", () => {
           scriptPromptPath: null,
           videoPromptPath: null,
           scriptJudgePath: null,
+          teamId: 1,
         },
       });
 

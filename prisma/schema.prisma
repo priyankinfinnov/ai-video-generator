@@ -7,8 +7,46 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model User {
+  id                Int       @id @default(autoincrement())
+  email             String    @unique
+  password          String
+  name              String
+  phoneNumber       String?
+  isVerified        Boolean   @default(false)
+  isEnabled         Boolean   @default(true)
+  teamId            Int?
+  team              Team?     @relation("TeamMembers", fields: [teamId], references: [id], onDelete: SetNull)
+  administeredTeams Team[]    @relation("TeamAdminUser")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("Users")
+}
+
+model Team {
+  id                  Int                  @id @default(autoincrement())
+  name                String
+  adminUserId         Int
+  adminUser           User                 @relation("TeamAdminUser", fields: [adminUserId], references: [id], onDelete: Restrict)
+  members             User[]               @relation("TeamMembers")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  personas            Persona[]
+  projects            VideoProject[]
+  parts               VideoPart[]
+  assets              VideoPartAsset[]
+  scriptIterationLogs ScriptIterationLog[]
+  shortsProjects      ShortsProject[]
+  shortsClips         ShortsClip[]
+
+  @@map("Teams")
+}
+
 model Persona {
   id                 Int            @id @default(autoincrement())
+  teamId             Int            @default(1)
+  team               Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
   name               String
   topics             String[]
   characterSheetPath String?
@@ -27,6 +65,8 @@ model Persona {
 
 model VideoProject {
   id                  Int                  @id @default(autoincrement())
+  teamId              Int                  @default(1)
+  team                Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
   personaId           Int
   persona             Persona              @relation(fields: [personaId], references: [id])
   rawInputText        String?
@@ -70,6 +110,8 @@ enum ProjectLanguage {
 
 model VideoPart {
   id             Int             @id @default(autoincrement())
+  teamId         Int             @default(1)
+  team           Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   projectId      Int
   project        VideoProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   personaId      Int
@@ -90,6 +132,8 @@ model VideoPart {
 
 model VideoPartAsset {
   id             Int             @id @default(autoincrement())
+  teamId         Int             @default(1)
+  team           Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   projectId      Int
   project        VideoProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   videoPartId    Int
@@ -111,6 +155,8 @@ model VideoPartAsset {
 
 model ScriptIterationLog {
   id            Int          @id @default(autoincrement())
+  teamId        Int          @default(1)
+  team          Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   projectId     Int
   project       VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   attemptNumber Int
@@ -130,7 +176,6 @@ enum AssetType {
   TALKING_HEAD
   REMOTION
 }
-
 
 enum VideoProjectStatus {
   PENDING
@@ -163,6 +208,8 @@ enum PartAssetStatus {
 
 model ShortsProject {
   id                 Int                 @id @default(autoincrement())
+  teamId             Int                 @default(1)
+  team               Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
   videoProjectId     Int
   videoProject       VideoProject        @relation(fields: [videoProjectId], references: [id], onDelete: Cascade)
   status             ShortsProjectStatus @default(PENDING)
@@ -184,6 +231,8 @@ model ShortsProject {
 
 model ShortsClip {
   id                 Int              @id @default(autoincrement())
+  teamId             Int              @default(1)
+  team               Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
   shortsProjectId    Int
   shortsProject      ShortsProject    @relation(fields: [shortsProjectId], references: [id], onDelete: Cascade)
   title              String
@@ -222,4 +271,3 @@ enum ShortsClipStatus {
   COMPLETED
   FAILED
 }
-

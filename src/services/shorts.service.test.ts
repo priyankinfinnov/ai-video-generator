@@ -213,6 +213,7 @@ describe("ShortsService", () => {
           videoProjectId: 10,
           status: ShortsProjectStatus.PENDING,
           exportDirectory: "/path/to/project_10",
+          teamId: 1,
         },
       });
       expect(result.status).toBe(ShortsProjectStatus.PENDING);

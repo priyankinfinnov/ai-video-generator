@@ -10,6 +10,7 @@ import { extractWordTimestamps, AudioTranscriptionResult, WordTimestamp } from "
 import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { burnVerticalShortSubtitles } from "../utils/subtitleBurner";
 import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus } from "@prisma/client";
+import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
 
 const execFileAsync = util.promisify(execFile);
 
@@ -82,6 +83,7 @@ export class ShortsService {
         videoProjectId,
         status: ShortsProjectStatus.PENDING,
         exportDirectory: exportDir,
+        teamId: videoProject.teamId ?? 1,
       },
     });
   }
@@ -102,18 +104,49 @@ export class ShortsService {
   }
 
   /**
-   * Lists all ShortsProjects, optionally filtered by videoProjectId.
+   * Lists all ShortsProjects, optionally filtered by videoProjectId, scoped to a team, and paginated.
    */
-  async listShortsProjects(videoProjectId?: number): Promise<ShortsProject[]> {
-    return await prisma.shortsProject.findMany({
-      where: videoProjectId !== undefined ? { videoProjectId } : undefined,
-      include: {
-        clips: {
-          orderBy: { id: "asc" },
+  async listShortsProjects(
+    videoProjectId?: number,
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<ShortsProject[] | PaginatedResponse<ShortsProject>> {
+    const where: { videoProjectId?: number; teamId?: number } = {};
+    if (videoProjectId !== undefined) {
+      where.videoProjectId = videoProjectId;
+    }
+    if (teamId !== undefined) {
+      where.teamId = teamId;
+    }
+
+    if (!pagination) {
+      return await prisma.shortsProject.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        include: {
+          clips: {
+            orderBy: { id: "asc" },
+          },
         },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+        orderBy: { createdAt: "desc" },
+      });
+    }
+
+    const [totalCount, shortsProjects] = await Promise.all([
+      prisma.shortsProject.count({ where: Object.keys(where).length > 0 ? where : undefined }),
+      prisma.shortsProject.findMany({
+        where: Object.keys(where).length > 0 ? where : undefined,
+        skip: pagination.skip,
+        take: pagination.take,
+        include: {
+          clips: {
+            orderBy: { id: "asc" },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(shortsProjects, totalCount, pagination);
   }
 
   /**

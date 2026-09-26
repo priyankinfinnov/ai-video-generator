@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { shortsService } from "../services/shorts.service";
+import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 
 export class ShortsController {
   async createShortsProject(req: Request, res: Response): Promise<void> {
@@ -58,8 +59,15 @@ export class ShortsController {
         }
       }
 
-      const shortsProjects = await shortsService.listShortsProjects(videoProjectId);
-      res.status(200).json({ shortsProjects });
+      const teamId = req.user?.teamId;
+      const pagination = parsePagination(req.query as Record<string, unknown>);
+      const result = await shortsService.listShortsProjects(videoProjectId, teamId, pagination);
+
+      if (Array.isArray(result)) {
+        res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
+      } else {
+        res.status(200).json(result);
+      }
     } catch (error) {
       console.error("[ShortsController.listShortsProjects error]:", error);
       res.status(500).json({ error: "Failed to list shorts projects" });

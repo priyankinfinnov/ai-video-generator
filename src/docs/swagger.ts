@@ -1,0 +1,486 @@
+import { Router, Request, Response } from "express";
+import swaggerUi from "swagger-ui-express";
+
+export const swaggerSpec = {
+  openapi: "3.0.3",
+  info: {
+    title: "AI Video Generator REST & Auth API",
+    version: "1.0.0",
+    description:
+      "Enterprise video creation backend with JWT authentication, team tenancy, video project pipeline, and shorts conversion.",
+  },
+  servers: [
+    {
+      url: "http://localhost:3000",
+      description: "Local Development API Server",
+    },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "JWT access token obtained from /api/auth/login (valid for 1 month).",
+      },
+    },
+    schemas: {
+      PaginationMeta: {
+        type: "object",
+        properties: {
+          page: { type: "integer", example: 1 },
+          limit: { type: "integer", example: 10 },
+          totalCount: { type: "integer", example: 42 },
+          totalPages: { type: "integer", example: 5 },
+          hasNextPage: { type: "boolean", example: true },
+          hasPrevPage: { type: "boolean", example: false },
+        },
+      },
+      SignupRequest: {
+        type: "object",
+        required: ["email", "password", "name"],
+        properties: {
+          email: { type: "string", format: "email", example: "creator@example.com" },
+          password: { type: "string", minLength: 6, example: "Secret123!" },
+          name: { type: "string", example: "Alex Mercer" },
+          phoneNumber: { type: "string", nullable: true, example: "+1-555-0199" },
+        },
+      },
+      LoginRequest: {
+        type: "object",
+        required: ["email", "password"],
+        properties: {
+          email: { type: "string", format: "email", example: "creator@example.com" },
+          password: { type: "string", example: "Secret123!" },
+        },
+      },
+      VerifyEmailRequest: {
+        type: "object",
+        required: ["token"],
+        properties: {
+          token: { type: "string", example: "eyJhbGciOiJIUzI1NiIsInR5cCI6..." },
+        },
+      },
+      CreatePersonaRequest: {
+        type: "object",
+        required: ["name", "topics"],
+        properties: {
+          name: { type: "string", example: "Tech Explainer" },
+          topics: {
+            type: "array",
+            items: { type: "string" },
+            example: ["AI Developments", "Software Architecture"],
+          },
+          characterSheetPath: { type: "string", nullable: true },
+          headPicturePath: { type: "string", nullable: true },
+          referenceAudioPath: { type: "string", nullable: true },
+          writingDnaPath: { type: "string", nullable: true },
+          visualDnaPath: { type: "string", nullable: true },
+          scriptPromptPath: { type: "string", nullable: true },
+          videoPromptPath: { type: "string", nullable: true },
+          scriptJudgePath: { type: "string", nullable: true },
+        },
+      },
+      CreateProjectRequest: {
+        type: "object",
+        required: ["personaId"],
+        properties: {
+          personaId: { type: "integer", example: 1 },
+          rawInputText: { type: "string", example: "Explain quantum computing in simple terms." },
+          generatedScript: { type: "string", nullable: true },
+          roughLengthInMins: { type: "number", example: 3.5 },
+          type: {
+            type: "string",
+            enum: ["FULL_AI_GENERATED_VIDEO", "AUDIOBOOK", "TALKING_HEAD_VIDEO", "REMOTION_VIDEO"],
+            default: "FULL_AI_GENERATED_VIDEO",
+          },
+          language: {
+            type: "string",
+            enum: ["ENGLISH", "GERMAN", "SPANISH"],
+            default: "ENGLISH",
+          },
+          isPublished: { type: "boolean", default: false },
+          publishedLink: { type: "string", nullable: true },
+        },
+      },
+      CreateShortsProjectRequest: {
+        type: "object",
+        required: ["videoProjectId"],
+        properties: {
+          videoProjectId: { type: "integer", example: 10 },
+        },
+      },
+      AddTeamMemberRequest: {
+        type: "object",
+        required: ["email"],
+        properties: {
+          email: { type: "string", format: "email", example: "collaborator@example.com" },
+        },
+      },
+    },
+  },
+  paths: {
+    "/health": {
+      get: {
+        summary: "API Health Check",
+        tags: ["System"],
+        responses: {
+          200: { description: "API server is healthy and responsive" },
+        },
+      },
+    },
+    "/api/auth/signup": {
+      post: {
+        summary: "User Registration",
+        description:
+          "Registers a new user, hashes password one-way with secret pepper, automatically provisions a dedicated Team for the user, and generates a one-time verification JWT token (logged to server logs).",
+        tags: ["Authentication"],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/SignupRequest" } } },
+        },
+        responses: {
+          201: { description: "User registered successfully; verification token dispatched" },
+          400: { description: "Validation error" },
+          409: { description: "Email already registered" },
+        },
+      },
+    },
+    "/api/auth/verify": {
+      get: {
+        summary: "Verify Email via One-Time Token (Link Visit)",
+        description:
+          "Visits the one-time verification JWT link to verify user email and enable login.",
+        tags: ["Authentication"],
+        parameters: [
+          {
+            name: "token",
+            in: "query",
+            required: true,
+            schema: { type: "string" },
+            description: "The one-time JWT verification token",
+          },
+        ],
+        responses: {
+          200: { description: "Email successfully verified" },
+          400: { description: "Invalid or expired verification token" },
+        },
+      },
+      post: {
+        summary: "Verify Email via POST Token",
+        tags: ["Authentication"],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/VerifyEmailRequest" } } },
+        },
+        responses: {
+          200: { description: "Email successfully verified" },
+          400: { description: "Invalid or expired verification token" },
+        },
+      },
+    },
+    "/api/auth/login": {
+      post: {
+        summary: "User Login",
+        description:
+          "Authenticates user by email & password, verifying the account is enabled and verified, returning a 1-month JWT token.",
+        tags: ["Authentication"],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } } },
+        },
+        responses: {
+          200: { description: "Login successful, returns 1-month JWT access token" },
+          401: { description: "Invalid email or password" },
+          403: { description: "Account is disabled or unverified" },
+        },
+      },
+    },
+    "/api/auth/me": {
+      get: {
+        summary: "Current Authenticated User Profile",
+        tags: ["Authentication"],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: { description: "Returns authenticated user and active team info" },
+          401: { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/users": {
+      get: {
+        summary: "List Users in Team (Paginated)",
+        tags: ["Users"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of team members" },
+          401: { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/users/{id}": {
+      get: {
+        summary: "Get User By ID",
+        tags: ["Users"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "User details" },
+          404: { description: "User not found" },
+        },
+      },
+    },
+    "/api/users/{id}/status": {
+      patch: {
+        summary: "Update User Status (Enable/Disable)",
+        description: "Admin user can enable or disable a user in their team.",
+        tags: ["Users"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["isEnabled"],
+                properties: { isEnabled: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "User status updated" },
+          403: { description: "Forbidden - only admin can modify user status" },
+        },
+      },
+    },
+    "/api/teams/current": {
+      get: {
+        summary: "Get Current Team Details",
+        description: "Retrieves details of the authenticated user's current team, members, and asset statistics.",
+        tags: ["Teams"],
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: { description: "Team details and member roster" },
+          401: { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/teams/members": {
+      post: {
+        summary: "Add User to Current Team",
+        description: "Admin user adds an existing user to their team by email.",
+        tags: ["Teams"],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/AddTeamMemberRequest" } } },
+        },
+        responses: {
+          200: { description: "User successfully added to team" },
+          400: { description: "User not found or already in team" },
+          403: { description: "Forbidden - admin only" },
+        },
+      },
+    },
+    "/api/personas": {
+      post: {
+        summary: "Create Creator Persona",
+        tags: ["Personas"],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreatePersonaRequest" } } },
+        },
+        responses: {
+          201: { description: "Persona created successfully" },
+          400: { description: "Validation error" },
+        },
+      },
+      get: {
+        summary: "List Personas (Paginated)",
+        tags: ["Personas"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of personas" },
+        },
+      },
+    },
+    "/api/personas/{id}": {
+      get: {
+        summary: "Get Persona by ID",
+        tags: ["Personas"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Persona details" },
+          404: { description: "Persona not found" },
+        },
+      },
+      delete: {
+        summary: "Delete Persona",
+        tags: ["Personas"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Persona deleted successfully" },
+          404: { description: "Persona not found" },
+        },
+      },
+    },
+    "/api/projects": {
+      post: {
+        summary: "Create Video Project",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateProjectRequest" } } },
+        },
+        responses: {
+          201: { description: "Project created in PENDING state" },
+          400: { description: "Validation error" },
+        },
+      },
+      get: {
+        summary: "List Video Projects (Paginated)",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of video projects" },
+        },
+      },
+    },
+    "/api/projects/{id}": {
+      get: {
+        summary: "Get Video Project Details & Parts",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Project details with parts and assets" },
+          404: { description: "Project not found" },
+        },
+      },
+      patch: {
+        summary: "Update Video Project",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Project updated successfully" },
+          404: { description: "Project not found" },
+        },
+      },
+      delete: {
+        summary: "Delete Video Project",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Project deleted successfully" },
+          404: { description: "Project not found" },
+        },
+      },
+    },
+    "/api/shorts-projects": {
+      post: {
+        summary: "Create Shorts Project from Video Project",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateShortsProjectRequest" } } },
+        },
+        responses: {
+          201: { description: "Shorts project created in PENDING state" },
+          400: { description: "Validation error" },
+        },
+      },
+      get: {
+        summary: "List Shorts Projects (Paginated)",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "videoProjectId", in: "query", schema: { type: "integer" } },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of shorts projects" },
+        },
+      },
+    },
+    "/api/shorts-projects/{id}": {
+      get: {
+        summary: "Get Shorts Project Details & Clips",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Shorts project details" },
+          404: { description: "Shorts project not found" },
+        },
+      },
+      delete: {
+        summary: "Delete Shorts Project",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Shorts project deleted" },
+          404: { description: "Shorts project not found" },
+        },
+      },
+    },
+    "/api/shorts-clips/{id}": {
+      get: {
+        summary: "Get Shorts Clip Details",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          200: { description: "Shorts clip details" },
+          404: { description: "Shorts clip not found" },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * Creates an Express router that mounts Swagger UI and the OpenAPI JSON document.
+ */
+export function createSwaggerRouter(): Router {
+  const router = Router();
+
+  // Serve raw OpenAPI JSON document
+  router.get("/docs.json", (_req: Request, res: Response) => {
+    res.setHeader("Content-Type", "application/json");
+    res.json(swaggerSpec);
+  });
+
+  // Serve Swagger UI
+  router.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: "AI Video Generator API Documentation",
+    swaggerOptions: {
+      persistAuthorization: true,
+      displayRequestDuration: true,
+    },
+  }));
+
+  return router;
+}

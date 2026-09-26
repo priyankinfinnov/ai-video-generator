@@ -7,8 +7,7 @@ import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 import { sanitizeTtsText } from "../utils/ttsSanitizer";
-
-
+import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
 
 export class PipelineService {
   constructor() {
@@ -27,7 +26,8 @@ export class PipelineService {
     type?: ProjectType,
     language?: ProjectLanguage,
     isPublished?: boolean,
-    publishedLink?: string
+    publishedLink?: string,
+    teamId: number = 1
   ): Promise<VideoProject> {
     const persona = await prisma.persona.findUnique({
       where: { id: personaId },
@@ -56,8 +56,38 @@ export class PipelineService {
         status: VideoProjectStatus.PENDING,
         isPublished: isPublished ?? false,
         publishedLink: publishedLink ?? null,
+        teamId,
       },
     });
+  }
+
+  /**
+   * Lists video projects, optionally filtered by team and paginated.
+   */
+  async listProjects(
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<VideoProject[] | PaginatedResponse<VideoProject>> {
+    const where = teamId ? { teamId } : {};
+
+    if (!pagination) {
+      return await prisma.videoProject.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+      });
+    }
+
+    const [totalCount, projects] = await Promise.all([
+      prisma.videoProject.count({ where }),
+      prisma.videoProject.findMany({
+        where,
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    return formatPaginatedResponse(projects, totalCount, pagination);
   }
 
   /**

@@ -1,9 +1,10 @@
 import { prisma } from "../config/db";
 import { Persona } from "@prisma/client";
+import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
 
 export class PersonaService {
   /**
-   * Creates a new creator persona.
+   * Creates a new creator persona for a specific team.
    */
   async createPersona(
     name: string,
@@ -15,7 +16,8 @@ export class PersonaService {
     visualDnaPath?: string,
     scriptPromptPath?: string,
     videoPromptPath?: string,
-    scriptJudgePath?: string
+    scriptJudgePath?: string,
+    teamId: number = 1
   ): Promise<Persona> {
     return prisma.persona.create({
       data: {
@@ -29,6 +31,7 @@ export class PersonaService {
         scriptPromptPath: scriptPromptPath ?? null,
         videoPromptPath: videoPromptPath ?? null,
         scriptJudgePath: scriptJudgePath ?? null,
+        teamId,
       },
     });
   }
@@ -43,12 +46,41 @@ export class PersonaService {
   }
 
   /**
-   * Lists all available personas.
+   * Lists all available personas, optionally scoped to a team and paginated.
    */
-  async listPersonas(): Promise<Persona[]> {
-    return prisma.persona.findMany({
-      orderBy: { createdAt: "desc" },
-    });
+  async listPersonas(
+    teamId?: number,
+    pagination?: PaginationParams
+  ): Promise<Persona[] | PaginatedResponse<Persona>> {
+    if (!pagination) {
+      if (teamId) {
+        return prisma.persona.findMany({
+          where: { teamId },
+          orderBy: { createdAt: "desc" },
+        });
+      }
+      return prisma.persona.findMany({
+        orderBy: { createdAt: "desc" },
+      });
+    }
+
+    const [totalCount, personas] = await Promise.all([
+      teamId ? prisma.persona.count({ where: { teamId } }) : prisma.persona.count(),
+      teamId
+        ? prisma.persona.findMany({
+            where: { teamId },
+            skip: pagination.skip,
+            take: pagination.take,
+            orderBy: { createdAt: "desc" },
+          })
+        : prisma.persona.findMany({
+            skip: pagination.skip,
+            take: pagination.take,
+            orderBy: { createdAt: "desc" },
+          }),
+    ]);
+
+    return formatPaginatedResponse(personas, totalCount, pagination);
   }
 
   /**
