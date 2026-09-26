@@ -17,6 +17,8 @@ dotenv.config();
 
 export interface Config {
   PORT: number;
+  WORKER_PORT: number;
+  ENABLE_WORKER_HEALTH_SERVER: boolean;
   NODE_ENV: string;
   DATABASE_URL: string;
   LEMONADE_API_URL: string;
@@ -78,6 +80,8 @@ const defaultLlmApiKey = getEnvFallback(
 
 export const config: Config = {
   PORT: parseInt(getEnvFallback("PORT", "3000"), 10),
+  WORKER_PORT: parseInt(getEnvFallback("WORKER_PORT", "3001"), 10),
+  ENABLE_WORKER_HEALTH_SERVER: getEnvBoolean("ENABLE_WORKER_HEALTH_SERVER", true),
   NODE_ENV: getEnvFallback("NODE_ENV", "development"),
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),
   LEMONADE_API_URL: getEnvFallback("LEMONADE_API_URL", "http://localhost:13305"),

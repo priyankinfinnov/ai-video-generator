@@ -147,6 +147,30 @@ export class ProjectController {
       });
     }
   }
+
+  async deleteProject(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        res.status(400).json({ error: "Invalid project ID" });
+        return;
+      }
+
+      const deleted = await pipelineService.deleteProject(id);
+      res.status(200).json({ project: deleted });
+    } catch (error) {
+      console.error("[ProjectController.deleteProject error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage.includes("not found")) {
+        res.status(404).json({ error: errorMessage });
+        return;
+      }
+      res.status(500).json({
+        error: "Failed to delete video project",
+        message: errorMessage,
+      });
+    }
+  }
 }
 
 export const projectController = new ProjectController();

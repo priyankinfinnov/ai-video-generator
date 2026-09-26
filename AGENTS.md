@@ -9,7 +9,7 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 ## Core Pipeline Summary
 
 1. **Persona Configuration**: Retrieves persona guidelines (`topics`, `writingDnaPath`, `visualDnaPath`, `scriptPromptPath`, `videoPromptPath`, `scriptJudgePath`, `referenceAudioPath`, `characterSheetPath`, and `headPicturePath`).
-2. **Project Creation (Detached API)**: Accepts requests (`POST /api/projects`) with raw topics or pre-supplied scripts, project types (`FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`), and target languages (`ENGLISH`, `GERMAN`, `SPANISH`), returning immediately while project status is `PENDING`.
+2. **Project Creation & Management (Decoupled REST API)**: Accepts requests (`POST /api/projects`) with raw topics or pre-supplied scripts, project types (`FULL_AI_GENERATED_VIDEO`, `AUDIOBOOK`, `TALKING_HEAD_VIDEO`), and target languages (`ENGLISH`, `GERMAN`, `SPANISH`), returning immediately while project status is `PENDING`. Exposes full CRUD REST operations (`GET`, `POST`, `PATCH`, `DELETE`) via `src/server.ts` completely decoupled from background processing.
 3. **Script Generation, Verification, Judge Loop & Splitting**: Generates/translates scripts, evaluates quality via LLM judge loop (up to 3 attempts, logged to `ScriptIterationLog`), splits into ~20-25 word chapters, rewrites text for speech synthesis, and populates initial `VideoPart` DB records.
 4. **Phased Single-GPU Asset Generation**: Dynamically coordinates single-GPU VRAM across 7 execution phases (LLM planning, TTS voiceover with Whisper word-timestamps, ImageGen widescreen visual synthesis, VideoGen MiniMax H3 video synthesis, FlashHead talking head synthesis, Post-Stitch AI 1440p upscaling, and Automated Subtitle Burning) with 10-second health polling and immediate recurrence (`0ms` delay).
 5. **Automated FFmpeg Stitching, 1440p Upscaling & Subtitle Pipeline**: Combines generated audio tracks and visual assets into base 480p output files (`stitched_video_480p.mp4`, `stitched_video_only_480p.mp4`, `stitched_audio.mp3`) in `storage/assets/project_<id>/`, transitions project status to `UPSCALING_PENDING`, executes high-throughput AI super-resolution (`realesr-general-x4v3.pth` SRVGGNetCompact) with inline GPU bicubic 1440p scaling via dedicated `video-upscaler` Docker (`scripts/upscale_video.py`) to produce a final 1440p QHD master (`stitched_video_1440p.mp4` and `stitched_video.mp4`), transitions project status to `BURNING_SUBTITLES_PENDING`, burns YouTube-box subtitles to generate `stitched_video_1440p_subtitled.mp4` (and `stitched_video_subtitled.mp4`), and marks the project `COMPLETED`.
@@ -20,6 +20,7 @@ For the full detailed step-by-step pipeline execution and single-GPU phase coord
 ## Tech Stack
 
 * **Runtime**: Node.js (Express framework) & TypeScript (`strict: true`)
+* **Architecture**: Decoupled dual-service layout separating the lightweight REST API Server (`src/server.ts`, `npm run dev:api`) from the Background Worker Server (`src/worker.ts`, `npm run dev:worker`) running `WorkerDaemon` single-GPU coordination and `ShortsClipWorker`.
 * **Database**: PostgreSQL with Prisma ORM
 * **Storage**: Local directory for file assets (`storage/`)
 * **Local AI Models**:

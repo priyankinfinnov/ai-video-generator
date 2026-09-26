@@ -81,20 +81,22 @@ For each eligible `ShortsClip`:
 
 ---
 
-## Server Integration & Graceful Shutdown
+## Worker Server Integration & Graceful Shutdown
 
-Integrated directly into [src/index.ts](file:///e:/Video%20creation/src/index.ts):
+Integrated directly into the dedicated Worker Server ([src/worker.ts](file:///e:/Video%20creation/src/worker.ts)):
 ```typescript
 import { shortsClipWorker } from "./cron/shortsClipWorker";
+import { workerDaemon } from "./cron/worker";
 
-// On server startup:
+// On worker server startup (npm run dev:worker or npm run start:worker):
+workerDaemon.start();
 shortsClipWorker.start();
 
-// On SIGINT / SIGTERM:
-const shutdown = async () => {
+// On SIGINT / SIGTERM graceful shutdown:
+export const gracefulWorkerShutdown = async () => {
   shortsClipWorker.stop();
   workerDaemon.stop();
-  await prisma.$disconnect();
+  await disconnectDb();
   process.exit(0);
 };
 ```

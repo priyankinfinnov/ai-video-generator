@@ -131,6 +131,22 @@ export class ShortsService {
   }
 
   /**
+   * Deletes a ShortsProject and cascades deletion to child clips.
+   */
+  async deleteShortsProject(id: number): Promise<ShortsProject> {
+    const existing = await prisma.shortsProject.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new Error(`Shorts project with ID ${id} not found`);
+    }
+
+    return await prisma.shortsProject.delete({
+      where: { id },
+    });
+  }
+
+  /**
    * Formats word timestamps into continuous readable chunks with start/end time markers.
    */
   formatTimestampedTranscript(transcription: AudioTranscriptionResult): string {

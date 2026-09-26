@@ -6,7 +6,9 @@ This directory contains the background execution system and hardware orchestrati
 
 ## 1. Architecture Overview
 
-The background processing system consists of two primary services working together:
+The background processing system runs as an independent daemon process ([src/worker.ts](file:///e:/Video%20creation/src/worker.ts), started via `npm run dev:worker` or `npm run start:worker`), completely decoupled from the REST API server ([src/server.ts](file:///e:/Video%20creation/src/server.ts)).
+
+It consists of two primary services working together:
 
 1. **`WorkerDaemon` ([worker.ts](file:///e:/Video%20creation/src/cron/worker.ts))**: A background worker loop that processes video projects step-by-step through database status tracking. It schedules tasks, maintains phase stickiness, recovers stuck/failed tasks, and triggers video stitching upon project completion.
 2. **`GpuCoordinator` ([gpuCoordinator.ts](file:///e:/Video%20creation/src/cron/gpuCoordinator.ts))**: A single-GPU resource manager that coordinates Docker containers (Fish Speech TTS, ComfyUI MiniMax H3) and local Lemonade Server model loads/unloads (LLM, ImageGen) dynamically based on the current pipeline phase.

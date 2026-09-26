@@ -387,4 +387,37 @@ describe("ProjectController", () => {
       });
     });
   });
+
+  describe("deleteProject", () => {
+    it("should successfully delete project and return 200 with deleted project", async () => {
+      mockRequest.params = { id: "10" };
+      const mockDeletedProject = { id: 10, personaId: 1 };
+      (pipelineService.deleteProject as jest.Mock).mockResolvedValue(mockDeletedProject);
+
+      await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.deleteProject).toHaveBeenCalledWith(10);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ project: mockDeletedProject });
+    });
+
+    it("should return 400 for invalid project ID", async () => {
+      mockRequest.params = { id: "abc" };
+
+      await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid project ID" });
+    });
+
+    it("should return 404 if project is not found", async () => {
+      mockRequest.params = { id: "999" };
+      (pipelineService.deleteProject as jest.Mock).mockRejectedValue(new Error("Video project with ID 999 not found"));
+
+      await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Video project with ID 999 not found" });
+    });
+  });
 });

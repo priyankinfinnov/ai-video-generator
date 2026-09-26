@@ -202,4 +202,37 @@ describe("PersonaController", () => {
       expect(responseJson).toHaveBeenCalledWith(mockPersonas);
     });
   });
+
+  describe("deletePersona", () => {
+    it("should return 200 with deleted persona on success", async () => {
+      mockRequest.params = { id: "1" };
+      const mockPersona = { id: 1, name: "Test Creator", topics: [] };
+      (personaService.deletePersona as jest.Mock).mockResolvedValue(mockPersona);
+
+      await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(personaService.deletePersona).toHaveBeenCalledWith(1);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ persona: mockPersona });
+    });
+
+    it("should return 400 for invalid persona ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid persona ID" });
+    });
+
+    it("should return 404 if persona not found", async () => {
+      mockRequest.params = { id: "99" };
+      (personaService.deletePersona as jest.Mock).mockRejectedValue(new Error("Persona with ID 99 not found"));
+
+      await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Persona with ID 99 not found" });
+    });
+  });
 });

@@ -46,6 +46,20 @@ export class ShortsClipWorker {
     console.log("[ShortsClipWorker]: Background loop stopped.");
   }
 
+  /**
+   * Returns whether the shorts clip worker loop is active.
+   */
+  getIsRunning(): boolean {
+    return this.isRunning;
+  }
+
+  /**
+   * Returns whether a shorts clip tick is currently executing.
+   */
+  getIsProcessing(): boolean {
+    return this.isProcessing;
+  }
+
   private scheduleNext(immediate: boolean = false): void {
     if (!this.isRunning) return;
     const delay = immediate ? 0 : this.intervalMs;

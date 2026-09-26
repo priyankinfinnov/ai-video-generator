@@ -1,4 +1,6 @@
 import fs from "fs";
+import path from "path";
+import { config } from "../config/env";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
 import { VideoProject, VideoProjectStatus, VideoPart, PartAssetStatus, AssetType, ProjectType, ProjectLanguage } from "@prisma/client";
@@ -739,6 +741,35 @@ export class PipelineService {
       where: { id: projectId },
       data,
     });
+  }
+
+  /**
+   * Deletes a video project and cleans up its associated assets and directory.
+   */
+  async deleteProject(projectId: number): Promise<VideoProject> {
+    const existingProject = await prisma.videoProject.findUnique({
+      where: { id: projectId },
+    });
+    if (!existingProject) {
+      throw new Error(`Video project with ID ${projectId} not found`);
+    }
+
+    const deleted = await prisma.videoProject.delete({
+      where: { id: projectId },
+    });
+
+    // Clean up filesystem storage directory if it exists
+    try {
+      const projectDir = path.resolve(config.ASSET_STORE_DIR, `project_${projectId}`);
+      if (fs.existsSync(projectDir)) {
+        fs.rmSync(projectDir, { recursive: true, force: true });
+        console.log(`[PipelineService]: Cleaned up project asset directory: ${projectDir}`);
+      }
+    } catch (fsErr) {
+      console.warn(`[PipelineService]: Warning: Failed to clean up asset directory for project ${projectId}:`, fsErr);
+    }
+
+    return deleted;
   }
 }
 

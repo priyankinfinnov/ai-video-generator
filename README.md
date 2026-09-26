@@ -62,17 +62,30 @@ npx prisma db push
 
 ## Running the Application
 
+The backend is split into two independent services:
+1. **REST API Server (`src/server.ts`)**: Accepts client requests, exposes all RESTful endpoints (GET, POST, PATCH, DELETE), validates payloads, and immediately returns state without blocking the Node.js event loop with AI generation.
+2. **Background Worker Server (`src/worker.ts`)**: Runs persistent background daemons (`WorkerDaemon`, `ShortsClipWorker`, and `GpuCoordinator`) to poll PostgreSQL, orchestrate single-GPU VRAM across 7 generation phases, perform LLM inference, TTS voiceover synthesis, image/video generation, video stitching, 1440p upscaling, subtitle burning, and vertical shorts carving.
+
 ### Development Mode
-Starts the server with auto-reload (utilizing `tsx watch`):
+Run the REST API and Worker in separate terminals:
 ```bash
-npm run dev
+# Terminal 1: REST API Server (port 3000)
+npm run dev:api
+
+# Terminal 2: Background Worker Daemon (health check on port 3001)
+npm run dev:worker
 ```
 
 ### Production Mode
-Compiles TypeScript to `/dist` and runs the production node server:
+Compile TypeScript to `/dist` and run the production node services:
 ```bash
 npm run build
-npm run start
+
+# Start REST API Server
+npm run start:api
+
+# Start Background Worker Server
+npm run start:worker
 ```
 
 ### Database GUI (Prisma Studio)

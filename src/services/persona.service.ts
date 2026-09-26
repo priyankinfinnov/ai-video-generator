@@ -50,6 +50,21 @@ export class PersonaService {
       orderBy: { createdAt: "desc" },
     });
   }
+
+  /**
+   * Deletes a persona by its database ID.
+   */
+  async deletePersona(id: number): Promise<Persona> {
+    const persona = await prisma.persona.findUnique({
+      where: { id },
+    });
+    if (!persona) {
+      throw new Error(`Persona with ID ${id} not found`);
+    }
+    return prisma.persona.delete({
+      where: { id },
+    });
+  }
 }
 
 export const personaService = new PersonaService();

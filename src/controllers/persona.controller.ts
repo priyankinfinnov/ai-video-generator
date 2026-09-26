@@ -116,6 +116,27 @@ export class PersonaController {
       res.status(500).json({ error: "Failed to list personas" });
     }
   }
+
+  async deletePersona(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: "Invalid persona ID" });
+        return;
+      }
+
+      const deleted = await personaService.deletePersona(id);
+      res.status(200).json({ persona: deleted });
+    } catch (error) {
+      console.error("[PersonaController.deletePersona error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage.includes("not found")) {
+        res.status(404).json({ error: errorMessage });
+        return;
+      }
+      res.status(500).json({ error: "Failed to delete persona", message: errorMessage });
+    }
+  }
 }
 
 export const personaController = new PersonaController();

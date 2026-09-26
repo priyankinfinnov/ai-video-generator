@@ -174,4 +174,37 @@ describe("ShortsController", () => {
       expect(responseJson).toHaveBeenCalledWith({ shortsClip: mockClip });
     });
   });
+
+  describe("deleteShortsProject", () => {
+    it("should return 200 with deleted shorts project on success", async () => {
+      mockRequest.params = { id: "3" };
+      const mockDeleted = { id: 3, videoProjectId: 10 };
+      (shortsService.deleteShortsProject as jest.Mock).mockResolvedValue(mockDeleted);
+
+      await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.deleteShortsProject).toHaveBeenCalledWith(3);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockDeleted });
+    });
+
+    it("should return 400 for invalid shorts project ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid shorts project ID" });
+    });
+
+    it("should return 404 if shorts project not found", async () => {
+      mockRequest.params = { id: "99" };
+      (shortsService.deleteShortsProject as jest.Mock).mockRejectedValue(new Error("Shorts project with ID 99 not found"));
+
+      await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Shorts project with ID 99 not found" });
+    });
+  });
 });

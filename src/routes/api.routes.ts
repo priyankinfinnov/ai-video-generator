@@ -15,6 +15,9 @@ router.get("/personas/:id", (req, res, next) => {
 router.get("/personas", (req, res, next) => {
   personaController.listPersonas(req, res).catch(next);
 });
+router.delete("/personas/:id", (req, res, next) => {
+  personaController.deletePersona(req, res).catch(next);
+});
 
 // Project Routes
 router.post("/projects", (req, res, next) => {
@@ -26,6 +29,9 @@ router.get("/projects/:id", (req, res, next) => {
 router.patch("/projects/:id", (req, res, next) => {
   projectController.updateProject(req, res).catch(next);
 });
+router.delete("/projects/:id", (req, res, next) => {
+  projectController.deleteProject(req, res).catch(next);
+});
 
 // Shorts Routes
 router.post("/shorts-projects", (req, res, next) => {
@@ -36,6 +42,9 @@ router.get("/shorts-projects/:id", (req, res, next) => {
 });
 router.get("/shorts-projects", (req, res, next) => {
   shortsController.listShortsProjects(req, res).catch(next);
+});
+router.delete("/shorts-projects/:id", (req, res, next) => {
+  shortsController.deleteShortsProject(req, res).catch(next);
 });
 router.get("/shorts-clips/:id", (req, res, next) => {
   shortsController.getShortsClip(req, res).catch(next);
