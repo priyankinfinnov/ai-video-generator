@@ -33,6 +33,40 @@ export const createPersonaSchema = z.object({
   scriptJudgePath: z.string().trim().optional().nullable(),
 });
 
+export const updatePersonaSchema = z
+  .object({
+    teamId: z.number().int().positive("teamId must be a positive integer").optional(),
+    name: z.string().trim().min(1, "Persona name cannot be empty").optional(),
+    topics: z.array(z.string().trim().min(1, "Topic cannot be empty")).min(1, "At least one topic is required").optional(),
+    characterSheetPath: z.string().trim().optional().nullable(),
+    headPicturePath: z.string().trim().optional().nullable(),
+    referenceAudioPath: z.string().trim().optional().nullable(),
+    writingDnaPath: z.string().trim().optional().nullable(),
+    visualDnaPath: z.string().trim().optional().nullable(),
+    scriptPromptPath: z.string().trim().optional().nullable(),
+    videoPromptPath: z.string().trim().optional().nullable(),
+    scriptJudgePath: z.string().trim().optional().nullable(),
+  })
+  .refine(
+    (data) => {
+      return (
+        data.name !== undefined ||
+        data.topics !== undefined ||
+        data.characterSheetPath !== undefined ||
+        data.headPicturePath !== undefined ||
+        data.referenceAudioPath !== undefined ||
+        data.writingDnaPath !== undefined ||
+        data.visualDnaPath !== undefined ||
+        data.scriptPromptPath !== undefined ||
+        data.videoPromptPath !== undefined ||
+        data.scriptJudgePath !== undefined
+      );
+    },
+    {
+      message: "At least one field must be provided to update",
+    }
+  );
+
 // Project Schemas
 export const createProjectSchema = z
   .object({

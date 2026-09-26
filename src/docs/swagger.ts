@@ -99,6 +99,27 @@ export const swaggerSpec = {
           scriptJudgePath: { type: "string", nullable: true },
         },
       },
+      UpdatePersonaRequest: {
+        type: "object",
+        description: "Payload to update an existing persona. Provide at least one field to update.",
+        properties: {
+          teamId: { type: "integer", example: 1, description: "ID of the team owning the persona" },
+          name: { type: "string", example: "Tech Explainer Updated" },
+          topics: {
+            type: "array",
+            items: { type: "string" },
+            example: ["AI Developments", "Software Architecture", "Quantum Computing"],
+          },
+          characterSheetPath: { type: "string", nullable: true },
+          headPicturePath: { type: "string", nullable: true },
+          referenceAudioPath: { type: "string", nullable: true },
+          writingDnaPath: { type: "string", nullable: true },
+          visualDnaPath: { type: "string", nullable: true },
+          scriptPromptPath: { type: "string", nullable: true },
+          videoPromptPath: { type: "string", nullable: true },
+          scriptJudgePath: { type: "string", nullable: true },
+        },
+      },
       CreateProjectRequest: {
         type: "object",
         required: ["personaId", "teamId"],
@@ -354,6 +375,26 @@ export const swaggerSpec = {
         ],
         responses: {
           200: { description: "Persona details" },
+          404: { description: "Persona not found" },
+        },
+      },
+      patch: {
+        summary: "Update Persona",
+        description: "Updates an existing creator persona by ID.",
+        tags: ["Personas"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/UpdatePersonaRequest" } } },
+        },
+        responses: {
+          200: { description: "Persona updated successfully" },
+          400: { description: "Validation error" },
           404: { description: "Persona not found" },
         },
       },

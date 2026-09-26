@@ -14,6 +14,7 @@ import {
   loginSchema,
   verifyEmailSchema,
   createPersonaSchema,
+  updatePersonaSchema,
   createProjectSchema,
   createShortsProjectSchema,
   addTeamMemberSchema,
@@ -81,6 +82,10 @@ router.get("/personas/:id", requireTeamAccess, (req, res, next) => {
 
 router.get("/personas", requireTeamAccess, (req, res, next) => {
   personaController.listPersonas(req, res).catch(next);
+});
+
+router.patch("/personas/:id", requireTeamAccess, validateBody(updatePersonaSchema), (req, res, next) => {
+  personaController.updatePersona(req, res).catch(next);
 });
 
 router.delete("/personas/:id", requireTeamAccess, (req, res, next) => {

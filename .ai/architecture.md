@@ -436,6 +436,7 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 | `POST` | `/api/personas` | JWT | Create creator persona (scoped to team) |
 | `GET` | `/api/personas` | JWT | List creator personas (paginated, scoped to team) |
 | `GET` | `/api/personas/:id` | JWT | Get creator persona by ID (scoped to team) |
+| `PATCH`| `/api/personas/:id` | JWT | Update creator persona fields (scoped to team) |
 | `DELETE`| `/api/personas/:id` | JWT | Delete creator persona (scoped to team) |
 | `POST` | `/api/projects` | JWT | Create video generation project (scoped to team) |
 | `GET` | `/api/projects` | JWT | List video projects (paginated, scoped to team) |

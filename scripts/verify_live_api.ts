@@ -164,8 +164,72 @@ async function runLiveVerification() {
       throw new Error("GET /api/projects pagination failed");
     }
 
-    // 10. Clean up test user & team
-    console.log("10. Cleaning up test data...");
+    // 11. Test Persona Lifecycle: Create, PATCH Update, Get, Delete
+    console.log("11. Testing POST /api/personas to create test persona...");
+    const createPersonaRes = await fetch(`${baseUrl}/api/personas`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        teamId: userTeamId,
+        name: "Initial Persona",
+        topics: ["AI", "Robotics"],
+      }),
+    });
+    const createdPersona = (await createPersonaRes.json()) as { id: number; name: string; topics: string[] };
+    console.log("Create persona status:", createPersonaRes.status, "ID:", createdPersona?.id);
+    if (createPersonaRes.status !== 201 || !createdPersona?.id) {
+      throw new Error("POST /api/personas failed");
+    }
+
+    console.log("12. Testing PATCH /api/personas/:id to update persona...");
+    const patchPersonaRes = await fetch(`${baseUrl}/api/personas/${createdPersona.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        teamId: userTeamId,
+        name: "Updated Persona Name",
+        topics: ["AI", "Robotics", "Autonomous Agents"],
+        writingDnaPath: "/test/writing_dna.md",
+      }),
+    });
+    const patchedPersona = (await patchPersonaRes.json()) as { id: number; name: string; topics: string[]; writingDnaPath: string };
+    console.log("PATCH persona status:", patchPersonaRes.status, "Patched Name:", patchedPersona?.name);
+    if (
+      patchPersonaRes.status !== 200 ||
+      patchedPersona?.name !== "Updated Persona Name" ||
+      patchedPersona?.writingDnaPath !== "/test/writing_dna.md"
+    ) {
+      throw new Error("PATCH /api/personas/:id failed");
+    }
+
+    console.log("13. Testing GET /api/personas/:id to verify updated state...");
+    const getPatchedRes = await fetch(`${baseUrl}/api/personas/${createdPersona.id}?teamId=${userTeamId}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const getPatchedData = (await getPatchedRes.json()) as { id: number; name: string; writingDnaPath: string };
+    console.log("GET patched persona status:", getPatchedRes.status, "Name:", getPatchedData?.name);
+    if (getPatchedRes.status !== 200 || getPatchedData?.name !== "Updated Persona Name") {
+      throw new Error("GET /api/personas/:id verification failed after PATCH");
+    }
+
+    console.log("14. Testing DELETE /api/personas/:id to clean up test persona...");
+    const deletePersonaRes = await fetch(`${baseUrl}/api/personas/${createdPersona.id}?teamId=${userTeamId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    console.log("Delete persona status:", deletePersonaRes.status);
+    if (deletePersonaRes.status !== 200) {
+      throw new Error("DELETE /api/personas/:id failed");
+    }
+
+    // 15. Clean up test user & team
+    console.log("15. Cleaning up test data...");
     if (signupData.user?.id) {
       await prisma.user.update({
         where: { id: signupData.user.id },

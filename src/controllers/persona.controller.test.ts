@@ -255,4 +255,167 @@ describe("PersonaController", () => {
       expect(responseJson).toHaveBeenCalledWith({ error: "Persona with ID 99 not found" });
     });
   });
+
+  describe("updatePersona", () => {
+    it("should successfully update persona with provided fields", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = {
+        name: " Updated Persona ",
+        topics: ["AI", "Tech"],
+        characterSheetPath: " /sheet.png ",
+        headPicturePath: " /head.png ",
+        referenceAudioPath: " /ref.mp3 ",
+        writingDnaPath: " /dna.md ",
+        visualDnaPath: " /vis.md ",
+        scriptPromptPath: " /prompt.md ",
+        videoPromptPath: " /vid.md ",
+        scriptJudgePath: " /judge.md ",
+      };
+
+      const mockUpdated = {
+        id: 1,
+        teamId: 1,
+        name: "Updated Persona",
+        topics: ["AI", "Tech"],
+        characterSheetPath: "/sheet.png",
+        headPicturePath: "/head.png",
+        referenceAudioPath: "/ref.mp3",
+        writingDnaPath: "/dna.md",
+        visualDnaPath: "/vis.md",
+        scriptPromptPath: "/prompt.md",
+        videoPromptPath: "/vid.md",
+        scriptJudgePath: "/judge.md",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      (personaService.updatePersona as jest.Mock).mockResolvedValue(mockUpdated);
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(personaService.updatePersona).toHaveBeenCalledWith(1, 1, {
+        name: "Updated Persona",
+        topics: ["AI", "Tech"],
+        characterSheetPath: "/sheet.png",
+        headPicturePath: "/head.png",
+        referenceAudioPath: "/ref.mp3",
+        writingDnaPath: "/dna.md",
+        visualDnaPath: "/vis.md",
+        scriptPromptPath: "/prompt.md",
+        videoPromptPath: "/vid.md",
+        scriptJudgePath: "/judge.md",
+      });
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 1,
+          name: "Updated Persona",
+          persona: mockUpdated,
+        })
+      );
+    });
+
+    it("should return 400 for invalid persona ID", async () => {
+      mockRequest.params = { id: "not-a-number" };
+      mockRequest.body = { name: "New Name" };
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({ error: "Invalid persona ID" });
+    });
+
+    it("should return 400 when teamId is missing", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.teamId = undefined;
+      mockRequest.headers = {};
+      mockRequest.body = { name: "New Name" };
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.stringContaining("teamId") })
+      );
+    });
+
+    it("should return 400 when no fields to update are provided", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = {};
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "At least one field must be provided to update",
+      });
+    });
+
+    it("should return 400 if name is empty string", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = { name: "   " };
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: name must be a non-empty string if provided",
+      });
+    });
+
+    it("should return 400 if topics is empty array or invalid", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = { topics: [] };
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: topics must be a non-empty array of strings if provided",
+      });
+    });
+
+    it("should return 400 if path field is not string or null", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = { characterSheetPath: 12345 };
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Invalid field: characterSheetPath must be a string or null if provided",
+      });
+    });
+
+    it("should return 404 when persona to update is not found", async () => {
+      mockRequest.params = { id: "99" };
+      mockRequest.body = { name: "New Name" };
+      (personaService.updatePersona as jest.Mock).mockRejectedValue(
+        new Error("Persona with ID 99 not found in this team")
+      );
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Persona with ID 99 not found in this team",
+      });
+    });
+
+    it("should return 500 when service throws unexpected error", async () => {
+      mockRequest.params = { id: "1" };
+      mockRequest.body = { name: "New Name" };
+      (personaService.updatePersona as jest.Mock).mockRejectedValue(
+        new Error("Database connection failure")
+      );
+
+      await personaController.updatePersona(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(500);
+      expect(responseJson).toHaveBeenCalledWith({
+        error: "Failed to update persona",
+        message: "Database connection failure",
+      });
+    });
+  });
 });
