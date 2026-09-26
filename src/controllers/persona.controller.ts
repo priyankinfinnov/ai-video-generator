@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { personaService } from "../services/persona.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
+import { extractTeamId } from "../middlewares/team.middleware";
 
 export class PersonaController {
   async createPersona(req: Request, res: Response): Promise<void> {
@@ -68,7 +69,11 @@ export class PersonaController {
         return;
       }
 
-      const teamId = req.user?.teamId ?? 1;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
 
       const persona = await personaService.createPersona(
         name.trim(),
@@ -98,7 +103,13 @@ export class PersonaController {
         return;
       }
 
-      const persona = await personaService.getPersonaById(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const persona = await personaService.getPersonaById(id, teamId);
       if (!persona) {
         res.status(404).json({ error: "Persona not found" });
         return;
@@ -113,7 +124,12 @@ export class PersonaController {
 
   async listPersonas(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = req.user?.teamId;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
       const pagination = parsePagination(req.query as Record<string, unknown>);
       const result = await personaService.listPersonas(teamId, pagination);
 
@@ -136,7 +152,13 @@ export class PersonaController {
         return;
       }
 
-      const deleted = await personaService.deletePersona(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const deleted = await personaService.deletePersona(id, teamId);
       res.status(200).json({ persona: deleted });
     } catch (error) {
       console.error("[PersonaController.deletePersona error]:", error);

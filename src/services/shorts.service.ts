@@ -63,15 +63,24 @@ export class ShortsService {
   }
 
   /**
-   * Creates a new ShortsProject entry in PENDING status for an existing VideoProject.
+   * Creates a new ShortsProject entry in PENDING status for an existing VideoProject,
+   * verifying that the video project belongs to the given team.
    */
-  async createShortsProject(videoProjectId: number): Promise<ShortsProject> {
-    const videoProject = await prisma.videoProject.findUnique({
-      where: { id: videoProjectId },
-    });
+  async createShortsProject(videoProjectId: number, teamId?: number): Promise<ShortsProject> {
+    const videoProject = teamId !== undefined
+      ? await prisma.videoProject.findFirst({
+          where: { id: videoProjectId, teamId },
+        })
+      : await prisma.videoProject.findUnique({
+          where: { id: videoProjectId },
+        });
 
     if (!videoProject) {
-      throw new Error(`Video project with ID ${videoProjectId} not found`);
+      throw new Error(
+        teamId !== undefined
+          ? `Video project with ID ${videoProjectId} not found in this team`
+          : `Video project with ID ${videoProjectId} not found`
+      );
     }
 
     const exportDir =
@@ -83,15 +92,28 @@ export class ShortsService {
         videoProjectId,
         status: ShortsProjectStatus.PENDING,
         exportDirectory: exportDir,
-        teamId: videoProject.teamId ?? 1,
+        teamId: teamId ?? videoProject.teamId ?? 1,
       },
     });
   }
 
   /**
-   * Retrieves a ShortsProject with its child clips and parent video project.
+   * Retrieves a ShortsProject with its child clips and parent video project,
+   * optionally scoped to a team.
    */
-  async getShortsProject(id: number): Promise<ShortsProject & { clips: ShortsClip[] } | null> {
+  async getShortsProject(id: number, teamId?: number): Promise<ShortsProject & { clips: ShortsClip[] } | null> {
+    if (teamId !== undefined) {
+      return await prisma.shortsProject.findFirst({
+        where: { id, teamId },
+        include: {
+          videoProject: true,
+          clips: {
+            orderBy: { id: "asc" },
+          },
+        },
+      });
+    }
+
     return await prisma.shortsProject.findUnique({
       where: { id },
       include: {
@@ -111,6 +133,15 @@ export class ShortsService {
     teamId?: number,
     pagination?: PaginationParams
   ): Promise<ShortsProject[] | PaginatedResponse<ShortsProject>> {
+    if (videoProjectId !== undefined && teamId !== undefined) {
+      const vp = await prisma.videoProject.findFirst({
+        where: { id: videoProjectId, teamId },
+      });
+      if (!vp) {
+        throw new Error(`Video project with ID ${videoProjectId} not found in this team`);
+      }
+    }
+
     const where: { videoProjectId?: number; teamId?: number } = {};
     if (videoProjectId !== undefined) {
       where.videoProjectId = videoProjectId;
@@ -150,9 +181,20 @@ export class ShortsService {
   }
 
   /**
-   * Retrieves a single ShortsClip by ID.
+   * Retrieves a single ShortsClip by ID, optionally scoped to a team.
    */
-  async getShortsClip(id: number): Promise<ShortsClip | null> {
+  async getShortsClip(id: number, teamId?: number): Promise<ShortsClip | null> {
+    if (teamId !== undefined) {
+      return await prisma.shortsClip.findFirst({
+        where: { id, teamId },
+        include: {
+          shortsProject: {
+            include: { videoProject: true },
+          },
+        },
+      });
+    }
+
     return await prisma.shortsClip.findUnique({
       where: { id },
       include: {
@@ -164,14 +206,20 @@ export class ShortsService {
   }
 
   /**
-   * Deletes a ShortsProject and cascades deletion to child clips.
+   * Deletes a ShortsProject and cascades deletion to child clips,
+   * verifying that it belongs to the given team.
    */
-  async deleteShortsProject(id: number): Promise<ShortsProject> {
-    const existing = await prisma.shortsProject.findUnique({
-      where: { id },
-    });
+  async deleteShortsProject(id: number, teamId?: number): Promise<ShortsProject> {
+    const existing = teamId !== undefined
+      ? await prisma.shortsProject.findFirst({ where: { id, teamId } })
+      : await prisma.shortsProject.findUnique({ where: { id } });
+
     if (!existing) {
-      throw new Error(`Shorts project with ID ${id} not found`);
+      throw new Error(
+        teamId !== undefined
+          ? `Shorts project with ID ${id} not found in this team`
+          : `Shorts project with ID ${id} not found`
+      );
     }
 
     return await prisma.shortsProject.delete({

@@ -14,7 +14,7 @@ The codebase follows a modular layout organized by layer and domain concern:
 * **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`, `db.ts`).
 * **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).
 * **`src/routes/`**: Express router definitions (`api.routes.ts`) mounting public auth/docs routes and protected team-scoped routes.
-* **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`) and Zod schema payload validation (`validation.middleware.ts`).
+* **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`), team tenancy verification (`team.middleware.ts`), and Zod schema payload validation (`validation.middleware.ts`).
 * **`src/schemas/`**: Zod validation schemas for requests (`api.schemas.ts`).
 * **`src/docs/`**: Interactive Swagger OpenAPI 3.0 specification (`swagger.ts`) served at `/docs` and `/api/docs`.
 * **`src/types/`**: TypeScript type definitions and Express request augmentations (`auth.types.ts`).

@@ -25,6 +25,22 @@ export const swaggerSpec = {
         description: "JWT access token obtained from /api/auth/login (valid for 1 month).",
       },
     },
+    parameters: {
+      TeamIdQuery: {
+        name: "teamId",
+        in: "query",
+        required: false,
+        schema: { type: "integer" },
+        description: "Team ID to scope the operation (alternatively provide via X-Team-ID header or request body)",
+      },
+      TeamIdHeader: {
+        name: "x-team-id",
+        in: "header",
+        required: false,
+        schema: { type: "integer" },
+        description: "Team ID to scope the operation (alternatively provide via query parameter teamId or request body)",
+      },
+    },
     schemas: {
       PaginationMeta: {
         type: "object",
@@ -64,7 +80,7 @@ export const swaggerSpec = {
       },
       CreatePersonaRequest: {
         type: "object",
-        required: ["name", "topics"],
+        required: ["name", "topics", "teamId"],
         properties: {
           name: { type: "string", example: "Tech Explainer" },
           topics: {
@@ -72,6 +88,7 @@ export const swaggerSpec = {
             items: { type: "string" },
             example: ["AI Developments", "Software Architecture"],
           },
+          teamId: { type: "integer", example: 1, description: "ID of the team owning the persona" },
           characterSheetPath: { type: "string", nullable: true },
           headPicturePath: { type: "string", nullable: true },
           referenceAudioPath: { type: "string", nullable: true },
@@ -84,9 +101,10 @@ export const swaggerSpec = {
       },
       CreateProjectRequest: {
         type: "object",
-        required: ["personaId"],
+        required: ["personaId", "teamId"],
         properties: {
           personaId: { type: "integer", example: 1 },
+          teamId: { type: "integer", example: 1, description: "ID of the team owning the project" },
           rawInputText: { type: "string", example: "Explain quantum computing in simple terms." },
           generatedScript: { type: "string", nullable: true },
           roughLengthInMins: { type: "number", example: 3.5 },
@@ -106,16 +124,18 @@ export const swaggerSpec = {
       },
       CreateShortsProjectRequest: {
         type: "object",
-        required: ["videoProjectId"],
+        required: ["videoProjectId", "teamId"],
         properties: {
           videoProjectId: { type: "integer", example: 10 },
+          teamId: { type: "integer", example: 1, description: "ID of the team owning the project" },
         },
       },
       AddTeamMemberRequest: {
         type: "object",
-        required: ["email"],
+        required: ["email", "teamId"],
         properties: {
           email: { type: "string", format: "email", example: "collaborator@example.com" },
+          teamId: { type: "integer", example: 1, description: "ID of the team" },
         },
       },
     },
@@ -266,6 +286,10 @@ export const swaggerSpec = {
         description: "Retrieves details of the authenticated user's current team, members, and asset statistics.",
         tags: ["Teams"],
         security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Team details and member roster" },
           401: { description: "Unauthorized" },
@@ -308,6 +332,8 @@ export const swaggerSpec = {
         tags: ["Personas"],
         security: [{ bearerAuth: [] }],
         parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
           { name: "page", in: "query", schema: { type: "integer", default: 1 } },
           { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
         ],
@@ -321,7 +347,11 @@ export const swaggerSpec = {
         summary: "Get Persona by ID",
         tags: ["Personas"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Persona details" },
           404: { description: "Persona not found" },
@@ -331,7 +361,11 @@ export const swaggerSpec = {
         summary: "Delete Persona",
         tags: ["Personas"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Persona deleted successfully" },
           404: { description: "Persona not found" },
@@ -357,6 +391,8 @@ export const swaggerSpec = {
         tags: ["Projects"],
         security: [{ bearerAuth: [] }],
         parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
           { name: "page", in: "query", schema: { type: "integer", default: 1 } },
           { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
         ],
@@ -370,7 +406,11 @@ export const swaggerSpec = {
         summary: "Get Video Project Details & Parts",
         tags: ["Projects"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Project details with parts and assets" },
           404: { description: "Project not found" },
@@ -380,7 +420,11 @@ export const swaggerSpec = {
         summary: "Update Video Project",
         tags: ["Projects"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Project updated successfully" },
           404: { description: "Project not found" },
@@ -390,7 +434,11 @@ export const swaggerSpec = {
         summary: "Delete Video Project",
         tags: ["Projects"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Project deleted successfully" },
           404: { description: "Project not found" },
@@ -416,6 +464,8 @@ export const swaggerSpec = {
         tags: ["Shorts"],
         security: [{ bearerAuth: [] }],
         parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
           { name: "videoProjectId", in: "query", schema: { type: "integer" } },
           { name: "page", in: "query", schema: { type: "integer", default: 1 } },
           { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
@@ -430,7 +480,11 @@ export const swaggerSpec = {
         summary: "Get Shorts Project Details & Clips",
         tags: ["Shorts"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Shorts project details" },
           404: { description: "Shorts project not found" },
@@ -440,7 +494,11 @@ export const swaggerSpec = {
         summary: "Delete Shorts Project",
         tags: ["Shorts"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Shorts project deleted" },
           404: { description: "Shorts project not found" },
@@ -452,7 +510,11 @@ export const swaggerSpec = {
         summary: "Get Shorts Clip Details",
         tags: ["Shorts"],
         security: [{ bearerAuth: [] }],
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+        ],
         responses: {
           200: { description: "Shorts clip details" },
           404: { description: "Shorts clip not found" },

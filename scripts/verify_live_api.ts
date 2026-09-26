@@ -105,9 +105,29 @@ async function runLiveVerification() {
       throw new Error("GET /api/auth/me failed");
     }
 
-    // 7. Test GET /api/teams/current
-    console.log("7. Testing GET /api/teams/current...");
-    const teamRes = await fetch(`${baseUrl}/api/teams/current`, {
+    const userTeamId = signupData.team.id;
+
+    // 7. Test Multi-Tenancy Enforcement (Expect 400 when teamId missing, 403 when cross-tenant)
+    console.log("7. Testing Multi-Tenancy Enforcement on /api/teams/current...");
+    const missingTeamRes = await fetch(`${baseUrl}/api/teams/current`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    console.log("Missing teamId status:", missingTeamRes.status);
+    if (missingTeamRes.status !== 400) {
+      throw new Error("Expected 400 when teamId is omitted");
+    }
+
+    const forbiddenTeamRes = await fetch(`${baseUrl}/api/teams/current?teamId=99999`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    console.log("Cross-tenant teamId status:", forbiddenTeamRes.status);
+    if (forbiddenTeamRes.status !== 403) {
+      throw new Error("Expected 403 when accessing unauthorized team");
+    }
+
+    // 8. Test GET /api/teams/current with valid teamId
+    console.log("8. Testing GET /api/teams/current?teamId=...");
+    const teamRes = await fetch(`${baseUrl}/api/teams/current?teamId=${userTeamId}`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
     const teamData = (await teamRes.json()) as { team: { id: number; name: string; adminUserId: number } };
@@ -116,9 +136,9 @@ async function runLiveVerification() {
       throw new Error("GET /api/teams/current failed");
     }
 
-    // 8. Test Centralized Pagination on GET /api/personas
-    console.log("8. Testing Centralized Pagination on GET /api/personas?page=1&limit=2...");
-    const personasRes = await fetch(`${baseUrl}/api/personas?page=1&limit=2`, {
+    // 9. Test Centralized Pagination on GET /api/personas
+    console.log("9. Testing Centralized Pagination on GET /api/personas?teamId=...&page=1&limit=2...");
+    const personasRes = await fetch(`${baseUrl}/api/personas?teamId=${userTeamId}&page=1&limit=2`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
     const personasData = (await personasRes.json()) as {
@@ -130,9 +150,9 @@ async function runLiveVerification() {
       throw new Error("GET /api/personas pagination failed");
     }
 
-    // 9. Test Centralized Pagination on GET /api/projects
-    console.log("9. Testing Centralized Pagination on GET /api/projects?page=1&limit=5...");
-    const projectsRes = await fetch(`${baseUrl}/api/projects?page=1&limit=5`, {
+    // 10. Test Centralized Pagination on GET /api/projects
+    console.log("10. Testing Centralized Pagination on GET /api/projects?teamId=...&page=1&limit=5...");
+    const projectsRes = await fetch(`${baseUrl}/api/projects?teamId=${userTeamId}&page=1&limit=5`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
     const projectsData = (await projectsRes.json()) as {

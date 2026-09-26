@@ -1,10 +1,16 @@
 import { Request, Response } from "express";
 import { teamService } from "../services/team.service";
+import { extractTeamId } from "../middlewares/team.middleware";
 
 export class TeamController {
   async getCurrentTeam(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = req.user?.teamId || 1;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
       const team = await teamService.getTeamDetails(teamId);
       res.status(200).json({ team });
     } catch (error) {
@@ -16,7 +22,12 @@ export class TeamController {
 
   async addMember(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = req.user?.teamId || 1;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
       const requestingUserId = req.user?.id || 1;
       const { email } = req.body as { email?: string };
 

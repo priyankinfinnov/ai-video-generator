@@ -6,6 +6,7 @@ import { personaController } from "../controllers/persona.controller";
 import { projectController } from "../controllers/project.controller";
 import { shortsController } from "../controllers/shorts.controller";
 import { authenticateJwt } from "../middlewares/auth.middleware";
+import { requireTeamAccess } from "../middlewares/team.middleware";
 import { validateBody } from "../middlewares/validation.middleware";
 import { createSwaggerRouter } from "../docs/swagger";
 import {
@@ -43,7 +44,7 @@ router.post("/auth/login", validateBody(loginSchema), (req, res, next) => {
 // All routes below this line require valid JWT authentication & active user check
 router.use(authenticateJwt);
 
-// Authenticated User Routes
+// Authenticated User Routes (Exempt from requiring teamId)
 router.get("/auth/me", (req, res, next) => {
   authController.getMe(req, res).catch(next);
 });
@@ -60,71 +61,71 @@ router.patch("/users/:id/status", (req, res, next) => {
   userController.setUserStatus(req, res).catch(next);
 });
 
-// Team Routes
-router.get("/teams/current", (req, res, next) => {
+// Team Routes (Require Team Access Verification)
+router.get("/teams/current", requireTeamAccess, (req, res, next) => {
   teamController.getCurrentTeam(req, res).catch(next);
 });
 
-router.post("/teams/members", validateBody(addTeamMemberSchema), (req, res, next) => {
+router.post("/teams/members", requireTeamAccess, validateBody(addTeamMemberSchema), (req, res, next) => {
   teamController.addMember(req, res).catch(next);
 });
 
 // Persona Routes (Scoped to Team)
-router.post("/personas", validateBody(createPersonaSchema), (req, res, next) => {
+router.post("/personas", requireTeamAccess, validateBody(createPersonaSchema), (req, res, next) => {
   personaController.createPersona(req, res).catch(next);
 });
 
-router.get("/personas/:id", (req, res, next) => {
+router.get("/personas/:id", requireTeamAccess, (req, res, next) => {
   personaController.getPersonaById(req, res).catch(next);
 });
 
-router.get("/personas", (req, res, next) => {
+router.get("/personas", requireTeamAccess, (req, res, next) => {
   personaController.listPersonas(req, res).catch(next);
 });
 
-router.delete("/personas/:id", (req, res, next) => {
+router.delete("/personas/:id", requireTeamAccess, (req, res, next) => {
   personaController.deletePersona(req, res).catch(next);
 });
 
 // Project Routes (Scoped to Team)
-router.post("/projects", validateBody(createProjectSchema), (req, res, next) => {
+router.post("/projects", requireTeamAccess, validateBody(createProjectSchema), (req, res, next) => {
   projectController.createProject(req, res).catch(next);
 });
 
-router.get("/projects", (req, res, next) => {
+router.get("/projects", requireTeamAccess, (req, res, next) => {
   projectController.listProjects(req, res).catch(next);
 });
 
-router.get("/projects/:id", (req, res, next) => {
+router.get("/projects/:id", requireTeamAccess, (req, res, next) => {
   projectController.getProjectDetails(req, res).catch(next);
 });
 
-router.patch("/projects/:id", (req, res, next) => {
+router.patch("/projects/:id", requireTeamAccess, (req, res, next) => {
   projectController.updateProject(req, res).catch(next);
 });
 
-router.delete("/projects/:id", (req, res, next) => {
+router.delete("/projects/:id", requireTeamAccess, (req, res, next) => {
   projectController.deleteProject(req, res).catch(next);
 });
 
 // Shorts Routes (Scoped to Team)
-router.post("/shorts-projects", validateBody(createShortsProjectSchema), (req, res, next) => {
+router.post("/shorts-projects", requireTeamAccess, validateBody(createShortsProjectSchema), (req, res, next) => {
   shortsController.createShortsProject(req, res).catch(next);
 });
 
-router.get("/shorts-projects/:id", (req, res, next) => {
+router.get("/shorts-projects/:id", requireTeamAccess, (req, res, next) => {
   shortsController.getShortsProject(req, res).catch(next);
 });
 
-router.get("/shorts-projects", (req, res, next) => {
+router.get("/shorts-projects", requireTeamAccess, (req, res, next) => {
   shortsController.listShortsProjects(req, res).catch(next);
 });
 
-router.delete("/shorts-projects/:id", (req, res, next) => {
+router.delete("/shorts-projects/:id", requireTeamAccess, (req, res, next) => {
   shortsController.deleteShortsProject(req, res).catch(next);
 });
 
-router.get("/shorts-clips/:id", (req, res, next) => {
+router.get("/shorts-clips/:id", requireTeamAccess, (req, res, next) => {
   shortsController.getShortsClip(req, res).catch(next);
 });
 

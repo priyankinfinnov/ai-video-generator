@@ -20,6 +20,7 @@ export const verifyEmailSchema = z.object({
 
 // Persona Schemas
 export const createPersonaSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer"),
   name: z.string().trim().min(1, "Persona name is required"),
   topics: z.array(z.string().trim().min(1, "Topic cannot be empty")).min(1, "At least one topic is required"),
   characterSheetPath: z.string().trim().optional().nullable(),
@@ -35,6 +36,7 @@ export const createPersonaSchema = z.object({
 // Project Schemas
 export const createProjectSchema = z
   .object({
+    teamId: z.number().int().positive("teamId must be a positive integer"),
     personaId: z.number().int().positive("personaId must be a positive integer"),
     rawInputText: z.string().trim().optional(),
     generatedScript: z.string().trim().optional(),
@@ -58,10 +60,12 @@ export const createProjectSchema = z
 
 // Shorts Schemas
 export const createShortsProjectSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer"),
   videoProjectId: z.number().int().positive("videoProjectId must be a positive integer"),
 });
 
 // Team Member Schemas
 export const addTeamMemberSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer"),
   email: z.string().trim().email("Invalid email address format"),
 });

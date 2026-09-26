@@ -51,6 +51,19 @@ jest.mock("./middlewares/auth.middleware", () => ({
   },
 }));
 
+jest.mock("./middlewares/team.middleware", () => ({
+  requireTeamAccess: (
+    req: { teamId?: number; query?: Record<string, unknown>; body?: Record<string, unknown> },
+    _res: unknown,
+    next: () => void
+  ) => {
+    req.teamId = 1;
+    next();
+  },
+  extractTeamId: () => ({ teamId: 1 }),
+  hasTeamAccess: jest.fn().mockResolvedValue(true),
+}));
+
 describe("REST API Server (src/server.ts)", () => {
   it("should NOT start background worker daemons when initialized", () => {
     expect(workerDaemon.start).not.toHaveBeenCalled();
@@ -137,11 +150,12 @@ describe("REST API Server (src/server.ts)", () => {
 
     const req = {
       method: "GET",
-      url: "/api/personas",
+      url: "/api/personas?teamId=1",
       headers: {
         authorization: "Bearer mock-test-token",
+        "x-team-id": "1",
       },
-      query: {},
+      query: { teamId: "1" },
     } as unknown as Parameters<typeof app>[0];
 
     const res = new EventEmitter() as unknown as Parameters<typeof app>[1];

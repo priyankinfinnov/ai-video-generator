@@ -13,7 +13,19 @@ describe("PersonaController", () => {
   beforeEach(() => {
     responseJson = jest.fn();
     responseStatus = jest.fn().mockReturnValue({ json: responseJson });
-    mockRequest = {};
+    mockRequest = {
+      teamId: 1,
+      headers: {},
+      user: {
+        id: 1,
+        email: "admin@test.com",
+        name: "Admin",
+        isEnabled: true,
+        isVerified: true,
+        phoneNumber: null,
+        teamId: 1,
+      },
+    };
     mockResponse = {
       status: responseStatus,
       json: responseJson,
@@ -187,6 +199,7 @@ describe("PersonaController", () => {
 
       await personaController.getPersonaById(mockRequest as Request, mockResponse as Response);
 
+      expect(personaService.getPersonaById).toHaveBeenCalledWith(1, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith(mockPersona);
     });
@@ -199,7 +212,7 @@ describe("PersonaController", () => {
 
       await personaController.listPersonas(mockRequest as Request, mockResponse as Response);
 
-      expect(personaService.listPersonas).toHaveBeenCalledWith(undefined, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(personaService.listPersonas).toHaveBeenCalledWith(1, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -218,7 +231,7 @@ describe("PersonaController", () => {
 
       await personaController.deletePersona(mockRequest as Request, mockResponse as Response);
 
-      expect(personaService.deletePersona).toHaveBeenCalledWith(1);
+      expect(personaService.deletePersona).toHaveBeenCalledWith(1, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith({ persona: mockPersona });
     });

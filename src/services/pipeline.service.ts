@@ -35,6 +35,9 @@ export class PipelineService {
     if (!persona) {
       throw new Error(`Persona with ID ${personaId} not found`);
     }
+    if (teamId !== undefined && (persona as { teamId?: number }).teamId && (persona as { teamId?: number }).teamId !== teamId) {
+      throw new Error(`Persona with ID ${personaId} not found in this team`);
+    }
 
     let wordCount: number | null = null;
     let computedRoughLength = roughLengthInMins ?? null;
@@ -68,7 +71,7 @@ export class PipelineService {
     teamId?: number,
     pagination?: PaginationParams
   ): Promise<VideoProject[] | PaginatedResponse<VideoProject>> {
-    const where = teamId ? { teamId } : {};
+    const where = teamId !== undefined ? { teamId } : {};
 
     if (!pagination) {
       return await prisma.videoProject.findMany({
@@ -734,15 +737,26 @@ export class PipelineService {
   }
 
   /**
-   * Retrieves a project and its parts to check progress.
+   * Retrieves a project and its parts to check progress, optionally scoped to a team.
    */
-  async getProjectDetails(projectId: number): Promise<{ project: VideoProject | null; parts: VideoPart[] }> {
-    const project = await prisma.videoProject.findUnique({
-      where: { id: projectId },
-    });
+  async getProjectDetails(
+    projectId: number,
+    teamId?: number
+  ): Promise<{ project: VideoProject | null; parts: VideoPart[] }> {
+    const project = teamId !== undefined
+      ? await prisma.videoProject.findFirst({
+          where: { id: projectId, teamId },
+        })
+      : await prisma.videoProject.findUnique({
+          where: { id: projectId },
+        });
+
+    if (!project) {
+      return { project: null, parts: [] };
+    }
 
     const parts = await prisma.videoPart.findMany({
-      where: { projectId },
+      where: { projectId, ...(teamId !== undefined ? { teamId } : {}) },
       include: { assets: true },
       orderBy: { sequenceNumber: "asc" },
     });
@@ -751,20 +765,42 @@ export class PipelineService {
   }
 
   /**
-   * Updates mutable fields on an existing video project (e.g. publication status and published link).
+   * Updates mutable fields on an existing video project (e.g. publication status and published link),
+   * verifying that the project belongs to the specified team when teamId is supplied.
    */
   async updateProject(
     projectId: number,
-    data: {
+    teamIdOrData: number | { isPublished?: boolean; publishedLink?: string | null },
+    dataParam?: {
       isPublished?: boolean;
       publishedLink?: string | null;
     }
   ): Promise<VideoProject> {
-    const existingProject = await prisma.videoProject.findUnique({
-      where: { id: projectId },
-    });
+    let teamId: number | undefined;
+    let data: { isPublished?: boolean; publishedLink?: string | null };
+
+    if (typeof teamIdOrData === "number") {
+      teamId = teamIdOrData;
+      data = dataParam || {};
+    } else {
+      teamId = undefined;
+      data = teamIdOrData || {};
+    }
+
+    const existingProject = teamId !== undefined
+      ? await prisma.videoProject.findFirst({
+          where: { id: projectId, teamId },
+        })
+      : await prisma.videoProject.findUnique({
+          where: { id: projectId },
+        });
+
     if (!existingProject) {
-      throw new Error(`Video project with ID ${projectId} not found`);
+      throw new Error(
+        teamId !== undefined
+          ? `Video project with ID ${projectId} not found in this team`
+          : `Video project with ID ${projectId} not found`
+      );
     }
 
     return await prisma.videoProject.update({
@@ -774,14 +810,24 @@ export class PipelineService {
   }
 
   /**
-   * Deletes a video project and cleans up its associated assets and directory.
+   * Deletes a video project and cleans up its associated assets and directory,
+   * verifying that the project belongs to the specified team when teamId is supplied.
    */
-  async deleteProject(projectId: number): Promise<VideoProject> {
-    const existingProject = await prisma.videoProject.findUnique({
-      where: { id: projectId },
-    });
+  async deleteProject(projectId: number, teamId?: number): Promise<VideoProject> {
+    const existingProject = teamId !== undefined
+      ? await prisma.videoProject.findFirst({
+          where: { id: projectId, teamId },
+        })
+      : await prisma.videoProject.findUnique({
+          where: { id: projectId },
+        });
+
     if (!existingProject) {
-      throw new Error(`Video project with ID ${projectId} not found`);
+      throw new Error(
+        teamId !== undefined
+          ? `Video project with ID ${projectId} not found in this team`
+          : `Video project with ID ${projectId} not found`
+      );
     }
 
     const deleted = await prisma.videoProject.delete({

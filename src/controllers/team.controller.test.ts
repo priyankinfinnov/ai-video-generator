@@ -14,6 +14,8 @@ describe("TeamController (src/controllers/team.controller.ts)", () => {
     responseJson = jest.fn();
     responseStatus = jest.fn().mockReturnValue({ json: responseJson });
     mockRequest = {
+      teamId: 10,
+      headers: {},
       user: { id: 1, email: "admin@test.com", name: "Admin", teamId: 10, isEnabled: true, isVerified: true, phoneNumber: null },
     };
     mockResponse = {

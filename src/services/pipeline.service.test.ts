@@ -12,10 +12,12 @@ jest.mock("../config/db", () => ({
     ),
     persona: {
       findUnique: jest.fn(),
+      findFirst: jest.fn((args) => (prisma.persona.findUnique as jest.Mock)(args)),
     },
     videoProject: {
       create: jest.fn(),
       findUnique: jest.fn(),
+      findFirst: jest.fn((args) => (prisma.videoProject.findUnique as jest.Mock)(args)),
       update: jest.fn(),
       updateMany: jest.fn(),
     },

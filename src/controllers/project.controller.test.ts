@@ -14,7 +14,19 @@ describe("ProjectController", () => {
   beforeEach(() => {
     responseJson = jest.fn();
     responseStatus = jest.fn().mockReturnValue({ json: responseJson });
-    mockRequest = {};
+    mockRequest = {
+      teamId: 1,
+      headers: {},
+      user: {
+        id: 1,
+        email: "admin@test.com",
+        name: "Admin",
+        isEnabled: true,
+        isVerified: true,
+        phoneNumber: null,
+        teamId: 1,
+      },
+    };
     mockResponse = {
       status: responseStatus,
       json: responseJson,
@@ -297,7 +309,7 @@ describe("ProjectController", () => {
 
       await projectController.updateProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.updateProject).toHaveBeenCalledWith(10, {
+      expect(pipelineService.updateProject).toHaveBeenCalledWith(10, 1, {
         isPublished: true,
         publishedLink: "https://youtu.be/updated123",
       });
@@ -320,7 +332,7 @@ describe("ProjectController", () => {
 
       await projectController.updateProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.updateProject).toHaveBeenCalledWith(10, {
+      expect(pipelineService.updateProject).toHaveBeenCalledWith(10, 1, {
         publishedLink: null,
       });
       expect(responseStatus).toHaveBeenCalledWith(200);
@@ -396,7 +408,7 @@ describe("ProjectController", () => {
 
       await projectController.deleteProject(mockRequest as Request, mockResponse as Response);
 
-      expect(pipelineService.deleteProject).toHaveBeenCalledWith(10);
+      expect(pipelineService.deleteProject).toHaveBeenCalledWith(10, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith({ project: mockDeletedProject });
     });

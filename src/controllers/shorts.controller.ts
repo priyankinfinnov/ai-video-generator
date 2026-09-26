@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { shortsService } from "../services/shorts.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
+import { extractTeamId } from "../middlewares/team.middleware";
 
 export class ShortsController {
   async createShortsProject(req: Request, res: Response): Promise<void> {
@@ -12,7 +13,13 @@ export class ShortsController {
         return;
       }
 
-      const shortsProject = await shortsService.createShortsProject(videoProjectId);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const shortsProject = await shortsService.createShortsProject(videoProjectId, teamId);
       res.status(201).json({ shortsProject });
     } catch (error) {
       console.error("[ShortsController.createShortsProject error]:", error);
@@ -36,7 +43,13 @@ export class ShortsController {
         return;
       }
 
-      const shortsProject = await shortsService.getShortsProject(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const shortsProject = await shortsService.getShortsProject(id, teamId);
       if (!shortsProject) {
         res.status(404).json({ error: "Shorts project not found" });
         return;
@@ -59,7 +72,12 @@ export class ShortsController {
         }
       }
 
-      const teamId = req.user?.teamId;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
       const pagination = parsePagination(req.query as Record<string, unknown>);
       const result = await shortsService.listShortsProjects(videoProjectId, teamId, pagination);
 
@@ -70,6 +88,11 @@ export class ShortsController {
       }
     } catch (error) {
       console.error("[ShortsController.listShortsProjects error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to list shorts projects";
+      if (errorMessage.includes("not found")) {
+        res.status(404).json({ error: errorMessage });
+        return;
+      }
       res.status(500).json({ error: "Failed to list shorts projects" });
     }
   }
@@ -82,7 +105,13 @@ export class ShortsController {
         return;
       }
 
-      const shortsClip = await shortsService.getShortsClip(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const shortsClip = await shortsService.getShortsClip(id, teamId);
       if (!shortsClip) {
         res.status(404).json({ error: "Shorts clip not found" });
         return;
@@ -103,7 +132,13 @@ export class ShortsController {
         return;
       }
 
-      const deleted = await shortsService.deleteShortsProject(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const deleted = await shortsService.deleteShortsProject(id, teamId);
       res.status(200).json({ shortsProject: deleted });
     } catch (error) {
       console.error("[ShortsController.deleteShortsProject error]:", error);

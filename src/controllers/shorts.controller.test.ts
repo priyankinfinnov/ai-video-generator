@@ -14,7 +14,19 @@ describe("ShortsController", () => {
   beforeEach(() => {
     responseJson = jest.fn();
     responseStatus = jest.fn().mockReturnValue({ json: responseJson });
-    mockRequest = {};
+    mockRequest = {
+      teamId: 1,
+      headers: {},
+      user: {
+        id: 1,
+        email: "admin@test.com",
+        name: "Admin",
+        isEnabled: true,
+        isVerified: true,
+        phoneNumber: null,
+        teamId: 1,
+      },
+    };
     mockResponse = {
       status: responseStatus,
       json: responseJson,
@@ -52,7 +64,7 @@ describe("ShortsController", () => {
 
       await shortsController.createShortsProject(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.createShortsProject).toHaveBeenCalledWith(42);
+      expect(shortsService.createShortsProject).toHaveBeenCalledWith(42, 1);
       expect(responseStatus).toHaveBeenCalledWith(201);
       expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockProject });
     });
@@ -95,6 +107,7 @@ describe("ShortsController", () => {
 
       await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
 
+      expect(shortsService.getShortsProject).toHaveBeenCalledWith(99, 1);
       expect(responseStatus).toHaveBeenCalledWith(404);
       expect(responseJson).toHaveBeenCalledWith({ error: "Shorts project not found" });
     });
@@ -111,6 +124,7 @@ describe("ShortsController", () => {
 
       await shortsController.getShortsProject(mockRequest as Request, mockResponse as Response);
 
+      expect(shortsService.getShortsProject).toHaveBeenCalledWith(1, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockProject });
     });
@@ -124,7 +138,7 @@ describe("ShortsController", () => {
 
       await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(undefined, undefined, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(undefined, 1, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -140,7 +154,7 @@ describe("ShortsController", () => {
 
       await shortsController.listShortsProjects(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(15, undefined, expect.objectContaining({ page: 1, limit: 10 }));
+      expect(shortsService.listShortsProjects).toHaveBeenCalledWith(15, 1, expect.objectContaining({ page: 1, limit: 10 }));
       expect(responseStatus).toHaveBeenCalledWith(200);
     });
   });
@@ -159,6 +173,7 @@ describe("ShortsController", () => {
 
       await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
 
+      expect(shortsService.getShortsClip).toHaveBeenCalledWith(10, 1);
       expect(responseStatus).toHaveBeenCalledWith(404);
       expect(responseJson).toHaveBeenCalledWith({ error: "Shorts clip not found" });
     });
@@ -175,6 +190,7 @@ describe("ShortsController", () => {
 
       await shortsController.getShortsClip(mockRequest as Request, mockResponse as Response);
 
+      expect(shortsService.getShortsClip).toHaveBeenCalledWith(5, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith({ shortsClip: mockClip });
     });
@@ -188,7 +204,7 @@ describe("ShortsController", () => {
 
       await shortsController.deleteShortsProject(mockRequest as Request, mockResponse as Response);
 
-      expect(shortsService.deleteShortsProject).toHaveBeenCalledWith(3);
+      expect(shortsService.deleteShortsProject).toHaveBeenCalledWith(3, 1);
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith({ shortsProject: mockDeleted });
     });

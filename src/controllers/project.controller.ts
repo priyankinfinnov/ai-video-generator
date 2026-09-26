@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ProjectType, ProjectLanguage } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
+import { extractTeamId } from "../middlewares/team.middleware";
 
 export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
@@ -55,7 +56,11 @@ export class ProjectController {
         return;
       }
 
-      const teamId = req.user?.teamId ?? 1;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
 
       const project = await pipelineService.createProject(
         personaId,
@@ -85,7 +90,12 @@ export class ProjectController {
 
   async listProjects(req: Request, res: Response): Promise<void> {
     try {
-      const teamId = req.user?.teamId;
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
       const pagination = parsePagination(req.query as Record<string, unknown>);
       const result = await pipelineService.listProjects(teamId, pagination);
 
@@ -108,7 +118,13 @@ export class ProjectController {
         return;
       }
 
-      const result = await pipelineService.getProjectDetails(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const result = await pipelineService.getProjectDetails(id, teamId);
       if (!result.project) {
         res.status(404).json({ error: "Project not found" });
         return;
@@ -126,6 +142,12 @@ export class ProjectController {
       const id = parseInt(req.params.id as string, 10);
       if (isNaN(id)) {
         res.status(400).json({ error: "Invalid project ID" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
         return;
       }
 
@@ -149,7 +171,7 @@ export class ProjectController {
         return;
       }
 
-      const updatedProject = await pipelineService.updateProject(id, {
+      const updatedProject = await pipelineService.updateProject(id, teamId, {
         ...(isPublished !== undefined ? { isPublished } : {}),
         ...(publishedLink !== undefined ? { publishedLink: publishedLink === null ? null : publishedLink.trim() } : {}),
       });
@@ -177,7 +199,13 @@ export class ProjectController {
         return;
       }
 
-      const deleted = await pipelineService.deleteProject(id);
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        res.status(400).json({ error: "Missing or invalid required field: teamId (positive integer)" });
+        return;
+      }
+
+      const deleted = await pipelineService.deleteProject(id, teamId);
       res.status(200).json({ project: deleted });
     } catch (error) {
       console.error("[ProjectController.deleteProject error]:", error);

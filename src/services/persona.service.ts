@@ -37,9 +37,14 @@ export class PersonaService {
   }
 
   /**
-   * Retrieves a persona by its database ID.
+   * Retrieves a persona by its database ID, optionally scoped to a specific team.
    */
-  async getPersonaById(id: number): Promise<Persona | null> {
+  async getPersonaById(id: number, teamId?: number): Promise<Persona | null> {
+    if (teamId !== undefined) {
+      return prisma.persona.findFirst({
+        where: { id, teamId },
+      });
+    }
     return prisma.persona.findUnique({
       where: { id },
     });
@@ -53,7 +58,7 @@ export class PersonaService {
     pagination?: PaginationParams
   ): Promise<Persona[] | PaginatedResponse<Persona>> {
     if (!pagination) {
-      if (teamId) {
+      if (teamId !== undefined) {
         return prisma.persona.findMany({
           where: { teamId },
           orderBy: { createdAt: "desc" },
@@ -64,34 +69,35 @@ export class PersonaService {
       });
     }
 
+    const where = teamId !== undefined ? { teamId } : undefined;
+
     const [totalCount, personas] = await Promise.all([
-      teamId ? prisma.persona.count({ where: { teamId } }) : prisma.persona.count(),
-      teamId
-        ? prisma.persona.findMany({
-            where: { teamId },
-            skip: pagination.skip,
-            take: pagination.take,
-            orderBy: { createdAt: "desc" },
-          })
-        : prisma.persona.findMany({
-            skip: pagination.skip,
-            take: pagination.take,
-            orderBy: { createdAt: "desc" },
-          }),
+      prisma.persona.count({ where }),
+      prisma.persona.findMany({
+        where,
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: { createdAt: "desc" },
+      }),
     ]);
 
     return formatPaginatedResponse(personas, totalCount, pagination);
   }
 
   /**
-   * Deletes a persona by its database ID.
+   * Deletes a persona by its database ID, scoped to a specific team when provided.
    */
-  async deletePersona(id: number): Promise<Persona> {
-    const persona = await prisma.persona.findUnique({
-      where: { id },
-    });
+  async deletePersona(id: number, teamId?: number): Promise<Persona> {
+    const persona = teamId !== undefined
+      ? await prisma.persona.findFirst({ where: { id, teamId } })
+      : await prisma.persona.findUnique({ where: { id } });
+
     if (!persona) {
-      throw new Error(`Persona with ID ${id} not found`);
+      throw new Error(
+        teamId !== undefined
+          ? `Persona with ID ${id} not found in this team`
+          : `Persona with ID ${id} not found`
+      );
     }
     return prisma.persona.delete({
       where: { id },
