@@ -1,3 +1,4 @@
+import path from "path";
 import http from "http";
 import express from "express";
 import cors from "cors";
@@ -17,6 +18,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Serve storage directory statically for media assets
+app.use("/storage", express.static(path.resolve("storage")));
 
 // Mounting API Routes under /api
 app.use("/api", apiRoutes);
