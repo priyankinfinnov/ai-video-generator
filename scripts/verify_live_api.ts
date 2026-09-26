@@ -5,7 +5,7 @@ import { prisma } from "../src/config/db";
 async function runLiveVerification() {
   console.log("Starting End-to-End Live API & Auth Verification...");
 
-  const port = config.PORT || 3000;
+  const port = config.PORT || 6001;
   startServer(port);
 
   // Allow server a brief moment to start

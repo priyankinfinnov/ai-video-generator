@@ -67,7 +67,8 @@ jest.mock("../config/env", () => {
       ASSET_STORE_DIR: "./storage/assets",
       CRON_INTERVAL: "* * * * *",
       NODE_ENV: "test",
-      PORT: 3000,
+      PORT: 6001,
+      WORKER_PORT: 6002,
       get PAUSE_LLM_GENERATION() {
         return process.env.PAUSE_LLM_GENERATION === "true";
       },

@@ -82,8 +82,8 @@ const defaultLlmApiKey = getEnvFallback(
 );
 
 export const config: Config = {
-  PORT: parseInt(getEnvFallback("PORT", "3000"), 10),
-  WORKER_PORT: parseInt(getEnvFallback("WORKER_PORT", "3001"), 10),
+  PORT: parseInt(getEnvFallback("PORT", "6001"), 10),
+  WORKER_PORT: parseInt(getEnvFallback("WORKER_PORT", "6002"), 10),
   ENABLE_WORKER_HEALTH_SERVER: getEnvBoolean("ENABLE_WORKER_HEALTH_SERVER", true),
   NODE_ENV: getEnvFallback("NODE_ENV", "development"),
   DATABASE_URL: getRequiredEnv("DATABASE_URL"),

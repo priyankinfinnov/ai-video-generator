@@ -69,10 +69,10 @@ The backend is split into two independent services:
 ### Development Mode
 Run the REST API and Worker in separate terminals:
 ```bash
-# Terminal 1: REST API Server (port 3000)
+# Terminal 1: REST API Server (port 6001)
 npm run dev:api
 
-# Terminal 2: Background Worker Daemon (health check on port 3001)
+# Terminal 2: Background Worker Daemon (health check on port 6002)
 npm run dev:worker
 ```
 

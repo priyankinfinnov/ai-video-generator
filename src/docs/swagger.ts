@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import swaggerUi from "swagger-ui-express";
+import { config } from "../config/env";
 
 export const swaggerSpec = {
   openapi: "3.0.3",
@@ -11,7 +12,7 @@ export const swaggerSpec = {
   },
   servers: [
     {
-      url: "http://localhost:3000",
+      url: `http://localhost:${config.PORT || 6001}`,
       description: "Local Development API Server",
     },
   ],

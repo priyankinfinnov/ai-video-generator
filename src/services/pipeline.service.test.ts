@@ -54,7 +54,7 @@ jest.mock("../config/env", () => {
       EXPORT_BASE_DIR: "./storage/exports",
       CRON_INTERVAL: "* * * * *",
       NODE_ENV: "test",
-      PORT: 3000
+      PORT: 6001
     }
   };
 });

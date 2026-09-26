@@ -8,8 +8,8 @@ This document outlines the codebase layout, system topology, database models, an
 
 The codebase follows a modular layout organized by layer and domain concern:
 
-* **`src/server.ts`**: Dedicated REST API HTTP Server entry point exposing client endpoints (GET, POST, PATCH, DELETE) and `/health` probe on `config.PORT` (3000) without background worker execution.
-* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving), and optional worker health check server on `config.WORKER_PORT` (3001).
+* **`src/server.ts`**: Dedicated REST API HTTP Server entry point exposing client endpoints (GET, POST, PATCH, DELETE) and `/health` probe on `config.PORT` (6001) without background worker execution.
+* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving), and optional worker health check server on `config.WORKER_PORT` (6002).
 * **`src/index.ts`**: Primary API entry point re-exporting `src/server.ts`.
 * **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`).
 * **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).

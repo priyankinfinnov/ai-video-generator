@@ -38,7 +38,7 @@ describe("AuthController (src/controllers/auth.controller.ts)", () => {
         user: { id: 1, email: "new@example.com", name: "New Creator" },
         team: { id: 1, name: "New Creator's Team" },
         verificationToken: "mock-jwt-token",
-        verificationUrl: "http://localhost:3000/api/auth/verify?token=mock-jwt-token",
+        verificationUrl: "http://localhost:6001/api/auth/verify?token=mock-jwt-token",
       };
 
       (authService.signup as jest.Mock).mockResolvedValue(mockSignupResult);
