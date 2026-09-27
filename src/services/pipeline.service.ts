@@ -3,7 +3,7 @@ import path from "path";
 import { config } from "../config/env";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProject, VideoProjectStatus, VideoPart, VideoPartAsset, ScriptIterationLog, PartAssetStatus, AssetType, ProjectType, ProjectLanguage, Prisma } from "@prisma/client";
+import { VideoProject, VideoProjectStatus, VideoPart, VideoPartAsset, ScriptIterationLog, PartAssetStatus, AssetType, ProjectType, ProjectLanguage, UploadStatus, Prisma } from "@prisma/client";
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 import { sanitizeTtsText } from "../utils/ttsSanitizer";
@@ -69,14 +69,35 @@ export class PipelineService {
    */
   async listProjects(
     teamId?: number,
-    pagination?: PaginationParams
+    pagination?: PaginationParams,
+    filters?: {
+      youtubeStatus?: UploadStatus;
+      personaId?: number;
+    },
+    sorting?: {
+      sortBy?: string;
+      sortOrder?: "asc" | "desc";
+    }
   ): Promise<VideoProject[] | PaginatedResponse<VideoProject>> {
-    const where = teamId !== undefined ? { teamId } : {};
+    const where: Prisma.VideoProjectWhereInput = teamId !== undefined ? { teamId } : {};
+
+    if (filters?.youtubeStatus !== undefined) {
+      where.youtubeStatus = filters.youtubeStatus;
+    }
+    if (filters?.personaId !== undefined) {
+      where.personaId = filters.personaId;
+    }
+
+    const sortField = sorting?.sortBy || "createdAt";
+    const sortOrder = sorting?.sortOrder || "desc";
+    const orderBy: Prisma.VideoProjectOrderByWithRelationInput = {
+      [sortField]: sortOrder,
+    };
 
     if (!pagination) {
       return await prisma.videoProject.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy,
       });
     }
 
@@ -86,7 +107,7 @@ export class PipelineService {
         where,
         skip: pagination.skip,
         take: pagination.take,
-        orderBy: { createdAt: "desc" },
+        orderBy,
       }),
     ]);
 
@@ -770,14 +791,40 @@ export class PipelineService {
    */
   async updateProject(
     projectId: number,
-    teamIdOrData: number | { isPublished?: boolean; publishedLink?: string | null },
+    teamIdOrData:
+      | number
+      | {
+          isPublished?: boolean;
+          publishedLink?: string | null;
+          youtubeStatus?: UploadStatus | null;
+          youtubeVideoId?: string | null;
+          youtubeUrl?: string | null;
+          youtubeStudioUrl?: string | null;
+          youtubeUploadedAt?: Date | null;
+          youtubeErrorMessage?: string | null;
+        },
     dataParam?: {
       isPublished?: boolean;
       publishedLink?: string | null;
+      youtubeStatus?: UploadStatus | null;
+      youtubeVideoId?: string | null;
+      youtubeUrl?: string | null;
+      youtubeStudioUrl?: string | null;
+      youtubeUploadedAt?: Date | null;
+      youtubeErrorMessage?: string | null;
     }
   ): Promise<VideoProject> {
     let teamId: number | undefined;
-    let data: { isPublished?: boolean; publishedLink?: string | null };
+    let data: {
+      isPublished?: boolean;
+      publishedLink?: string | null;
+      youtubeStatus?: UploadStatus | null;
+      youtubeVideoId?: string | null;
+      youtubeUrl?: string | null;
+      youtubeStudioUrl?: string | null;
+      youtubeUploadedAt?: Date | null;
+      youtubeErrorMessage?: string | null;
+    };
 
     if (typeof teamIdOrData === "number") {
       teamId = teamIdOrData;

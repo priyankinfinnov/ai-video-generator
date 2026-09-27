@@ -4,6 +4,7 @@ import { config } from "./config/env";
 import { prisma, disconnectDb } from "./config/db";
 import { workerDaemon } from "./cron/worker";
 import { shortsClipWorker } from "./cron/shortsClipWorker";
+import { automationWorker } from "./cron/automationWorker";
 import { gpuCoordinator } from "./cron/gpuCoordinator";
 import { initTimestampLogger } from "./utils/logger";
 
@@ -43,6 +44,10 @@ const startWorkerHealthServer = (): http.Server | null => {
         running: shortsClipWorker.getIsRunning(),
         processing: shortsClipWorker.getIsProcessing(),
       },
+      automationWorker: {
+        running: automationWorker.getIsRunning(),
+        processing: automationWorker.getIsProcessing(),
+      },
       timestamp: new Date().toISOString(),
     });
   });
@@ -80,7 +85,11 @@ export const startWorker = async (): Promise<void> => {
     console.log("[Worker Server]: Starting ShortsClipWorker (9:16 Vertical Video Carving Loop)...");
     shortsClipWorker.start();
 
-    // 4. Start Health Telemetry Server
+    // 4. Start 5-Minute Social Media Automation Worker Daemon
+    console.log("[Worker Server]: Starting AutomationWorker (5-Minute Social Media Publishing Loop)...");
+    automationWorker.start();
+
+    // 5. Start Health Telemetry Server
     healthServer = startWorkerHealthServer();
 
     console.log("==================================================================");
@@ -107,6 +116,9 @@ export const gracefulWorkerShutdown = async (): Promise<void> => {
 
   console.log("[Worker Server]: Stopping ShortsClipWorker polling loop...");
   shortsClipWorker.stop();
+
+  console.log("[Worker Server]: Stopping AutomationWorker polling loop...");
+  automationWorker.stop();
 
   // 2. Close health check HTTP server if active
   if (healthServer) {

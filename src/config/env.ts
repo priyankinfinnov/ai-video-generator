@@ -49,6 +49,15 @@ export interface Config {
   JWT_SECRET: string;
   PASSWORD_PEPPER: string;
   JWT_EXPIRES_IN: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  GOOGLE_REDIRECT_URI: string;
+  INSTAGRAM_CLIENT_ID: string;
+  INSTAGRAM_CLIENT_SECRET: string;
+  INSTAGRAM_REDIRECT_URI: string;
+  FRONTEND_URL: string;
+  ENABLE_AUTOMATION_WORKER: boolean;
+  AUTOMATION_POLL_INTERVAL_MS: number;
 }
 
 const getRequiredEnv = (key: string): string => {
@@ -122,6 +131,15 @@ export const config: Config = {
   JWT_SECRET: getEnvFallback("JWT_SECRET", "ai-video-generator-auth-secret-key-2026"),
   PASSWORD_PEPPER: getEnvFallback("PASSWORD_PEPPER", "ai-video-generator-pepper-secret-2026"),
   JWT_EXPIRES_IN: getEnvFallback("JWT_EXPIRES_IN", "30d"),
+  GOOGLE_CLIENT_ID: getEnvFallback("GOOGLE_CLIENT_ID", ""),
+  GOOGLE_CLIENT_SECRET: getEnvFallback("GOOGLE_CLIENT_SECRET", ""),
+  GOOGLE_REDIRECT_URI: getEnvFallback("GOOGLE_REDIRECT_URI", "http://localhost:6001/api/auth/youtube/callback"),
+  INSTAGRAM_CLIENT_ID: getEnvFallback("INSTAGRAM_CLIENT_ID", ""),
+  INSTAGRAM_CLIENT_SECRET: getEnvFallback("INSTAGRAM_CLIENT_SECRET", ""),
+  INSTAGRAM_REDIRECT_URI: getEnvFallback("INSTAGRAM_REDIRECT_URI", "http://localhost:6001/api/auth/instagram/callback"),
+  FRONTEND_URL: getEnvFallback("FRONTEND_URL", "http://localhost:6003"),
+  ENABLE_AUTOMATION_WORKER: getEnvBoolean("ENABLE_AUTOMATION_WORKER", true),
+  AUTOMATION_POLL_INTERVAL_MS: parseInt(getEnvFallback("AUTOMATION_POLL_INTERVAL_MS", "300000"), 10), // 5 minutes
 };
 
 // Ensure storage directories exist

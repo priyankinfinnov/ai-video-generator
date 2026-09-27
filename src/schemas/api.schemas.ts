@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { ProjectType, ProjectLanguage } from "@prisma/client";
+import {
+  ProjectType,
+  ProjectLanguage,
+  SocialPlatform,
+  AutomationTarget,
+  UploadType,
+  ScheduleFrequency,
+  UploadStatus,
+} from "@prisma/client";
 
 // Auth Schemas
 export const signupSchema = z.object({
@@ -103,3 +111,74 @@ export const addTeamMemberSchema = z.object({
   teamId: z.number().int().positive("teamId must be a positive integer"),
   email: z.string().trim().email("Invalid email address format"),
 });
+
+// Automation Schemas
+export const createAutomationSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer"),
+  personaId: z.number().int().positive("personaId must be a positive integer"),
+  platform: z.nativeEnum(SocialPlatform),
+  targetType: z.nativeEnum(AutomationTarget),
+  uploadType: z.nativeEnum(UploadType).optional(),
+  frequency: z.nativeEnum(ScheduleFrequency).optional(),
+  timeRangeStart: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format (HH:mm)")
+    .optional()
+    .nullable(),
+  timeRangeEnd: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format (HH:mm)")
+    .optional()
+    .nullable(),
+  cooldownHours: z.number().int().min(0, "cooldownHours must be >= 0").optional(),
+  intervalHours: z.number().int().positive().optional().nullable(),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).optional(),
+  isEnabled: z.boolean().optional(),
+  customConfig: z.record(z.string(), z.unknown()).optional().nullable(),
+});
+
+export const updateAutomationSchema = z.object({
+  platform: z.nativeEnum(SocialPlatform).optional(),
+  targetType: z.nativeEnum(AutomationTarget).optional(),
+  uploadType: z.nativeEnum(UploadType).optional(),
+  frequency: z.nativeEnum(ScheduleFrequency).optional(),
+  timeRangeStart: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format (HH:mm)")
+    .optional()
+    .nullable(),
+  timeRangeEnd: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format (HH:mm)")
+    .optional()
+    .nullable(),
+  cooldownHours: z.number().int().min(0, "cooldownHours must be >= 0").optional(),
+  intervalHours: z.number().int().positive().optional().nullable(),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).optional(),
+  isEnabled: z.boolean().optional(),
+  customConfig: z.record(z.string(), z.unknown()).optional().nullable(),
+});
+
+// Patch Schemas
+export const patchProjectSchema = z.object({
+  isPublished: z.boolean().optional(),
+  publishedLink: z.string().trim().optional().nullable(),
+  youtubeStatus: z.nativeEnum(UploadStatus).optional().nullable(),
+  youtubeVideoId: z.string().trim().optional().nullable(),
+  youtubeUrl: z.string().trim().optional().nullable(),
+  youtubeStudioUrl: z.string().trim().optional().nullable(),
+});
+
+export const patchShortsClipSchema = z.object({
+  youtubeStatus: z.nativeEnum(UploadStatus).optional().nullable(),
+  youtubeVideoId: z.string().trim().optional().nullable(),
+  youtubeUrl: z.string().trim().optional().nullable(),
+  instagramStatus: z.nativeEnum(UploadStatus).optional().nullable(),
+  instagramMediaId: z.string().trim().optional().nullable(),
+  instagramUrl: z.string().trim().optional().nullable(),
+});
+

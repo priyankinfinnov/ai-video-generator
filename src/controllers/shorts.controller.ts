@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { UploadStatus } from "@prisma/client";
 import { shortsService } from "../services/shorts.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 import { extractTeamId } from "../middlewares/team.middleware";
@@ -126,8 +127,39 @@ export class ShortsController {
         return;
       }
 
+      let youtubeStatus: UploadStatus | undefined;
+      if (req.query.youtubeStatus) {
+        const upper = (req.query.youtubeStatus as string).toUpperCase();
+        if (Object.values(UploadStatus).includes(upper as UploadStatus)) {
+          youtubeStatus = upper as UploadStatus;
+        }
+      }
+
+      let instagramStatus: UploadStatus | undefined;
+      if (req.query.instagramStatus) {
+        const upper = (req.query.instagramStatus as string).toUpperCase();
+        if (Object.values(UploadStatus).includes(upper as UploadStatus)) {
+          instagramStatus = upper as UploadStatus;
+        }
+      }
+
+      const sortBy = typeof req.query.sortBy === "string" ? req.query.sortBy : undefined;
+      const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
+
+      const hasFilters = youtubeStatus !== undefined || instagramStatus !== undefined;
+      const hasSorting = sortBy !== undefined || req.query.sortOrder !== undefined;
+
       const pagination = parsePagination(req.query as Record<string, unknown>);
-      const result = await shortsService.listShortsClips(videoProjectId, shortsProjectId, teamId, pagination);
+      const result = hasFilters || hasSorting
+        ? await shortsService.listShortsClips(
+            videoProjectId,
+            shortsProjectId,
+            teamId,
+            pagination,
+            hasFilters ? { youtubeStatus, instagramStatus } : undefined,
+            hasSorting ? { sortBy, sortOrder } : undefined
+          )
+        : await shortsService.listShortsClips(videoProjectId, shortsProjectId, teamId, pagination);
 
       if (Array.isArray(result)) {
         res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
@@ -169,6 +201,69 @@ export class ShortsController {
     } catch (error) {
       console.error("[ShortsController.getShortsClip error]:", error);
       sendApiError(res, 500, "Failed to retrieve shorts clip details", { error: "Internal Server Error" });
+    }
+  }
+
+  async updateShortsClip(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid shorts clip ID", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const {
+        youtubeStatus,
+        youtubeVideoId,
+        youtubeUrl,
+        instagramStatus,
+        instagramMediaId,
+        instagramUrl,
+      } = req.body as {
+        youtubeStatus?: UploadStatus | null;
+        youtubeVideoId?: string | null;
+        youtubeUrl?: string | null;
+        instagramStatus?: UploadStatus | null;
+        instagramMediaId?: string | null;
+        instagramUrl?: string | null;
+      };
+
+      if (
+        youtubeStatus === undefined &&
+        youtubeVideoId === undefined &&
+        youtubeUrl === undefined &&
+        instagramStatus === undefined &&
+        instagramMediaId === undefined &&
+        instagramUrl === undefined
+      ) {
+        sendApiError(res, 400, "At least one field to update must be provided", { error: "Bad Request" });
+        return;
+      }
+
+      const updated = await shortsService.updateShortsClip(id, teamId, {
+        ...(youtubeStatus !== undefined ? { youtubeStatus } : {}),
+        ...(youtubeVideoId !== undefined ? { youtubeVideoId } : {}),
+        ...(youtubeUrl !== undefined ? { youtubeUrl } : {}),
+        ...(instagramStatus !== undefined ? { instagramStatus } : {}),
+        ...(instagramMediaId !== undefined ? { instagramMediaId } : {}),
+        ...(instagramUrl !== undefined ? { instagramUrl } : {}),
+      });
+
+      res.status(200).json({ shortsClip: updated });
+    } catch (error) {
+      console.error("[ShortsController.updateShortsClip error]:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to update shorts clip";
+      if (errorMessage.includes("not found")) {
+        sendApiError(res, 404, errorMessage, { error: "Not Found" });
+        return;
+      }
+      sendApiError(res, 500, errorMessage, { error: "Internal Server Error" });
     }
   }
 

@@ -5,6 +5,8 @@ import { teamController } from "../controllers/team.controller";
 import { personaController } from "../controllers/persona.controller";
 import { projectController } from "../controllers/project.controller";
 import { shortsController } from "../controllers/shorts.controller";
+import { socialAuthController } from "../controllers/socialAuth.controller";
+import { automationController } from "../controllers/automation.controller";
 import { authenticateJwt } from "../middlewares/auth.middleware";
 import { requireTeamAccess } from "../middlewares/team.middleware";
 import { validateBody } from "../middlewares/validation.middleware";
@@ -23,6 +25,9 @@ import {
   createProjectSchema,
   createShortsProjectSchema,
   addTeamMemberSchema,
+  createAutomationSchema,
+  updateAutomationSchema,
+  patchShortsClipSchema,
 } from "../schemas/api.schemas";
 
 const router = Router();
@@ -45,6 +50,15 @@ router.post("/auth/verify", authVerifyLimiter, validateBody(verifyEmailSchema), 
 
 router.post("/auth/login", authLoginLimiter, validateBody(loginSchema), (req, res, next) => {
   authController.login(req, res).catch(next);
+});
+
+// Public Social Media OAuth Callback Redirects
+router.get("/auth/youtube/callback", (req, res, next) => {
+  socialAuthController.handleYouTubeCallback(req, res).catch(next);
+});
+
+router.get("/auth/instagram/callback", (req, res, next) => {
+  socialAuthController.handleInstagramCallback(req, res).catch(next);
 });
 
 // All routes below this line require valid JWT authentication & active user check
@@ -188,6 +202,52 @@ router.get("/shorts-clips/:id", requireTeamAccess, (req, res, next) => {
 router.get("/projects/:projectId/shorts-clips", requireTeamAccess, (req, res, next) => {
   req.query.videoProjectId = req.params.projectId;
   shortsController.listShortsClips(req, res).catch(next);
+});
+
+router.patch("/shorts-clips/:id", requireTeamAccess, validateBody(patchShortsClipSchema), (req, res, next) => {
+  shortsController.updateShortsClip(req, res).catch(next);
+});
+
+// Social Media OAuth Routes (Scoped to Team)
+router.get("/auth/youtube/authorize", requireTeamAccess, (req, res, next) => {
+  socialAuthController.getYouTubeAuthUrl(req, res).catch(next);
+});
+
+router.get("/auth/instagram/authorize", requireTeamAccess, (req, res, next) => {
+  socialAuthController.getInstagramAuthUrl(req, res).catch(next);
+});
+
+router.get("/personas/:personaId/social-accounts", requireTeamAccess, (req, res, next) => {
+  socialAuthController.listPersonaSocialAccounts(req, res).catch(next);
+});
+
+router.delete("/personas/:personaId/social-accounts/:platform", requireTeamAccess, (req, res, next) => {
+  socialAuthController.disconnectSocialAccount(req, res).catch(next);
+});
+
+// Automation Routes (Scoped to Team)
+router.post("/automations", requireTeamAccess, validateBody(createAutomationSchema), (req, res, next) => {
+  automationController.createAutomation(req, res).catch(next);
+});
+
+router.get("/automations", requireTeamAccess, (req, res, next) => {
+  automationController.listAutomations(req, res).catch(next);
+});
+
+router.get("/automations/:id", requireTeamAccess, (req, res, next) => {
+  automationController.getAutomationById(req, res).catch(next);
+});
+
+router.patch("/automations/:id", requireTeamAccess, validateBody(updateAutomationSchema), (req, res, next) => {
+  automationController.updateAutomation(req, res).catch(next);
+});
+
+router.delete("/automations/:id", requireTeamAccess, (req, res, next) => {
+  automationController.deleteAutomation(req, res).catch(next);
+});
+
+router.post("/automations/:id/trigger", requireTeamAccess, (req, res, next) => {
+  automationController.triggerAutomation(req, res).catch(next);
 });
 
 export default router;

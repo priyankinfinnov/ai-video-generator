@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { ProjectType, ProjectLanguage } from "@prisma/client";
+import { ProjectType, ProjectLanguage, UploadStatus } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 import { extractTeamId } from "../middlewares/team.middleware";
@@ -96,8 +96,37 @@ export class ProjectController {
         return;
       }
 
+      let youtubeStatus: UploadStatus | undefined;
+      if (req.query.youtubeStatus) {
+        const upper = (req.query.youtubeStatus as string).toUpperCase();
+        if (Object.values(UploadStatus).includes(upper as UploadStatus)) {
+          youtubeStatus = upper as UploadStatus;
+        }
+      }
+
+      let personaId: number | undefined;
+      if (req.query.personaId) {
+        const parsed = parseInt(req.query.personaId as string, 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          personaId = parsed;
+        }
+      }
+
+      const sortBy = typeof req.query.sortBy === "string" ? req.query.sortBy : undefined;
+      const sortOrder = req.query.sortOrder === "asc" ? "asc" : "desc";
+
+      const hasFilters = youtubeStatus !== undefined || personaId !== undefined;
+      const hasSorting = sortBy !== undefined || req.query.sortOrder !== undefined;
+
       const pagination = parsePagination(req.query as Record<string, unknown>);
-      const result = await pipelineService.listProjects(teamId, pagination);
+      const result = hasFilters || hasSorting
+        ? await pipelineService.listProjects(
+            teamId,
+            pagination,
+            hasFilters ? { youtubeStatus, personaId } : undefined,
+            hasSorting ? { sortBy, sortOrder } : undefined
+          )
+        : await pipelineService.listProjects(teamId, pagination);
 
       if (Array.isArray(result)) {
         res.status(200).json(formatPaginatedResponse(result, result.length, pagination));
@@ -151,12 +180,30 @@ export class ProjectController {
         return;
       }
 
-      const { isPublished, publishedLink } = req.body as {
+      const {
+        isPublished,
+        publishedLink,
+        youtubeStatus,
+        youtubeVideoId,
+        youtubeUrl,
+        youtubeStudioUrl,
+      } = req.body as {
         isPublished?: boolean;
         publishedLink?: string | null;
+        youtubeStatus?: UploadStatus | null;
+        youtubeVideoId?: string | null;
+        youtubeUrl?: string | null;
+        youtubeStudioUrl?: string | null;
       };
 
-      if (isPublished === undefined && publishedLink === undefined) {
+      if (
+        isPublished === undefined &&
+        publishedLink === undefined &&
+        youtubeStatus === undefined &&
+        youtubeVideoId === undefined &&
+        youtubeUrl === undefined &&
+        youtubeStudioUrl === undefined
+      ) {
         sendApiError(res, 400, "At least one field (isPublished or publishedLink) must be provided", { error: "Bad Request" });
         return;
       }
@@ -174,6 +221,10 @@ export class ProjectController {
       const updatedProject = await pipelineService.updateProject(id, teamId, {
         ...(isPublished !== undefined ? { isPublished } : {}),
         ...(publishedLink !== undefined ? { publishedLink: publishedLink === null ? null : publishedLink.trim() } : {}),
+        ...(youtubeStatus !== undefined ? { youtubeStatus } : {}),
+        ...(youtubeVideoId !== undefined ? { youtubeVideoId } : {}),
+        ...(youtubeUrl !== undefined ? { youtubeUrl } : {}),
+        ...(youtubeStudioUrl !== undefined ? { youtubeStudioUrl } : {}),
       });
 
       res.status(200).json({ project: updatedProject });

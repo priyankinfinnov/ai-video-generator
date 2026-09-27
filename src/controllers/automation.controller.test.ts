@@ -1,0 +1,89 @@
+import { Request, Response } from "express";
+import { automationController } from "./automation.controller";
+import { automationService } from "../services/automation.service";
+import { SocialPlatform, AutomationTarget, UploadType, ScheduleFrequency } from "@prisma/client";
+
+jest.mock("../services/automation.service");
+
+describe("AutomationController", () => {
+  let mockRequest: Partial<Request>;
+  let mockResponse: Partial<Response>;
+  let responseStatus: jest.Mock;
+  let responseJson: jest.Mock;
+
+  beforeEach(() => {
+    responseJson = jest.fn();
+    responseStatus = jest.fn().mockReturnValue({ json: responseJson });
+    mockResponse = {
+      status: responseStatus,
+      json: responseJson,
+    };
+    mockRequest = {
+      teamId: 1,
+      body: {},
+      params: {},
+      query: {},
+    };
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe("createAutomation", () => {
+    it("should return 201 on successful automation creation", async () => {
+      mockRequest.body = {
+        personaId: 5,
+        platform: SocialPlatform.YOUTUBE,
+        targetType: AutomationTarget.LONG_FORM_VIDEO,
+        uploadType: UploadType.DRAFT,
+        frequency: ScheduleFrequency.DAILY,
+        timeRangeStart: "14:00",
+        timeRangeEnd: "18:00",
+        cooldownHours: 24,
+      };
+
+      const mockCreated = { id: 1, ...mockRequest.body, teamId: 1 };
+      (automationService.createAutomation as jest.Mock).mockResolvedValue(mockCreated);
+
+      await automationController.createAutomation(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(201);
+      expect(responseJson).toHaveBeenCalledWith({ automation: mockCreated });
+    });
+  });
+
+  describe("listAutomations", () => {
+    it("should return 200 with paginated automations", async () => {
+      mockRequest.query = { page: "1", limit: "10" };
+      const mockResult = {
+        data: [{ id: 1, platform: SocialPlatform.YOUTUBE }],
+        pagination: { page: 1, limit: 10, totalCount: 1, totalPages: 1 },
+      };
+
+      (automationService.listAutomations as jest.Mock).mockResolvedValue(mockResult);
+
+      await automationController.listAutomations(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockResult);
+    });
+  });
+
+  describe("triggerAutomation", () => {
+    it("should trigger immediate execution and return 200", async () => {
+      mockRequest.params = { id: "1" };
+      (automationService.getAutomationById as jest.Mock).mockResolvedValue({ id: 1, teamId: 1 });
+      (automationService.executeAutomation as jest.Mock).mockResolvedValue(true);
+
+      await automationController.triggerAutomation(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          didPost: true,
+        })
+      );
+    });
+  });
+});

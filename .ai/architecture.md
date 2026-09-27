@@ -9,17 +9,17 @@ This document outlines the codebase layout, system topology, database models, an
 The codebase follows a modular layout organized by layer and domain concern:
 
 * **`src/server.ts`**: Dedicated REST API HTTP Server entry point exposing client endpoints (GET, POST, PATCH, DELETE) and `/health` probe on `config.PORT` (default: 6001) without background worker execution.
-* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving & smart reframing), and optional worker health check server on `config.WORKER_PORT` (default: 6002).
+* **`src/worker.ts`**: Dedicated Background Worker Server entry point running `WorkerDaemon` (7-phase single-GPU pipeline), `ShortsClipWorker` (9:16 vertical video carving & smart reframing), `AutomationWorker` (5-minute scheduled social publishing), and optional worker health check server on `config.WORKER_PORT` (default: 6002).
 * **`src/index.ts`**: Primary API entry point re-exporting `src/server.ts`.
 * **`src/config/`**: Environment variable validation and service client initializations (`env.ts`, `prisma.ts`, `db.ts`).
-* **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`).
+* **`src/controllers/`**: Express route handlers validating payloads and delegating to services (`auth.controller.ts`, `user.controller.ts`, `team.controller.ts`, `persona.controller.ts`, `project.controller.ts`, `shorts.controller.ts`, `socialAuth.controller.ts`, `automation.controller.ts`).
 * **`src/routes/`**: Express router definitions (`api.routes.ts`) mounting public auth/docs routes and protected team-scoped routes.
 * **`src/middlewares/`**: Express middleware suite including JWT authentication (`auth.middleware.ts`), team tenancy verification (`team.middleware.ts`), Zod schema payload validation (`validation.middleware.ts`), centralized error handling (`errorHandler.middleware.ts`), and configurable in-memory rate limiting (`rateLimiter.middleware.ts`).
 * **`src/schemas/`**: Zod validation schemas for requests (`api.schemas.ts`).
 * **`src/docs/`**: Interactive Swagger OpenAPI 3.0 specification (`swagger.ts`) served at `/docs` and `/api/docs`.
 * **`src/types/`**: TypeScript type definitions and Express request augmentations (`auth.types.ts`).
-* **`src/services/`**: Core business services including authentication (`auth.service.ts`), team management (`team.service.ts`), user operations (`user.service.ts`), script generation, translation, LLM judging, chapter splitting, Whisper transcription, smart reframing, and local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
-* **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), dedicated shorts carving/subtitling worker (`shortsClipWorker.ts`), and cron execution documentation (`crons.md`).
+* **`src/services/`**: Core business services including authentication (`auth.service.ts`), team management (`team.service.ts`), user operations (`user.service.ts`), social account auth & token renewal (`socialAuth.service.ts`), YouTube Data API v3 uploads (`youtubeUpload.service.ts`), Instagram Reels direct resumable publishing (`instagramPublish.service.ts`), automated scheduling & cooldown engine (`automation.service.ts`), script generation, translation, LLM judging, chapter splitting, Whisper transcription, smart reframing, and local model API clients (`pipeline.service.ts`, `shorts.service.ts`).
+* **`src/cron/`**: Background worker daemon (`worker.ts`), single-GPU resource manager (`gpuCoordinator.ts`), dedicated shorts carving/subtitling worker (`shortsClipWorker.ts`), social automation scheduler daemon (`automationWorker.ts`), and cron execution documentation (`crons.md`).
 * **`src/utils/`**: Media utilities and security helpers including standardized API error formatting (`errors.ts`), password hashing/JWT token management (`auth.ts`), standardized query pagination (`pagination.ts`), automated FFmpeg video/audio segment stitching, 1440p upscaling orchestration (`ffmpegStitcher.ts`), and 9:16 / 16:9 subtitle burning (`subtitleBurner.ts`).
 * **`scripts/`**: Automation tools including high-throughput neural video upscaling (`upscale_video.py`), CPU content-aware smart reframing (`smart_reframe.py`), subtitle burning (`burn_subtitles.ps1`), safe database migrations (`run_migration.ts`), end-to-end live API verification (`verify_live_api.ts`), and hardware telemetry analysis (`performance/`).
 * **`prisma/`**: PostgreSQL configuration and schema definitions (`schema.prisma`).
@@ -44,8 +44,10 @@ sequenceDiagram
     participant Worker as Background Worker Server (Port 6002)
     participant Daemon as WorkerDaemon (7-Phase GPU)
     participant Shorts as ShortsClipWorker (9:16 CPU)
+    participant Auto as AutomationWorker (5-Min Social Cron)
     participant GPU as GPU Coordinator
     participant Models as Local AI Models (Lemonade, Fish Speech, ComfyUI, Whisper, YuNet ONNX)
+    participant Social as Social APIs (YouTube v3, Meta Graph rupload)
 
     Client->>API: POST /api/auth/login (email, password)
     API-->>Client: Return 30-day JWT Bearer token
@@ -66,6 +68,12 @@ sequenceDiagram
         Shorts->>Models: CPU Smart Reframing (YuNet 15% pad, double split, blur stack)
         Shorts->>Models: Whisper clip transcription & dynamic word-highlight ASS burning
         Shorts->>DB: Persist final 9:16 subtitled MP4 & mark COMPLETED
+    and Social Publishing Loop (AutomationWorker)
+        Worker->>Auto: Poll active automations (every 5 mins)
+        Auto->>DB: Check scheduledPostAt, cooldownHours, & pending media
+        Auto->>Social: Upload YouTube 1440p draft / Shorts or direct Instagram Reel
+        Social-->>Auto: Return video ID / media ID and permalinks
+        Auto->>DB: Record youtubeUrl / studioUrl / instagramUrl & update status
     end
 ```
 
@@ -88,8 +96,12 @@ erDiagram
     Team ||--o{ ScriptIterationLog : "owns"
     Team ||--o{ ShortsProject : "owns"
     Team ||--o{ ShortsClip : "owns"
+    Team ||--o{ PersonaSocialAccount : "owns"
+    Team ||--o{ Automation : "owns"
     Persona ||--o{ VideoProject : "creates"
     Persona ||--o{ VideoPart : "owns"
+    Persona ||--o{ PersonaSocialAccount : "has"
+    Persona ||--o{ Automation : "configures"
     VideoProject ||--|{ VideoPart : "has"
     VideoProject ||--|{ VideoPartAsset : "has"
     VideoProject ||--o{ ScriptIterationLog : "logs"
@@ -148,6 +160,12 @@ erDiagram
         VideoProjectStatus status
         Boolean isPublished
         String publishedLink
+        UploadStatus youtubeStatus
+        String youtubeVideoId
+        String youtubeUrl
+        String youtubeStudioUrl
+        DateTime youtubeUploadedAt
+        String youtubeErrorMessage
         Float scriptGenSec
         Float partsSplittingSec
         Float ttsRewriteSec
@@ -240,10 +258,59 @@ erDiagram
         String videoPath
         String rawVideoPath
         String subtitlesPath
+        UploadStatus youtubeStatus
+        String youtubeVideoId
+        String youtubeUrl
+        DateTime youtubeUploadedAt
+        String youtubeErrorMessage
+        UploadStatus instagramStatus
+        String instagramMediaId
+        String instagramUrl
+        DateTime instagramUploadedAt
+        String instagramErrorMessage
         Float duration
         Float renderSec
         Float subtitlesSec
         Int retryCount
+        DateTime createdAt
+        DateTime updatedAt
+    }
+
+    PersonaSocialAccount {
+        Int id PK
+        Int teamId FK
+        Int personaId FK
+        SocialPlatform platform
+        String accountId
+        String accountName
+        String username
+        String profilePictureUrl
+        String accessToken
+        String refreshToken
+        DateTime tokenExpiresAt
+        DateTime lastRefreshedAt
+        Boolean isConnected
+        DateTime createdAt
+        DateTime updatedAt
+    }
+
+    Automation {
+        Int id PK
+        Int teamId FK
+        Int personaId FK
+        SocialPlatform platform
+        AutomationTarget target
+        UploadType uploadType
+        ScheduleFrequency frequency
+        String timeRangeStart
+        String timeRangeEnd
+        Int cooldownHours
+        DateTime scheduledPostAt
+        DateTime lastRunAt
+        DateTime lastSuccessAt
+        UploadStatus lastRunStatus
+        String lastRunError
+        Boolean isEnabled
         DateTime createdAt
         DateTime updatedAt
     }
@@ -298,6 +365,12 @@ Tracks video generation project lifecycle and aggregate execution telemetry, sco
 * **`status`** (Enum `VideoProjectStatus`): Current pipeline status (`PENDING` .. `VIDEO_PLANNING_PENDING` .. `ASSET_GENERATION_IN_PROGRESS` .. `UPSCALING_PENDING` .. `UPSCALING_IN_PROGRESS` .. `BURNING_SUBTITLES_PENDING` .. `BURNING_SUBTITLES_IN_PROGRESS` .. `COMPLETED` / `FAILED`).
 * **`isPublished`** (Boolean): Indicates whether the video project has been published (defaults to `false`).
 * **`publishedLink`** (String, Optional): External URL of the published video for future reference.
+* **`youtubeStatus`** (Enum `UploadStatus`): YouTube upload lifecycle status (`NOT_UPLOADED`, `SCHEDULED`, `UPLOADING`, `DRAFT`, `PUBLISHED`, `FAILED`).
+* **`youtubeVideoId`** (String, Optional): YouTube Video ID returned by YouTube Data API v3.
+* **`youtubeUrl`** (String, Optional): Public YouTube watch URL (`https://www.youtube.com/watch?v=...`).
+* **`youtubeStudioUrl`** (String, Optional): Direct link to YouTube Studio video editor (`https://studio.youtube.com/video/.../edit`).
+* **`youtubeUploadedAt`** (DateTime, Optional): Timestamp of successful YouTube upload.
+* **`youtubeErrorMessage`** (String, Optional): Error details if YouTube upload fails.
 * **`scriptGenSec`, `partsSplittingSec`, `ttsRewriteSec`, `partsCreationSec`** (Float, Optional): Phase execution benchmarks.
 * **`totalAudioGenSec`, `totalVideoGenSec`, `upscaleGenSec`, `subtitlesGenSec`** (Float, Optional): Aggregate audio, video synthesis, 1440p upscaling, and subtitle generation metrics.
 * **`exportDirectory`** (String, Optional): Output directory path for exported files.
@@ -380,11 +453,58 @@ Represents an individual viral short extracted from a long-form video project, s
 * **`videoPath`** (String, Optional): Final 9:16 subtitled MP4 file path.
 * **`rawVideoPath`** (String, Optional): Carved and stitched 9:16 MP4 video path prior to subtitle burning.
 * **`subtitlesPath`** (String, Optional): Generated `.ass` / `.srt` subtitle file path.
+* **`youtubeStatus`** (Enum `UploadStatus`): YouTube Shorts upload lifecycle status (`NOT_UPLOADED`, `SCHEDULED`, `UPLOADING`, `DRAFT`, `PUBLISHED`, `FAILED`).
+* **`youtubeVideoId`** (String, Optional): YouTube Video ID returned by YouTube Data API v3.
+* **`youtubeUrl`** (String, Optional): Direct YouTube Shorts URL (`https://www.youtube.com/shorts/...`).
+* **`youtubeUploadedAt`** (DateTime, Optional): Timestamp of successful YouTube Shorts upload.
+* **`youtubeErrorMessage`** (String, Optional): Error diagnostics if YouTube Shorts upload fails.
+* **`instagramStatus`** (Enum `UploadStatus`): Instagram Reels upload lifecycle status (`NOT_UPLOADED`, `SCHEDULED`, `UPLOADING`, `DRAFT`, `PUBLISHED`, `FAILED`).
+* **`instagramMediaId`** (String, Optional): Meta Graph media ID.
+* **`instagramUrl`** (String, Optional): Public Instagram Reel permalink (`https://www.instagram.com/reel/.../`).
+* **`instagramUploadedAt`** (DateTime, Optional): Timestamp of successful Instagram Reel publishing.
+* **`instagramErrorMessage`** (String, Optional): Error diagnostics if Instagram publishing fails.
 * **`duration`** (Float, Optional): Clip duration in seconds.
 * **`renderSec`** (Float, Optional): Time taken by FFmpeg to carve and concatenate segments.
 * **`subtitlesSec`** (Float, Optional): Time taken to burn vertical subtitles.
 * **`retryCount`** (Int): Attempt counter.
 * **`errorMessage`** (String, Optional): Failure diagnostics.
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
+
+### 10. `PersonaSocialAccount` Table (`PersonaSocialAccounts`)
+Stores OAuth2 linked credentials and social accounts for a Persona, scoped to a team.
+* **`id`** (Int, PK): Unique identifier.
+* **`teamId`** (Int, FK): Multi-tenant reference to owning [Team](file:///e:/Video%20creation/.ai/architecture.md#2-team-table-teams).
+* **`personaId`** (Int, FK): Foreign key to parent [Persona](file:///e:/Video%20creation/.ai/architecture.md#3-persona-table-personas).
+* **`platform`** (Enum `SocialPlatform`: `YOUTUBE`, `INSTAGRAM`): Target platform.
+* **`accountId`** (String): External platform account ID (YouTube channel ID or Instagram Business account ID).
+* **`accountName`** (String): Display name of the channel or page.
+* **`username`** (String, Optional): Channel custom URL or Instagram handle.
+* **`profilePictureUrl`** (String, Optional): Avatar thumbnail URL.
+* **`accessToken`** (String): OAuth access token (or long-lived 60-day Instagram token).
+* **`refreshToken`** (String, Optional): OAuth refresh token for unattended token renewals.
+* **`tokenExpiresAt`** (DateTime, Optional): Expiration timestamp for the current access token.
+* **`lastRefreshedAt`** (DateTime, Optional): Timestamp of the last token refresh operation.
+* **`isConnected`** (Boolean): Connection status flag (default `true`).
+* **`createdAt` / `updatedAt`** (DateTime): Timestamps.
+
+### 11. `Automation` Table (`Automations`)
+Defines recurring social publishing schedules per persona, platform, and content format, scoped to a team.
+* **`id`** (Int, PK): Unique identifier.
+* **`teamId`** (Int, FK): Multi-tenant reference to owning [Team](file:///e:/Video%20creation/.ai/architecture.md#2-team-table-teams).
+* **`personaId`** (Int, FK): Foreign key to parent [Persona](file:///e:/Video%20creation/.ai/architecture.md#3-persona-table-personas).
+* **`platform`** (Enum `SocialPlatform`: `YOUTUBE`, `INSTAGRAM`): Target social platform.
+* **`target`** (Enum `AutomationTarget`: `PROJECT`, `SHORTS_CLIP`): Format target (Long-form 1440p project vs 9:16 vertical shorts clip).
+* **`uploadType`** (Enum `UploadType`: `DRAFT`, `PUBLISH`): Upload privacy/mode (YouTube Studio Draft vs Public post).
+* **`frequency`** (Enum `ScheduleFrequency`: `HOURLY`, `DAILY`, `WEEKLY`): Schedule cadence.
+* **`timeRangeStart`** (String): Preferred posting time window start (`"HH:mm"`, 24-hour format).
+* **`timeRangeEnd`** (String): Preferred posting time window end (`"HH:mm"`, 24-hour format).
+* **`cooldownHours`** (Int): Minimum elapsed hours required since the last upload for this persona + platform + format before posting again (default `24`).
+* **`scheduledPostAt`** (DateTime, Optional): Randomly computed execution time within the `[timeRangeStart, timeRangeEnd]` window for the current cycle.
+* **`lastRunAt`** (DateTime, Optional): Timestamp when the automation worker last executed this rule.
+* **`lastSuccessAt`** (DateTime, Optional): Timestamp when the automation last successfully uploaded a post.
+* **`lastRunStatus`** (Enum `UploadStatus`, Optional): Status of the most recent execution attempt.
+* **`lastRunError`** (String, Optional): Error details if the last run failed.
+* **`isEnabled`** (Boolean): Active toggle (default `true`).
 * **`createdAt` / `updatedAt`** (DateTime): Timestamps.
 
 ---
@@ -495,9 +615,22 @@ All `GET` list endpoints utilize standardized pagination parsed via `parsePagina
 | `DELETE`| `/api/shorts-projects/:id`| JWT | `teamId` (query/header) | Delete shorts conversion project and generated clips |
 | `GET` | `/api/shorts-clips` | JWT | `teamId`, `videoProjectId` (query) | List shorts clips (paginated, scoped to team & project) |
 | `GET` | `/api/shorts-clips/:id` | JWT | `teamId` (query/header) | Get specific shorts clip details |
+| `PATCH`| `/api/shorts-clips/:id` | JWT | `teamId` (body/header) | Update shorts clip metadata or social fields |
+| `GET` | `/api/auth/youtube/url` | JWT | `teamId`, `personaId` (query) | Generate YouTube OAuth2 authorization consent URL |
+| `GET` | `/api/auth/youtube/callback` | Public | OAuth `code` & `state` | Handle YouTube OAuth2 redirect callback and store tokens |
+| `GET` | `/api/auth/instagram/url` | JWT | `teamId`, `personaId` (query) | Generate Meta Graph OAuth authorization consent URL |
+| `GET` | `/api/auth/instagram/callback` | Public | OAuth `code` & `state` | Handle Meta Graph OAuth callback, exchange 60-day token, and store |
+| `GET` | `/api/personas/:id/social-accounts` | JWT | `teamId` (query/header) | List connected social accounts for a persona (sanitized) |
+| `DELETE`| `/api/personas/:personaId/social-accounts/:platform` | JWT | `teamId` (query/header) | Disconnect social platform account from persona |
+| `POST` | `/api/automations` | JWT | `teamId` (body/header) | Create new social posting automation rule |
+| `GET` | `/api/automations` | JWT | `teamId` (query/header) | List automations (paginated, filter by `personaId`, `platform`, `target`) |
+| `GET` | `/api/automations/:id` | JWT | `teamId` (query/header) | Get automation rule details by ID |
+| `PATCH`| `/api/automations/:id` | JWT | `teamId` (body/header) | Update automation rule or toggle enabled state |
+| `DELETE`| `/api/automations/:id` | JWT | `teamId` (query/header) | Delete automation rule |
+| `POST` | `/api/automations/:id/trigger` | JWT | `teamId` (body/header) | Manually trigger execution of an automation immediately |
 
 > [!NOTE]
-> The Background Worker Server exposes its own dedicated health telemetry probe at `GET http://localhost:6002/health` (configurable via `WORKER_PORT` and `ENABLE_WORKER_HEALTH_SERVER`), reporting overall worker uptime, active `gpuPhase`, and execution states of `workerDaemon` and `shortsClipWorker`.
+> The Background Worker Server exposes its own dedicated health telemetry probe at `GET http://localhost:6002/health` (configurable via `WORKER_PORT` and `ENABLE_WORKER_HEALTH_SERVER`), reporting overall worker uptime, active `gpuPhase`, and execution states of `workerDaemon`, `shortsClipWorker`, and `automationWorker`.
 
 ---
 

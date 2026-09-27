@@ -702,6 +702,108 @@ export const swaggerSpec = {
         },
       },
     },
+    "/api/automations": {
+      post: {
+        summary: "Create Persona Automation Rule",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["teamId", "personaId", "platform", "targetType"],
+                properties: {
+                  teamId: { type: "integer" },
+                  personaId: { type: "integer" },
+                  platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM"] },
+                  targetType: { type: "string", enum: ["LONG_FORM_VIDEO", "SHORTS_CLIP"] },
+                  uploadType: { type: "string", enum: ["DRAFT", "ACTUAL_POST"], default: "DRAFT" },
+                  frequency: { type: "string", enum: ["IMMEDIATE", "DAILY", "EVERY_X_HOURS", "WEEKLY"], default: "DAILY" },
+                  timeRangeStart: { type: "string", example: "14:00" },
+                  timeRangeEnd: { type: "string", example: "18:00" },
+                  cooldownHours: { type: "integer", default: 24 },
+                  isEnabled: { type: "boolean", default: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: { description: "Automation created successfully" },
+          400: { description: "Bad Request" },
+        },
+      },
+      get: {
+        summary: "List Automations",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/TeamIdQuery" },
+          { $ref: "#/components/parameters/TeamIdHeader" },
+          { name: "personaId", in: "query", schema: { type: "integer" } },
+          { name: "platform", in: "query", schema: { type: "string", enum: ["YOUTUBE", "INSTAGRAM"] } },
+          { name: "targetType", in: "query", schema: { type: "string", enum: ["LONG_FORM_VIDEO", "SHORTS_CLIP"] } },
+          { name: "isEnabled", in: "query", schema: { type: "boolean" } },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of automations" },
+        },
+      },
+    },
+    "/api/automations/{id}": {
+      get: {
+        summary: "Get Automation Details & Cooldown Status",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+        ],
+        responses: {
+          200: { description: "Automation details and current cooldown status" },
+          404: { description: "Automation not found" },
+        },
+      },
+      patch: {
+        summary: "Update Automation Configuration",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          200: { description: "Automation updated successfully" },
+        },
+      },
+      delete: {
+        summary: "Delete Automation Rule",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          200: { description: "Automation deleted successfully" },
+        },
+      },
+    },
+    "/api/automations/{id}/trigger": {
+      post: {
+        summary: "Trigger Manual Automation Execution",
+        tags: ["Automations"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          200: { description: "Execution triggered" },
+        },
+      },
+    },
   },
 };
 

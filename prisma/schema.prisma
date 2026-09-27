@@ -39,6 +39,8 @@ model Team {
   scriptIterationLogs ScriptIterationLog[]
   shortsProjects      ShortsProject[]
   shortsClips         ShortsClip[]
+  personaSocialAccounts PersonaSocialAccount[]
+  automations           Automation[]
 
   @@map("Teams")
 }
@@ -61,6 +63,8 @@ model Persona {
   updatedAt          DateTime       @updatedAt
   projects           VideoProject[]
   parts              VideoPart[]
+  socialAccounts     PersonaSocialAccount[]
+  automations        Automation[]
 }
 
 model VideoProject {
@@ -78,6 +82,12 @@ model VideoProject {
   status              VideoProjectStatus   @default(PENDING)
   isPublished         Boolean              @default(false)
   publishedLink       String?
+  youtubeStatus       UploadStatus?        @default(NOT_UPLOADED)
+  youtubeVideoId      String?
+  youtubeUrl          String?
+  youtubeStudioUrl    String?
+  youtubeUploadedAt   DateTime?
+  youtubeErrorMessage String?              @db.Text
   scriptGenSec        Float?
   partsSplittingSec   Float?
   ttsRewriteSec       Float?
@@ -248,8 +258,18 @@ model ShortsClip {
   subtitlesSec       Float?
   retryCount         Int              @default(0)
   errorMessage       String?          @db.Text
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  youtubeStatus         UploadStatus?    @default(NOT_UPLOADED)
+  youtubeVideoId        String?
+  youtubeUrl            String?
+  youtubeUploadedAt     DateTime?
+  youtubeErrorMessage   String?          @db.Text
+  instagramStatus       UploadStatus?    @default(NOT_UPLOADED)
+  instagramMediaId      String?
+  instagramUrl          String?
+  instagramUploadedAt   DateTime?
+  instagramErrorMessage String?          @db.Text
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   @@map("ShortsClips")
 }
@@ -271,3 +291,83 @@ enum ShortsClipStatus {
   COMPLETED
   FAILED
 }
+
+model PersonaSocialAccount {
+  id              Int            @id @default(autoincrement())
+  teamId          Int            @default(1)
+  team            Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personaId       Int
+  persona         Persona        @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  platform        SocialPlatform
+  accountId       String
+  accountName     String?
+  accountPicture  String?
+  accessToken     String         @db.Text
+  refreshToken    String?        @db.Text
+  tokenExpiresAt  DateTime?
+  scope           String?
+  metadata        Json?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([personaId, platform])
+  @@map("PersonaSocialAccounts")
+}
+
+model Automation {
+  id              Int               @id @default(autoincrement())
+  teamId          Int               @default(1)
+  team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  personaId       Int
+  persona         Persona           @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  platform        SocialPlatform
+  targetType      AutomationTarget
+  uploadType      UploadType
+  frequency       ScheduleFrequency
+  timeRangeStart  String?
+  timeRangeEnd    String?
+  scheduledPostAt DateTime?
+  cooldownHours   Int               @default(24)
+  intervalHours   Int?
+  daysOfWeek      Int[]
+  isEnabled       Boolean           @default(true)
+  customConfig    Json?
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@map("Automations")
+}
+
+enum SocialPlatform {
+  YOUTUBE
+  INSTAGRAM
+}
+
+enum AutomationTarget {
+  LONG_FORM_VIDEO
+  SHORTS_CLIP
+}
+
+enum UploadType {
+  DRAFT
+  ACTUAL_POST
+}
+
+enum ScheduleFrequency {
+  IMMEDIATE
+  DAILY
+  EVERY_X_HOURS
+  WEEKLY
+}
+
+enum UploadStatus {
+  NOT_UPLOADED
+  QUEUED
+  UPLOADING
+  DRAFT_UPLOADED
+  PUBLISHED
+  FAILED
+}
+

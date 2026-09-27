@@ -9,7 +9,7 @@ import { gpuCoordinator } from "../cron/gpuCoordinator";
 import { extractWordTimestamps, AudioTranscriptionResult, WordTimestamp } from "../utils/whisperTranscriber";
 import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { burnVerticalShortSubtitles } from "../utils/subtitleBurner";
-import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus, Prisma } from "@prisma/client";
+import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus, UploadStatus, Prisma } from "@prisma/client";
 import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
 
 const execFileAsync = util.promisify(execFile);
@@ -212,7 +212,15 @@ export class ShortsService {
     videoProjectId?: number,
     shortsProjectId?: number,
     teamId?: number,
-    pagination?: PaginationParams
+    pagination?: PaginationParams,
+    filters?: {
+      youtubeStatus?: UploadStatus;
+      instagramStatus?: UploadStatus;
+    },
+    sorting?: {
+      sortBy?: string;
+      sortOrder?: "asc" | "desc";
+    }
   ): Promise<ShortsClip[] | PaginatedResponse<ShortsClip>> {
     if (videoProjectId !== undefined && teamId !== undefined) {
       const vp = await prisma.videoProject.findFirst({
@@ -245,6 +253,18 @@ export class ShortsService {
         ...(teamId !== undefined ? { teamId } : {}),
       };
     }
+    if (filters?.youtubeStatus !== undefined) {
+      where.youtubeStatus = filters.youtubeStatus;
+    }
+    if (filters?.instagramStatus !== undefined) {
+      where.instagramStatus = filters.instagramStatus;
+    }
+
+    const sortField = sorting?.sortBy || "id";
+    const sortOrder = sorting?.sortOrder || "asc";
+    const orderBy: Prisma.ShortsClipOrderByWithRelationInput = {
+      [sortField]: sortOrder,
+    };
 
     if (!pagination) {
       return await prisma.shortsClip.findMany({
@@ -258,7 +278,7 @@ export class ShortsService {
             },
           },
         },
-        orderBy: { id: "asc" },
+        orderBy,
       });
     }
 
@@ -277,11 +297,43 @@ export class ShortsService {
             },
           },
         },
-        orderBy: { id: "asc" },
+        orderBy,
       }),
     ]);
 
     return formatPaginatedResponse(clips, totalCount, pagination);
+  }
+
+  /**
+   * Updates social media and publish status fields on a ShortsClip.
+   */
+  async updateShortsClip(
+    clipId: number,
+    teamId: number,
+    data: {
+      youtubeStatus?: UploadStatus | null;
+      youtubeVideoId?: string | null;
+      youtubeUrl?: string | null;
+      youtubeUploadedAt?: Date | null;
+      youtubeErrorMessage?: string | null;
+      instagramStatus?: UploadStatus | null;
+      instagramMediaId?: string | null;
+      instagramUrl?: string | null;
+      instagramUploadedAt?: Date | null;
+      instagramErrorMessage?: string | null;
+    }
+  ): Promise<ShortsClip> {
+    const existing = await prisma.shortsClip.findFirst({
+      where: { id: clipId, teamId },
+    });
+    if (!existing) {
+      throw new Error(`Shorts clip with ID ${clipId} not found in this team`);
+    }
+
+    return await prisma.shortsClip.update({
+      where: { id: clipId },
+      data,
+    });
   }
 
   /**
