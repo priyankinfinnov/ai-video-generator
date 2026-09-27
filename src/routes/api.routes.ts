@@ -217,6 +217,14 @@ router.get("/auth/instagram/authorize", requireTeamAccess, (req, res, next) => {
   socialAuthController.getInstagramAuthUrl(req, res).catch(next);
 });
 
+router.get("/auth/youtube/url", requireTeamAccess, (req, res, next) => {
+  socialAuthController.getYouTubeAuthUrl(req, res).catch(next);
+});
+
+router.get("/auth/instagram/url", requireTeamAccess, (req, res, next) => {
+  socialAuthController.getInstagramAuthUrl(req, res).catch(next);
+});
+
 router.get("/personas/:personaId/social-accounts", requireTeamAccess, (req, res, next) => {
   socialAuthController.listPersonaSocialAccounts(req, res).catch(next);
 });

@@ -791,6 +791,74 @@ export const swaggerSpec = {
         },
       },
     },
+"/api/auth/youtube/url": {
+      get: {
+        summary: "Initiate YouTube OAuth (Get Authorization URL)",
+        tags: ["Social Accounts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "personaId", in: "query", required: true, schema: { type: "integer" }, description: "Persona ID" },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+        ],
+        responses: {
+          200: {
+            description: "Consent URL generated successfully",
+            content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" } } } } },
+          },
+          400: { description: "Invalid personaId or missing teamId" },
+        },
+      },
+    },
+    "/api/auth/instagram/url": {
+      get: {
+        summary: "Initiate Instagram OAuth (Get Authorization URL)",
+        tags: ["Social Accounts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "personaId", in: "query", required: true, schema: { type: "integer" }, description: "Persona ID" },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+        ],
+        responses: {
+          200: {
+            description: "Consent URL generated successfully",
+            content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" } } } } },
+          },
+          400: { description: "Invalid personaId or missing teamId" },
+        },
+      },
+    },
+    "/api/personas/{personaId}/social-accounts": {
+      get: {
+        summary: "List Connected Social Accounts for Persona",
+        tags: ["Social Accounts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "personaId", in: "path", required: true, schema: { type: "integer" } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+        ],
+        responses: {
+          200: {
+            description: "List of connected social accounts",
+            content: { "application/json": { schema: { type: "object", properties: { data: { type: "array", items: { type: "object" } } } } } },
+          },
+        },
+      },
+    },
+    "/api/personas/{personaId}/social-accounts/{platform}": {
+      delete: {
+        summary: "Disconnect Social Account Platform for Persona",
+        tags: ["Social Accounts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "personaId", in: "path", required: true, schema: { type: "integer" } },
+          { name: "platform", in: "path", required: true, schema: { type: "string", enum: ["YOUTUBE", "INSTAGRAM"] } },
+          { $ref: "#/components/parameters/TeamIdQuery" },
+        ],
+        responses: {
+          200: { description: "Account disconnected successfully" },
+        },
+      },
+    },
     "/api/automations/{id}/trigger": {
       post: {
         summary: "Trigger Manual Automation Execution",

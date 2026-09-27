@@ -140,9 +140,9 @@ export class SocialAuthService {
     });
 
     const channelItem = channelRes.data.items?.[0];
-    const accountId = channelItem?.id || `UC_${Date.now()}`;
-    const accountName = channelItem?.snippet?.title || `${persona.name} YouTube Channel`;
-    const accountPicture = channelItem?.snippet?.thumbnails?.default?.url || null;
+    const accountId = String(channelItem?.id || `UC_${Date.now()}`);
+    const accountName = String(channelItem?.snippet?.title || `${persona.name} YouTube Channel`);
+    const accountPicture = channelItem?.snippet?.thumbnails?.default?.url ? String(channelItem.snippet.thumbnails.default.url) : null;
 
     await prisma.personaSocialAccount.upsert({
       where: {
@@ -237,6 +237,7 @@ export class SocialAuthService {
 
   /**
    * Generates Meta OAuth authorization URL for Instagram Reels publishing.
+   * Supports both Facebook Login for Business (default) and Direct Instagram Login.
    */
   generateInstagramAuthUrl(personaId: number, teamId: number, userId: number): string {
     const state = this.encodeState({ personaId, teamId, userId, nonce: Date.now().toString() });
@@ -245,9 +246,16 @@ export class SocialAuthService {
       return `${config.FRONTEND_URL}/personas/${personaId}?tab=automations&mockConnected=instagram&state=${state}`;
     }
 
-    const scopes = ["instagram_business_basic", "instagram_business_content_publish"].join(",");
     const redirectUri = encodeURIComponent(config.INSTAGRAM_REDIRECT_URI);
 
+    if (config.INSTAGRAM_AUTH_TYPE === "instagram") {
+      // Direct Instagram Login for Business
+      const scopes = ["instagram_business_basic", "instagram_business_content_publish"].join(",");
+      return `https://api.instagram.com/oauth/authorize?client_id=${config.INSTAGRAM_CLIENT_ID}&redirect_uri=${redirectUri}&scope=${scopes}&response_type=code&state=${state}`;
+    }
+
+    // Default: Facebook Login for Business (Instagram Graph API)
+    const scopes = ["instagram_basic", "instagram_content_publish", "pages_show_list"].join(",");
     return `https://www.facebook.com/v20.0/dialog/oauth?client_id=${config.INSTAGRAM_CLIENT_ID}&redirect_uri=${redirectUri}&scope=${scopes}&response_type=code&state=${state}`;
   }
 
@@ -291,49 +299,128 @@ export class SocialAuthService {
       return { personaId, username: `@${mockUsername}` };
     }
 
-    // 1. Exchange authorization code for short-lived token
-    const tokenUrl = "https://graph.facebook.com/v20.0/oauth/access_token";
-    const shortTokenRes = await fetch(tokenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: config.INSTAGRAM_CLIENT_ID,
-        client_secret: config.INSTAGRAM_CLIENT_SECRET,
-        grant_type: "authorization_code",
-        redirect_uri: config.INSTAGRAM_REDIRECT_URI,
-        code,
-      }),
-    });
+    let accessToken: string;
+    let expiresIn: number;
+    let accountId = `IG_${Date.now()}`;
+    let accountName = `@${persona.name.toLowerCase()}`;
+    let accountPicture: string | null = null;
 
-    const shortTokenData = (await shortTokenRes.json()) as { access_token?: string; error?: { message: string } };
-    if (!shortTokenRes.ok || !shortTokenData.access_token) {
-      throw new Error(shortTokenData.error?.message || "Failed to exchange Instagram authorization code");
+    if (config.INSTAGRAM_AUTH_TYPE === "instagram") {
+      // 1. Direct Instagram token exchange
+      const tokenUrl = "https://api.instagram.com/oauth/access_token";
+      const shortTokenRes = await fetch(tokenUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: config.INSTAGRAM_CLIENT_ID,
+          client_secret: config.INSTAGRAM_CLIENT_SECRET,
+          grant_type: "authorization_code",
+          redirect_uri: config.INSTAGRAM_REDIRECT_URI,
+          code,
+        }),
+      });
+
+      const shortTokenData = (await shortTokenRes.json()) as { access_token?: string; user_id?: string | number; error_message?: string; error?: { message: string } };
+      if (!shortTokenRes.ok || !shortTokenData.access_token) {
+        throw new Error(shortTokenData.error_message || shortTokenData.error?.message || "Failed to exchange Instagram authorization code");
+      }
+
+      // 2. Exchange for 60-day long-lived token
+      const longTokenUrl = `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${config.INSTAGRAM_CLIENT_SECRET}&access_token=${shortTokenData.access_token}`;
+      const longTokenRes = await fetch(longTokenUrl);
+      const longTokenData = (await longTokenRes.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
+
+      accessToken = longTokenData.access_token || shortTokenData.access_token;
+      expiresIn = longTokenData.expires_in || 60 * 24 * 3600;
+
+      // 3. Query Instagram User profile
+      const profileUrl = `https://graph.instagram.com/v20.0/me?fields=user_id,username,name,profile_picture_url&access_token=${accessToken}`;
+      const profileRes = await fetch(profileUrl);
+      const profileData = (await profileRes.json()) as { user_id?: string | number; id?: string | number; username?: string; name?: string; profile_picture_url?: string };
+
+      const rawId = profileData.user_id ?? profileData.id ?? shortTokenData.user_id ?? `IG_${Date.now()}`;
+      accountId = String(rawId);
+      accountName = profileData.username ? `@${profileData.username}` : (profileData.name ? `@${profileData.name}` : `@${persona.name.toLowerCase()}`);
+      accountPicture = profileData.profile_picture_url ? String(profileData.profile_picture_url) : null;
+    } else {
+      // 1. Exchange authorization code for short-lived token via Facebook Graph API
+      const tokenUrl = "https://graph.facebook.com/v20.0/oauth/access_token";
+      const shortTokenRes = await fetch(tokenUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: config.INSTAGRAM_CLIENT_ID,
+          client_secret: config.INSTAGRAM_CLIENT_SECRET,
+          grant_type: "authorization_code",
+          redirect_uri: config.INSTAGRAM_REDIRECT_URI,
+          code,
+        }),
+      });
+
+      const shortTokenData = (await shortTokenRes.json()) as { access_token?: string; error?: { message: string } };
+      if (!shortTokenRes.ok || !shortTokenData.access_token) {
+        throw new Error(shortTokenData.error?.message || "Failed to exchange Instagram authorization code");
+      }
+
+      // 2. Exchange short-lived token for 60-day long-lived token
+      const longTokenUrl = `https://graph.facebook.com/v20.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${config.INSTAGRAM_CLIENT_ID}&client_secret=${config.INSTAGRAM_CLIENT_SECRET}&fb_exchange_token=${shortTokenData.access_token}`;
+      const longTokenRes = await fetch(longTokenUrl);
+      const longTokenData = (await longTokenRes.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
+
+      accessToken = longTokenData.access_token || shortTokenData.access_token;
+      expiresIn = longTokenData.expires_in || 60 * 24 * 3600;
+
+      // 3. Query Instagram Business Account ID from connected Facebook Pages
+      const accountsUrl = `https://graph.facebook.com/v20.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}&access_token=${accessToken}`;
+      const accountsRes = await fetch(accountsUrl);
+      const accountsData = (await accountsRes.json()) as {
+        data?: Array<{
+          id: string | number;
+          name: string;
+          access_token?: string;
+          instagram_business_account?: {
+            id: string | number;
+            username?: string;
+            name?: string;
+            profile_picture_url?: string;
+          };
+        }>;
+      };
+
+      const pageWithIg = accountsData.data?.find((p) => p.instagram_business_account?.id);
+      if (pageWithIg && pageWithIg.instagram_business_account) {
+        const ig = pageWithIg.instagram_business_account;
+        accountId = String(ig.id);
+        accountName = ig.username ? `@${ig.username}` : (ig.name ? `@${ig.name}` : `@${pageWithIg.name}`);
+        accountPicture = ig.profile_picture_url ? String(ig.profile_picture_url) : null;
+        if (pageWithIg.access_token) {
+          accessToken = pageWithIg.access_token;
+        }
+      } else {
+        // Fallback: Query /me directly
+        const profileUrl = `https://graph.facebook.com/v20.0/me?fields=id,name&access_token=${accessToken}`;
+        const profileRes = await fetch(profileUrl);
+        const profileData = (await profileRes.json()) as { id?: string | number; name?: string };
+        if (profileData.id) {
+          accountId = String(profileData.id);
+          accountName = profileData.name ? `@${profileData.name}` : accountName;
+        }
+      }
     }
 
-    // 2. Exchange short-lived token for 60-day long-lived token
-    const longTokenUrl = `https://graph.facebook.com/v20.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${config.INSTAGRAM_CLIENT_ID}&client_secret=${config.INSTAGRAM_CLIENT_SECRET}&fb_exchange_token=${shortTokenData.access_token}`;
-    const longTokenRes = await fetch(longTokenUrl);
-    const longTokenData = (await longTokenRes.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
-
-    const accessToken = longTokenData.access_token || shortTokenData.access_token;
-    const expiresIn = longTokenData.expires_in || 60 * 24 * 3600;
-
-    // 3. Query Instagram Business Account ID & Username
-    const profileUrl = `https://graph.facebook.com/v20.0/me?fields=id,name&access_token=${accessToken}`;
-    const profileRes = await fetch(profileUrl);
-    const profileData = (await profileRes.json()) as { id?: string; name?: string };
-
-    const accountId = profileData.id || `IG_${Date.now()}`;
-    const accountName = profileData.name ? `@${profileData.name}` : `@${persona.name.toLowerCase()}`;
+    const finalAccountId = String(accountId);
+    const finalAccountName = String(accountName);
+    const finalAccessToken = String(accessToken);
 
     await prisma.personaSocialAccount.upsert({
       where: {
         personaId_platform: { personaId, platform: SocialPlatform.INSTAGRAM },
       },
       update: {
-        accountId,
-        accountName,
-        accessToken,
+        accountId: finalAccountId,
+        accountName: finalAccountName,
+        accountPicture: accountPicture ? String(accountPicture) : null,
+        accessToken: finalAccessToken,
         tokenExpiresAt: new Date(Date.now() + expiresIn * 1000),
         updatedAt: new Date(),
       },
@@ -341,14 +428,15 @@ export class SocialAuthService {
         teamId,
         personaId,
         platform: SocialPlatform.INSTAGRAM,
-        accountId,
-        accountName,
-        accessToken,
+        accountId: finalAccountId,
+        accountName: finalAccountName,
+        accountPicture: accountPicture ? String(accountPicture) : null,
+        accessToken: finalAccessToken,
         tokenExpiresAt: new Date(Date.now() + expiresIn * 1000),
       },
     });
 
-    return { personaId, username: accountName };
+    return { personaId, username: finalAccountName };
   }
 
   /**

@@ -55,6 +55,7 @@ export interface Config {
   INSTAGRAM_CLIENT_ID: string;
   INSTAGRAM_CLIENT_SECRET: string;
   INSTAGRAM_REDIRECT_URI: string;
+  INSTAGRAM_AUTH_TYPE: "facebook" | "instagram";
   FRONTEND_URL: string;
   ENABLE_AUTOMATION_WORKER: boolean;
   AUTOMATION_POLL_INTERVAL_MS: number;
@@ -137,6 +138,7 @@ export const config: Config = {
   INSTAGRAM_CLIENT_ID: getEnvFallback("INSTAGRAM_CLIENT_ID", ""),
   INSTAGRAM_CLIENT_SECRET: getEnvFallback("INSTAGRAM_CLIENT_SECRET", ""),
   INSTAGRAM_REDIRECT_URI: getEnvFallback("INSTAGRAM_REDIRECT_URI", "http://localhost:6001/api/auth/instagram/callback"),
+  INSTAGRAM_AUTH_TYPE: (getEnvFallback("INSTAGRAM_AUTH_TYPE", "facebook") as "facebook" | "instagram"),
   FRONTEND_URL: getEnvFallback("FRONTEND_URL", "http://localhost:6003"),
   ENABLE_AUTOMATION_WORKER: getEnvBoolean("ENABLE_AUTOMATION_WORKER", true),
   AUTOMATION_POLL_INTERVAL_MS: parseInt(getEnvFallback("AUTOMATION_POLL_INTERVAL_MS", "300000"), 10), // 5 minutes
