@@ -46,24 +46,27 @@ export class YouTubeUploadService {
       uploadType?: UploadType;
       customTags?: string[];
       titlePrefix?: string;
+      customTitle?: string;
     } = {}
   ): Promise<YouTubeUploadResult> {
     const videoFilePath = this.resolveMasterVideoFile(project);
     const persona = await prisma.persona.findUnique({ where: { id: project.personaId } });
 
-    // Derive a clean, curiosity-inducing title incorporating the Project ID
-    let title = `Project ${project.id}`;
-    if (project.generatedScript) {
-      const firstLine = project.generatedScript.split("\n")[0].replace(/^#+\s*/, "").trim();
-      if (firstLine.length > 5) {
-        title = `Project ${project.id}: ${firstLine.slice(0, 85)}`;
+    // Derive title (custom title override or curiosity-inducing generated title)
+    let title = options.customTitle ? options.customTitle.slice(0, 100) : `Project ${project.id}`;
+    if (!options.customTitle) {
+      if (project.generatedScript) {
+        const firstLine = project.generatedScript.split("\n")[0].replace(/^#+\s*/, "").trim();
+        if (firstLine.length > 5) {
+          title = `Project ${project.id}: ${firstLine.slice(0, 85)}`;
+        }
+      } else if (project.rawInputText) {
+        title = `Project ${project.id}: ${project.rawInputText.slice(0, 85)}`;
       }
-    } else if (project.rawInputText) {
-      title = `Project ${project.id}: ${project.rawInputText.slice(0, 85)}`;
-    }
 
-    if (options.titlePrefix) {
-      title = `${options.titlePrefix} - ${title}`.slice(0, 100);
+      if (options.titlePrefix) {
+        title = `${options.titlePrefix} - ${title}`.slice(0, 100);
+      }
     }
 
     // Build description including timestamps/chapters if available
@@ -204,6 +207,7 @@ export class YouTubeUploadService {
     options: {
       uploadType?: UploadType;
       customTags?: string[];
+      customTitle?: string;
     } = {}
   ): Promise<YouTubeUploadResult> {
     const videoFilePath = clip.videoPath || clip.rawVideoPath;
@@ -211,7 +215,7 @@ export class YouTubeUploadService {
       throw new Error(`Shorts clip #${clip.id} video file not found at ${videoFilePath}`);
     }
 
-    const title = `${clip.title} #Shorts`.slice(0, 100);
+    const title = (options.customTitle || `${clip.title} #Shorts`).slice(0, 100);
     const description = `${clip.shortsTranscript}\n\n#Shorts #Viral #AI`;
     const tags = Array.from(new Set(["Shorts", "YouTubeShorts", ...(options.customTags || [])]));
     const privacyStatus = options.uploadType === UploadType.DRAFT ? "private" : "public";

@@ -15,7 +15,7 @@ export class InstagramPublishService {
   async publishReel(
     clip: ShortsClip,
     personaId: number,
-    options: { captionSuffix?: string } = {}
+    options: { captionSuffix?: string; customCaption?: string } = {}
   ): Promise<InstagramPublishResult> {
     const videoFilePath = clip.videoPath || clip.rawVideoPath;
     if (!videoFilePath || !fs.existsSync(videoFilePath)) {
@@ -36,9 +36,11 @@ export class InstagramPublishService {
       data: { instagramStatus: UploadStatus.UPLOADING },
     });
 
-    const caption = `${clip.title}\n\n${clip.shortsTranscript}${
-      options.captionSuffix ? `\n\n${options.captionSuffix}` : "\n\n#Reels #Shorts #Viral"
-    }`.slice(0, 2200);
+    const caption = options.customCaption
+      ? options.customCaption.slice(0, 2200)
+      : `${clip.title}\n\n${clip.shortsTranscript}${
+          options.captionSuffix ? `\n\n${options.captionSuffix}` : "\n\n#Reels #Shorts #Viral"
+        }`.slice(0, 2200);
 
     try {
       // Dev / Mock simulation mode

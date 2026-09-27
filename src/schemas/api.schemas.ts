@@ -182,3 +182,22 @@ export const patchShortsClipSchema = z.object({
   instagramUrl: z.string().trim().optional().nullable(),
 });
 
+// Direct Upload Schemas
+export const uploadProjectSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer").optional(),
+  platform: z.nativeEnum(SocialPlatform).optional().default(SocialPlatform.YOUTUBE),
+  uploadType: z.nativeEnum(UploadType).optional().default(UploadType.DRAFT),
+  customTitle: z.string().trim().max(100, "customTitle must be at most 100 characters").optional(),
+  customTags: z.array(z.string().trim()).optional(),
+  titlePrefix: z.string().trim().max(50, "titlePrefix must be at most 50 characters").optional(),
+});
+
+export const uploadShortsClipSchema = z.object({
+  teamId: z.number().int().positive("teamId must be a positive integer").optional(),
+  platform: z.nativeEnum(SocialPlatform),
+  uploadType: z.nativeEnum(UploadType).optional().default(UploadType.ACTUAL_POST),
+  customTitle: z.string().trim().max(100, "customTitle must be at most 100 characters").optional(),
+  customCaption: z.string().trim().max(2200, "customCaption must be at most 2200 characters").optional(),
+  customTags: z.array(z.string().trim()).optional(),
+});
+

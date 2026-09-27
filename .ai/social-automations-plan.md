@@ -204,3 +204,17 @@ AUTOMATION_POLL_INTERVAL_MS="300000"
 1. All new fields on `VideoProject` and `ShortsClip` are optional (`?`) with `@default(NOT_UPLOADED)`.
 2. New models `PersonaSocialAccount` and `Automation` are purely additive.
 3. Executing `npx prisma validate && npx prisma db push` modifies schema strictly additively without resetting tables or dropping any data.
+
+---
+
+## 6. Direct On-Demand Upload Endpoints (Bypassing Automation & Cron)
+
+In addition to scheduled worker automations and one-click automation rules (`POST /api/automations/:id/trigger`), direct on-demand upload endpoints allow triggering uploads for specific completed projects or clips immediately:
+
+1. **Long-Form Video Direct Upload (`POST /api/projects/:id/upload`)**:
+   - Directly uploads a completed 1440p project master to YouTube as a Studio Draft (`DRAFT`) or live post (`ACTUAL_POST`).
+   - Accepts optional overrides: `uploadType`, `customTitle`, `titlePrefix`, and `customTags`.
+2. **Shorts Clip Direct Upload (`POST /api/shorts-clips/:id/upload`)**:
+   - Directly uploads an individual completed vertical 9:16 short clip to YouTube Shorts (`YOUTUBE`) or Instagram Reels (`INSTAGRAM`).
+   - Accepts optional overrides: `uploadType`, `customTitle`, `customCaption`, and `customTags`.
+

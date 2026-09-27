@@ -739,5 +739,81 @@ describe("ProjectController", () => {
       );
     });
   });
+
+  describe("uploadProject", () => {
+    it("should return 200 with upload result on success", async () => {
+      mockRequest.params = { id: "10" };
+      mockRequest.body = {
+        platform: "YOUTUBE",
+        uploadType: "DRAFT",
+        customTitle: "My Project Video",
+      };
+
+      const mockResult = {
+        videoId: "yt_123",
+        youtubeUrl: "https://youtu.be/yt_123",
+        youtubeStudioUrl: "https://studio.youtube.com/video/yt_123/edit",
+        privacyStatus: "private",
+      };
+
+      (pipelineService.uploadProject as jest.Mock).mockResolvedValue(mockResult);
+
+      await projectController.uploadProject(mockRequest as Request, mockResponse as Response);
+
+      expect(pipelineService.uploadProject).toHaveBeenCalledWith(10, 1, mockRequest.body);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({
+        message: "Project uploaded successfully",
+        result: mockResult,
+      });
+    });
+
+    it("should return 400 for invalid project ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await projectController.uploadProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid project ID: must be a positive integer" })
+      );
+    });
+
+    it("should return 404 if project is not found", async () => {
+      mockRequest.params = { id: "99" };
+      (pipelineService.uploadProject as jest.Mock).mockRejectedValue(new Error("Video project #99 not found in this team"));
+
+      await projectController.uploadProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Video project #99 not found in this team" })
+      );
+    });
+
+    it("should return 400 if project is not COMPLETED", async () => {
+      mockRequest.params = { id: "10" };
+      (pipelineService.uploadProject as jest.Mock).mockRejectedValue(new Error("Project #10 is currently in 'PENDING' status. Only COMPLETED projects can be uploaded."));
+
+      await projectController.uploadProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request" })
+      );
+    });
+
+    it("should return 409 if project is currently being uploaded", async () => {
+      mockRequest.params = { id: "10" };
+      (pipelineService.uploadProject as jest.Mock).mockRejectedValue(new Error("Project #10 is currently being uploaded."));
+
+      await projectController.uploadProject(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(409);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Conflict" })
+      );
+    });
+  });
 });
 

@@ -3,11 +3,12 @@ import path from "path";
 import { config } from "../config/env";
 import { prisma } from "../config/db";
 import { llmClient } from "./ai/llm.client";
-import { VideoProject, VideoProjectStatus, VideoPart, VideoPartAsset, ScriptIterationLog, PartAssetStatus, AssetType, ProjectType, ProjectLanguage, UploadStatus, Prisma } from "@prisma/client";
+import { VideoProject, VideoProjectStatus, VideoPart, VideoPartAsset, ScriptIterationLog, PartAssetStatus, AssetType, ProjectType, ProjectLanguage, UploadStatus, SocialPlatform, UploadType, Prisma } from "@prisma/client";
 import { formatWordTimestamps } from "../utils/whisperTranscriber";
 import { countWords } from "../utils/wordCount";
 import { sanitizeTtsText } from "../utils/ttsSanitizer";
 import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
+import { youtubeUploadService, YouTubeUploadResult } from "./youtubeUpload.service";
 
 export class PipelineService {
   constructor() {
@@ -1125,6 +1126,63 @@ export class PipelineService {
 
     return await prisma.scriptIterationLog.findUnique({
       where: { id },
+    });
+  }
+
+  /**
+   * Directly uploads a completed video project to YouTube on-demand.
+   */
+  async uploadProject(
+    projectId: number,
+    teamId: number,
+    input: {
+      platform?: SocialPlatform;
+      uploadType?: UploadType;
+      customTitle?: string;
+      customTags?: string[];
+      titlePrefix?: string;
+    } = {}
+  ): Promise<YouTubeUploadResult> {
+    const project = await prisma.videoProject.findFirst({
+      where: { id: projectId, teamId },
+      include: { persona: true },
+    });
+
+    if (!project) {
+      throw new Error(`Video project #${projectId} not found in this team`);
+    }
+
+    if (project.status !== VideoProjectStatus.COMPLETED) {
+      throw new Error(`Project #${projectId} is currently in '${project.status}' status. Only COMPLETED projects can be uploaded.`);
+    }
+
+    const platform = input.platform ?? SocialPlatform.YOUTUBE;
+    if (platform !== SocialPlatform.YOUTUBE) {
+      throw new Error(`Platform ${platform} is not supported for long-form video projects. Long-form video currently supports YOUTUBE.`);
+    }
+
+    if (project.youtubeStatus === UploadStatus.UPLOADING) {
+      throw new Error(`Project #${projectId} is currently being uploaded.`);
+    }
+
+    const account = await prisma.personaSocialAccount.findUnique({
+      where: {
+        personaId_platform: {
+          personaId: project.personaId,
+          platform: SocialPlatform.YOUTUBE,
+        },
+      },
+    });
+
+    if (!account) {
+      throw new Error(`No connected YouTube account found for Persona #${project.personaId}. Please connect a YouTube account in Social Integrations.`);
+    }
+
+    return await youtubeUploadService.uploadProjectDraft(project, {
+      uploadType: input.uploadType ?? UploadType.DRAFT,
+      customTitle: input.customTitle,
+      customTags: input.customTags,
+      titlePrefix: input.titlePrefix,
     });
   }
 }

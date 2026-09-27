@@ -323,4 +323,106 @@ describe("ShortsController", () => {
       });
     });
   });
+
+  describe("uploadShortsClip", () => {
+    it("should return 200 with upload result on successful YouTube upload", async () => {
+      mockRequest.params = { id: "5" };
+      mockRequest.body = {
+        platform: "YOUTUBE",
+        uploadType: "ACTUAL_POST",
+        customTitle: "Epic Short",
+      };
+
+      const mockResult = {
+        platform: "YOUTUBE",
+        videoId: "yt_short_123",
+        youtubeUrl: "https://youtube.com/shorts/yt_short_123",
+        youtubeStudioUrl: "https://studio.youtube.com/video/yt_short_123/edit",
+        privacyStatus: "public",
+      };
+
+      (shortsService.uploadShortsClip as jest.Mock).mockResolvedValue(mockResult);
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.uploadShortsClip).toHaveBeenCalledWith(5, 1, mockRequest.body);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({
+        message: "Shorts clip uploaded to YOUTUBE successfully",
+        result: mockResult,
+      });
+    });
+
+    it("should return 200 with upload result on successful Instagram upload", async () => {
+      mockRequest.params = { id: "5" };
+      mockRequest.body = {
+        platform: "INSTAGRAM",
+        customCaption: "Epic Reel #Viral",
+      };
+
+      const mockResult = {
+        platform: "INSTAGRAM",
+        mediaId: "ig_reel_123",
+        instagramUrl: "https://www.instagram.com/reel/C_123/",
+      };
+
+      (shortsService.uploadShortsClip as jest.Mock).mockResolvedValue(mockResult);
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(shortsService.uploadShortsClip).toHaveBeenCalledWith(5, 1, mockRequest.body);
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith({
+        message: "Shorts clip uploaded to INSTAGRAM successfully",
+        result: mockResult,
+      });
+    });
+
+    it("should return 400 for invalid shorts clip ID", async () => {
+      mockRequest.params = { id: "invalid" };
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request", message: "Invalid shorts clip ID: must be a positive integer" })
+      );
+    });
+
+    it("should return 404 if shorts clip is not found", async () => {
+      mockRequest.params = { id: "99" };
+      (shortsService.uploadShortsClip as jest.Mock).mockRejectedValue(new Error("Shorts clip #99 not found in this team"));
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(404);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Not Found", message: "Shorts clip #99 not found in this team" })
+      );
+    });
+
+    it("should return 400 if shorts clip is not COMPLETED", async () => {
+      mockRequest.params = { id: "5" };
+      (shortsService.uploadShortsClip as jest.Mock).mockRejectedValue(new Error("Shorts clip #5 is currently in 'PENDING' status. Only COMPLETED clips can be uploaded."));
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(400);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Bad Request" })
+      );
+    });
+
+    it("should return 409 if shorts clip is currently being uploaded", async () => {
+      mockRequest.params = { id: "5" };
+      (shortsService.uploadShortsClip as jest.Mock).mockRejectedValue(new Error("Shorts clip #5 is currently being uploaded to YouTube."));
+
+      await shortsController.uploadShortsClip(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(409);
+      expect(responseJson).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "Conflict" })
+      );
+    });
+  });
 });

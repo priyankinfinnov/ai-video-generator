@@ -9,8 +9,10 @@ import { gpuCoordinator } from "../cron/gpuCoordinator";
 import { extractWordTimestamps, AudioTranscriptionResult, WordTimestamp } from "../utils/whisperTranscriber";
 import { getExactAudioDurationInSeconds } from "../utils/audioDuration";
 import { burnVerticalShortSubtitles } from "../utils/subtitleBurner";
-import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus, UploadStatus, Prisma } from "@prisma/client";
+import { ShortsProject, ShortsClip, ShortsProjectStatus, ShortsClipStatus, UploadStatus, SocialPlatform, UploadType, Prisma } from "@prisma/client";
 import { formatPaginatedResponse, PaginationParams, PaginatedResponse } from "../utils/pagination";
+import { youtubeUploadService, YouTubeUploadResult } from "./youtubeUpload.service";
+import { instagramPublishService, InstagramPublishResult } from "./instagramPublish.service";
 
 const execFileAsync = util.promisify(execFile);
 
@@ -43,6 +45,18 @@ export interface FramingShotDecision {
   bottomCropY?: number | null;
   reason?: string;
 }
+
+export interface UploadShortsClipInput {
+  platform: SocialPlatform;
+  uploadType?: UploadType;
+  customTitle?: string;
+  customCaption?: string;
+  customTags?: string[];
+}
+
+export type DirectShortsUploadResult =
+  | ({ platform: "YOUTUBE" } & YouTubeUploadResult)
+  | ({ platform: "INSTAGRAM" } & InstagramPublishResult);
 
 export class ShortsService {
   /**
@@ -1743,6 +1757,100 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
           totalRenderSec,
         },
       });
+    }
+  }
+
+  /**
+   * Directly uploads a completed ShortsClip to YouTube or Instagram on-demand.
+   */
+  async uploadShortsClip(
+    clipId: number,
+    teamId: number,
+    input: UploadShortsClipInput
+  ): Promise<DirectShortsUploadResult> {
+    const clip = await prisma.shortsClip.findFirst({
+      where: { id: clipId, teamId },
+      include: {
+        shortsProject: {
+          include: {
+            videoProject: {
+              include: { persona: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!clip) {
+      throw new Error(`Shorts clip #${clipId} not found in this team`);
+    }
+
+    if (clip.status !== ShortsClipStatus.COMPLETED) {
+      throw new Error(`Shorts clip #${clipId} is currently in '${clip.status}' status. Only COMPLETED clips can be uploaded.`);
+    }
+
+    const personaId = clip.shortsProject.videoProject.personaId;
+
+    if (input.platform === SocialPlatform.YOUTUBE) {
+      if (clip.youtubeStatus === UploadStatus.UPLOADING) {
+        throw new Error(`Shorts clip #${clipId} is currently being uploaded to YouTube.`);
+      }
+
+      const account = await prisma.personaSocialAccount.findUnique({
+        where: {
+          personaId_platform: {
+            personaId,
+            platform: SocialPlatform.YOUTUBE,
+          },
+        },
+      });
+
+      if (!account) {
+        throw new Error(`No connected YouTube account found for Persona #${personaId}. Please connect a YouTube account in Social Integrations.`);
+      }
+
+      const result = await youtubeUploadService.uploadShortsClip(clip, personaId, {
+        uploadType: input.uploadType ?? UploadType.ACTUAL_POST,
+        customTitle: input.customTitle,
+        customTags: input.customTags,
+      });
+
+      return {
+        platform: "YOUTUBE",
+        videoId: result.videoId,
+        youtubeUrl: result.youtubeUrl,
+        youtubeStudioUrl: result.youtubeStudioUrl,
+        privacyStatus: result.privacyStatus,
+      };
+    } else if (input.platform === SocialPlatform.INSTAGRAM) {
+      if (clip.instagramStatus === UploadStatus.UPLOADING) {
+        throw new Error(`Shorts clip #${clipId} is currently being published to Instagram.`);
+      }
+
+      const account = await prisma.personaSocialAccount.findUnique({
+        where: {
+          personaId_platform: {
+            personaId,
+            platform: SocialPlatform.INSTAGRAM,
+          },
+        },
+      });
+
+      if (!account) {
+        throw new Error(`No connected Instagram account found for Persona #${personaId}. Please connect an Instagram account in Social Integrations.`);
+      }
+
+      const result = await instagramPublishService.publishReel(clip, personaId, {
+        customCaption: input.customCaption,
+      });
+
+      return {
+        platform: "INSTAGRAM",
+        mediaId: result.mediaId,
+        instagramUrl: result.instagramUrl,
+      };
+    } else {
+      throw new Error(`Unsupported platform: ${input.platform}. Only YOUTUBE and INSTAGRAM are supported.`);
     }
   }
 }

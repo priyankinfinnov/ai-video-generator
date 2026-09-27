@@ -28,6 +28,8 @@ import {
   createAutomationSchema,
   updateAutomationSchema,
   patchShortsClipSchema,
+  uploadProjectSchema,
+  uploadShortsClipSchema,
 } from "../schemas/api.schemas";
 
 const router = Router();
@@ -132,6 +134,10 @@ router.delete("/projects/:id", requireTeamAccess, (req, res, next) => {
   projectController.deleteProject(req, res).catch(next);
 });
 
+router.post("/projects/:id/upload", requireTeamAccess, validateBody(uploadProjectSchema), (req, res, next) => {
+  projectController.uploadProject(req, res).catch(next);
+});
+
 // Video Parts Routes (Scoped to Team)
 router.get("/video-parts", requireTeamAccess, (req, res, next) => {
   projectController.listVideoParts(req, res).catch(next);
@@ -206,6 +212,10 @@ router.get("/projects/:projectId/shorts-clips", requireTeamAccess, (req, res, ne
 
 router.patch("/shorts-clips/:id", requireTeamAccess, validateBody(patchShortsClipSchema), (req, res, next) => {
   shortsController.updateShortsClip(req, res).catch(next);
+});
+
+router.post("/shorts-clips/:id/upload", requireTeamAccess, validateBody(uploadShortsClipSchema), (req, res, next) => {
+  shortsController.uploadShortsClip(req, res).catch(next);
 });
 
 // Social Media OAuth Routes (Scoped to Team)

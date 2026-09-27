@@ -496,6 +496,40 @@ export const swaggerSpec = {
         },
       },
     },
+    "/api/projects/{id}/upload": {
+      post: {
+        summary: "Directly Upload Video Project to YouTube",
+        tags: ["Projects"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  teamId: { type: "integer" },
+                  platform: { type: "string", enum: ["YOUTUBE"], default: "YOUTUBE" },
+                  uploadType: { type: "string", enum: ["DRAFT", "ACTUAL_POST"], default: "DRAFT" },
+                  customTitle: { type: "string", example: "Custom Video Title" },
+                  customTags: { type: "array", items: { type: "string" }, example: ["ai", "video"] },
+                  titlePrefix: { type: "string", example: "Exclusive" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Project uploaded successfully" },
+          400: { description: "Bad Request (e.g. project not COMPLETED or no connected YouTube account)" },
+          404: { description: "Project not found" },
+          409: { description: "Project is currently being uploaded" },
+        },
+      },
+    },
     "/api/shorts-projects": {
       post: {
         summary: "Create Shorts Project from Video Project",
@@ -699,6 +733,41 @@ export const swaggerSpec = {
         responses: {
           200: { description: "Shorts clip details" },
           404: { description: "Shorts clip not found" },
+        },
+      },
+    },
+    "/api/shorts-clips/{id}/upload": {
+      post: {
+        summary: "Directly Upload Shorts Clip to YouTube or Instagram",
+        tags: ["Shorts"],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["platform"],
+                properties: {
+                  teamId: { type: "integer" },
+                  platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM"] },
+                  uploadType: { type: "string", enum: ["DRAFT", "ACTUAL_POST"], default: "ACTUAL_POST" },
+                  customTitle: { type: "string", example: "Viral Hook #Shorts" },
+                  customCaption: { type: "string", example: "Check this out! #Viral #Reels" },
+                  customTags: { type: "array", items: { type: "string" }, example: ["shorts", "viral"] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Shorts clip uploaded successfully" },
+          400: { description: "Bad Request (e.g. clip not COMPLETED or no connected social account)" },
+          404: { description: "Shorts clip not found" },
+          409: { description: "Clip is currently being uploaded" },
         },
       },
     },

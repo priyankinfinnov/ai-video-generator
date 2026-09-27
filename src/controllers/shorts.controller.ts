@@ -295,6 +295,50 @@ export class ShortsController {
       });
     }
   }
+
+  async uploadShortsClip(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid shorts clip ID: must be a positive integer", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const result = await shortsService.uploadShortsClip(id, teamId, req.body);
+      res.status(200).json({
+        message: `Shorts clip uploaded to ${result.platform} successfully`,
+        result,
+      });
+    } catch (error) {
+      console.error("[ShortsController.uploadShortsClip error]:", error);
+      const errMsg = error instanceof Error ? error.message : "Failed to upload shorts clip";
+      if (errMsg.includes("not found")) {
+        sendApiError(res, 404, errMsg, { error: "Not Found" });
+        return;
+      }
+      if (errMsg.includes("currently being uploaded") || errMsg.includes("currently being published")) {
+        sendApiError(res, 409, errMsg, { error: "Conflict" });
+        return;
+      }
+      if (
+        errMsg.includes("Only COMPLETED") ||
+        errMsg.includes("No connected") ||
+        errMsg.includes("Unsupported platform") ||
+        errMsg.includes("Invalid") ||
+        errMsg.includes("not found at")
+      ) {
+        sendApiError(res, 400, errMsg, { error: "Bad Request" });
+        return;
+      }
+      sendApiError(res, 500, errMsg, { error: "Internal Server Error" });
+    }
+  }
 }
 
 export const shortsController = new ShortsController();
