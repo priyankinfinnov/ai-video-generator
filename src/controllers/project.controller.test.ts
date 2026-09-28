@@ -376,7 +376,7 @@ describe("ProjectController", () => {
       expect(responseStatus).toHaveBeenCalledWith(400);
       expect(responseJson).toHaveBeenCalledWith({
         error: "Bad Request",
-        message: "At least one field (isPublished or publishedLink) must be provided",
+        message: "At least one mutable field must be provided",
         statusCode: 400,
       });
     });

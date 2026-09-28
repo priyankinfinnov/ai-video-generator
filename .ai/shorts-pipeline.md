@@ -214,7 +214,7 @@ Rather than blindly center-cropping all frames, the pipeline executes content-aw
    * **Top section (1080x960)**: Crops tightly around the **PRESENTER only** (`topCropX`, `topCropY`, `topCropW`, `topCropH`) with 15% headroom padding.
    * **Bottom section (1080x960)**: Crops the **EXTERNAL CONTENT / SLIDE only** (`bottomCropX`, `bottomCropY`, `bottomCropW`, `bottomCropH`) with subtle darkened blur backing to guarantee no speaker duplication.
 3. **Wide Screen / Slide Detection (`BLUR_STACK`)**: When wide text/diagrams span $>35\%$ of screen width across $\ge 2$ lines without a presenter on screen, triggers **Blurred Stack Mode** so full-screen graphics are never cut off.
-4. **Shot Boundary Reset**: Detects scene transitions (luminance delta > 0.26 or face position jumps > 18% width) and resets framing immediately at cuts without whip-panning.
+4. **Shot Boundary Reset & Over-Fragmentation Prevention**: Detects genuine scene transitions (`diff > 0.18`, face scale jump, or face position jump $> 16\%$ width). Enforces a minimum shot length of $\ge 1.2$s (3 sample frames at 2.5 sample fps) to prevent walking motion, panning, or rotating animations from creating micro-cuts with jumping coordinates or strobe flicker.
 
 ### Dynamic FFmpeg Filter Chains
 
@@ -225,7 +225,7 @@ Rather than blindly center-cropping all frames, the pipeline executes content-aw
 
 #### B. Double Split Screen (`mode: DOUBLE_SPLIT`)
 ```bash
--filter_complex "[0:v]crop=${topCropW}:${topCropH}:${topCropX}:${topCropY},scale=1080:960:flags=lanczos[top];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=decrease[bot_fg];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,boxblur=20:5,eq=brightness=-0.15[bot_bg];[bot_bg][bot_fg]overlay=(W-w)/2:(H-h)/2[bottom];[top][bottom]vstack=inputs=2[outv]" -map "[outv]" -map 0:a
+-filter_complex "[0:v]crop=${topCropW}:${topCropH}:${topCropX}:${topCropY},scale=1080:960:flags=lanczos[top];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=decrease[bot_fg];[0:v]crop=${bottomCropW}:${bottomCropH}:${bottomCropX}:${bottomCropY},scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,boxblur=20:5,eq=brightness=-0.15[bot_bg];[bot_bg][bot_fg]overlay=(W-w)/2:(H-h)/2[bottom];[top][bottom]vstack=inputs=2[outv]" -map "[outv]"
 ```
 
 #### C. Blurred Background Stack (`mode: BLUR_STACK`)
@@ -236,8 +236,11 @@ Rather than blindly center-cropping all frames, the pipeline executes content-aw
 1. **Resolution Transformations**:
    * For **2560x1440** (1440p): Crops center or target $810 \times 1440$, then scales via Lanczos to standard Full HD vertical **1080x1920**.
    * For **1920x1080** (1080p): Crops center or target $608 \times 1080$, then scales via Lanczos to **1080x1920**.
-2. **Audio Sync**: Audio is copied or re-encoded to AAC 192kbps (`-c:a aac -b:a 192k`) with exact start (`-ss`) and duration (`-t`) bounds.
-3. **Multi-Segment Concatenation**: If a short consists of multiple non-contiguous segments or sub-shots, intermediate clips are concatenated via the FFmpeg concat demuxer (`-f concat -safe 0`).
+2. **Segment-Level Unbroken Continuous Audio Carving**:
+   * Inside each candidate segment `i`, speech is delivered as an unbroken thought. Audio is extracted from the source video in **one single continuous pass** (`-vn -c:a aac -b:a 192k`) from `seg.start_time` to `seg.end_time`, never sliced across internal visual shots.
+   * Visual shots within that segment are rendered video-only (`-an`) and joined losslessly with `-c:v copy`.
+   * Video and unbroken audio are muxed together for each segment.
+3. **Seamless Multi-Segment Concatenation**: When stitching multiple segments together into the raw vertical clip, intermediate segment files are concatenated with `-c:v copy -c:a aac -b:a 192k`. Re-encoding audio at segment boundaries ensures sample-accurate PCM joining without dropped AAC priming frames or audible boundary jumps.
 
 
 ---

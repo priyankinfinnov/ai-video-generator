@@ -4,9 +4,9 @@ Smart Video Reframing Analyzer (Approach 2 - High Reliability)
 Analyzes video segments for intelligent 16:9 -> 9:16 vertical reframing.
 Extracts keyframes via fast FFmpeg seeking (eliminating OpenCV seek bugs on long MP4s).
 Modes supported:
-1. DOUBLE_SPLIT: Speaker close-up on top half (9:8 aspect), full 16:9 presentation on bottom half.
-2. BLUR_STACK: Full 16:9 screen with blurred/darkened background padding (for wide slides without presenter).
-3. CROP: Content-aware smart cropping centered directly on the speaker's torso/face (tight 2% deadband).
+1. BLUR_STACK: Full 16:9 screen with blurred/darkened background padding (for wide interactive compositions or slides).
+2. DOUBLE_SPLIT: Speaker close-up on top half (9:8 aspect), full presentation on bottom half.
+3. CROP: Content-aware smart cropping centered on the speaker or compact subject+prop composition with face protection margins.
 """
 
 import sys
@@ -47,6 +47,112 @@ def ensure_models(models_dir):
         sys.stderr.write(f"[smart_reframe]: Warning: Could not auto-download models: {e}\n")
 
     return yunet_path, text_path
+
+def merge_boxes(boxes, max_dx, max_dy):
+    """Merges overlapping or spatially adjacent bounding boxes in a single frame."""
+    if not boxes:
+        return []
+    merged = list(boxes)
+    changed = True
+    while changed:
+        changed = False
+        new_merged = []
+        used = [False] * len(merged)
+        for i in range(len(merged)):
+            if used[i]:
+                continue
+            b1 = merged[i]
+            for j in range(i + 1, len(merged)):
+                if used[j]:
+                    continue
+                b2 = merged[j]
+                dx = max(0, max(b1[0], b2[0]) - min(b1[2], b2[2]))
+                dy = max(0, max(b1[1], b2[1]) - min(b1[3], b2[3]))
+                if dx <= max_dx and dy <= max_dy:
+                    b1 = (min(b1[0], b2[0]), min(b1[1], b2[1]), max(b1[2], b2[2]), max(b1[3], b2[3]))
+                    used[j] = True
+                    changed = True
+            new_merged.append(b1)
+            used[i] = True
+        merged = new_merged
+    return merged
+
+def cluster_and_count_objects(shot_frames, video_w, video_h):
+    """
+    Clusters external text and prop bounding boxes per frame and aggregates them across
+    frames in a shot to count distinct, persistent external visual objects.
+    Returns:
+        num_objects (int): count of distinct persistent objects
+        persistent_objects (list[dict]): list of persistent object metadata
+    """
+    if not shot_frames:
+        return 0, []
+
+    import numpy as np
+
+    max_dx = int(0.12 * video_w)
+    max_dy = int(0.18 * video_h)
+
+    frame_clusters_list = []
+    for f in shot_frames:
+        texts = f.get("ext_text_boxes", [])
+        props = f.get("ext_prop_boxes", [])
+        all_boxes = list(texts) + list(props)
+        if not all_boxes:
+            continue
+        frame_clusters_list.append(merge_boxes(all_boxes, max_dx, max_dy))
+
+    if not frame_clusters_list:
+        return 0, []
+
+    all_detections = []
+    for clusters in frame_clusters_list:
+        for c in clusters:
+            all_detections.append({
+                "cx": (c[0] + c[2]) / 2.0,
+                "cy": (c[1] + c[3]) / 2.0,
+                "x1": c[0], "y1": c[1],
+                "x2": c[2], "y2": c[3]
+            })
+
+    if not all_detections:
+        return 0, []
+
+    object_groups = []
+    for det in all_detections:
+        matched = None
+        for grp in object_groups:
+            avg_cx = float(np.mean([d["cx"] for d in grp]))
+            avg_cy = float(np.mean([d["cy"] for d in grp]))
+            if abs(det["cx"] - avg_cx) <= (0.16 * video_w) and abs(det["cy"] - avg_cy) <= (0.25 * video_h):
+                matched = grp
+                break
+        if matched is not None:
+            matched.append(det)
+        else:
+            object_groups.append([det])
+
+    min_appearances = max(2, int(round(len(shot_frames) * 0.30))) if len(shot_frames) >= 4 else 1
+    min_area = 0.0015 * (video_w * video_h)  # 0.15% screen (~5500 px on 2560x1440)
+    persistent_objects = []
+    for grp in object_groups:
+        if len(grp) >= min_appearances:
+            x1 = int(np.median([d["x1"] for d in grp]))
+            y1 = int(np.median([d["y1"] for d in grp]))
+            x2 = int(np.median([d["x2"] for d in grp]))
+            y2 = int(np.median([d["y2"] for d in grp]))
+            obj_w = max(0, x2 - x1)
+            obj_h = max(0, y2 - y1)
+            if (obj_w * obj_h) >= min_area or (obj_w >= int(0.03 * video_w) and obj_h >= int(0.02 * video_h)):
+                persistent_objects.append({
+                    "cx": float((x1 + x2) / 2.0),
+                    "cy": float((y1 + y2) / 2.0),
+                    "x1": x1, "y1": y1,
+                    "x2": x2, "y2": y2,
+                    "count": len(grp)
+                })
+
+    return len(persistent_objects), persistent_objects
 
 def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
     try:
@@ -145,6 +251,7 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
 
         prev_gray = None
         prev_face_x = None
+        prev_face_box = None
 
         for idx, fpath in enumerate(frame_files):
             frame = cv2.imread(fpath)
@@ -153,6 +260,7 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
 
             frame_time = start_sec + (idx / sample_fps)
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            fh_curr, fw_curr = frame.shape[:2]
 
             # Face Detection & Person Bounding Box Estimation
             face_x = None
@@ -181,23 +289,34 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
             is_cut = False
             if prev_gray is not None:
                 diff = float(np.mean(np.abs(gray.astype(float) - prev_gray.astype(float))) / 255.0)
-                # Cut condition 1: Average pixel delta > 0.26
-                # Cut condition 2: Face position jumps by > 18% of screen width between consecutive sampled frames
                 face_jump = (
-                    abs(face_x - prev_face_x) > (0.18 * video_w)
+                    abs(face_x - prev_face_x) > (0.16 * video_w)
                     if (face_x is not None and prev_face_x is not None)
                     else False
                 )
-                if diff > 0.26 or face_jump:
+                face_scale_jump = False
+                if face_box is not None and prev_face_box is not None:
+                    curr_fa = float(face_box[2] * face_box[3])
+                    prev_fa = float(prev_face_box[2] * prev_face_box[3])
+                    scale_ratio = max(curr_fa, prev_fa) / max(1.0, min(curr_fa, prev_fa))
+                    if scale_ratio > 2.0:
+                        face_scale_jump = True
+
+                face_presence_jump = False
+                if (face_x is None) != (prev_face_x is None) and diff > 0.12:
+                    face_presence_jump = True
+
+                diff_val = diff
+                if diff > 0.18 or face_jump or face_scale_jump or face_presence_jump:
                     is_cut = True
+            else:
+                diff_val = 0.0
             prev_gray = gray
             prev_face_x = face_x
+            prev_face_box = face_box
 
-            # Text Detection (filtering out text on person's clothing vs external slide/screen)
-            text_span = 0.0
-            num_text_lines = 0
-            ext_polys_x = []
-            ext_polys_y = []
+            # Text Detection (captures any external text labels/boxes on screen)
+            ext_text_boxes = []
             if db_model is not None:
                 try:
                     polys, _ = db_model.detect(frame)
@@ -217,14 +336,72 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
                                     is_on_person = True
 
                             if not is_on_person:
-                                ext_polys_x.extend([min_px, max_px])
-                                ext_polys_y.extend([min_py, max_py])
-
-                        if len(ext_polys_x) >= 4:  # at least 2 distinct external boxes
-                            text_span = float((max(ext_polys_x) - min(ext_polys_x)) / float(video_w))
-                            num_text_lines = len(ext_polys_x) // 2
+                                ext_text_boxes.append((min_px, min_py, max_px, max_py))
                 except Exception:
                     pass
+
+            # Visual Prop / Graphic Detection (contour saliency on clean background)
+            ext_prop_boxes = []
+            try:
+                # Estimate background color from the 4 corners
+                corner_h = min(25, fh_curr // 4)
+                corner_w = min(25, fw_curr // 4)
+                corners = np.concatenate([
+                    frame[:corner_h, :corner_w],
+                    frame[:corner_h, -corner_w:],
+                    frame[-corner_h:, :corner_w],
+                    frame[-corner_h:, -corner_w:]
+                ], axis=0)
+                bg_color = np.median(corners.reshape(-1, 3), axis=0)
+
+                # Color distance from background
+                color_diff = np.linalg.norm(frame.astype(float) - bg_color, axis=2)
+                fg_mask = (color_diff > 32).astype(np.uint8) * 255
+                kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
+                fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, kernel)
+
+                contours, _ = cv2.findContours(fg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                min_prop_area = (fw_curr * fh_curr) * 0.015  # >= 1.5% of sampled frame
+                for c in contours:
+                    c_area = cv2.contourArea(c)
+                    if c_area >= min_prop_area:
+                        bx, by, bw, bh = cv2.boundingRect(c)
+                        orig_bx1 = max(0, int(bx / scale))
+                        orig_by1 = max(0, int(by / scale))
+                        orig_bx2 = min(video_w, int((bx + bw) / scale))
+                        orig_by2 = min(video_h, int((by + bh) / scale))
+
+                        # Reject screen-filling background contours (floors, lighting, backdrops)
+                        orig_w = orig_bx2 - orig_bx1
+                        orig_h = orig_by2 - orig_by1
+                        if orig_w > 0.70 * video_w and orig_h > 0.60 * video_h:
+                            continue
+                        if orig_w > 0.80 * video_w:
+                            continue
+                        if c_area > 0.35 * (fw_curr * fh_curr):
+                            continue
+
+                        # Check if contour is mostly inside the subject torso
+                        is_subject = False
+                        if subject_box is not None:
+                            sbx1, sby1, sbx2, sby2 = subject_box
+                            inter_x1 = max(orig_bx1, sbx1)
+                            inter_x2 = min(orig_bx2, sbx2)
+                            inter_w = max(0, inter_x2 - inter_x1)
+                            if orig_w > 0 and (inter_w / float(orig_w)) > 0.65:
+                                is_subject = True
+
+                        if not is_subject:
+                            prop_cx = (orig_bx1 + orig_bx2) / 2.0
+                            if face_x is not None:
+                                dist = abs(prop_cx - face_x) / float(video_w)
+                                # Separated from face by at least 15% of screen width
+                                if dist >= 0.15:
+                                    ext_prop_boxes.append((orig_bx1, orig_by1, orig_bx2, orig_by2))
+                            else:
+                                ext_prop_boxes.append((orig_bx1, orig_by1, orig_bx2, orig_by2))
+            except Exception:
+                pass
 
             sampled_frames.append({
                 "time": frame_time,
@@ -232,11 +409,10 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
                 "face_x": face_x,
                 "face_box": face_box,
                 "subject_box": subject_box,
-                "text_span": text_span,
-                "num_text_lines": num_text_lines,
-                "ext_text_center_x": float(np.mean(ext_polys_x)) if ext_polys_x else None,
-                "ext_text_center_y": float(np.mean(ext_polys_y)) if ext_polys_y else None,
+                "ext_text_boxes": ext_text_boxes,
+                "ext_prop_boxes": ext_prop_boxes,
             })
+            sys.stderr.write(f"[FRAME {frame_time:.2f}s]: is_cut={is_cut}, diff={diff_val:.3f}, face_box={face_box}, n_text={len(ext_text_boxes)}, n_prop={len(ext_prop_boxes)}\n")
 
     if not sampled_frames:
         return fallback_decision(start_sec, end_sec, "No frames processed", center_crop_x)
@@ -246,8 +422,8 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
     current_shot_frames = []
 
     for f_idx, frame_info in enumerate(sampled_frames):
-        # Don't split if current shot has fewer than 2 frames (< 0.8s) to prevent over-fragmenting
-        if frame_info["is_cut"] and len(current_shot_frames) >= 2:
+        # Don't split if current shot has fewer than 3 frames (< 1.2s) to prevent over-fragmenting
+        if frame_info["is_cut"] and len(current_shot_frames) >= 3:
             shots.append(current_shot_frames)
             current_shot_frames = []
         current_shot_frames.append(frame_info)
@@ -269,18 +445,22 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
         n_frames = len(shot_frames)
         valid_subject_boxes = [f["subject_box"] for f in shot_frames if f["subject_box"] is not None]
         face_x_list = [f["face_x"] for f in shot_frames if f["face_x"] is not None]
-        max_text_span = max((f["text_span"] for f in shot_frames), default=0.0)
-        max_text_lines = max((f["num_text_lines"] for f in shot_frames), default=0)
-        ext_text_xs = [f["ext_text_center_x"] for f in shot_frames if f["ext_text_center_x"] is not None]
-        ext_text_ys = [f["ext_text_center_y"] for f in shot_frames if f["ext_text_center_y"] is not None]
-        ext_center_x = float(np.median(ext_text_xs)) if ext_text_xs else None
-        ext_center_y = float(np.median(ext_text_ys)) if ext_text_ys else None
+        face_boxes = [f["face_box"] for f in shot_frames if f["face_box"] is not None]
 
-        # Presence criteria:
-        # A face is considered present if detected in at least 2 frames or in >= 18% of frames in this shot
+        # Presence criteria: face detected in >= 2 frames or in >= 18% of frames
         has_face = len(face_x_list) >= 2 or (len(face_x_list) >= 1 and len(face_x_list) >= int(n_frames * 0.18))
-        # Wide content criteria: external slide/screen text spans > 35% of screen width across >= 2 lines
-        has_wide_content = max_text_span >= 0.35 and max_text_lines >= 2
+
+        # Collect external elements (text + props)
+        shot_ext_texts = [box for f in shot_frames for box in f.get("ext_text_boxes", [])]
+        shot_ext_props = [box for f in shot_frames for box in f.get("ext_prop_boxes", [])]
+        all_ext_boxes = shot_ext_texts + shot_ext_props
+        sys.stderr.write(f"shot_ext_texts: {shot_ext_texts}\n")
+        sys.stderr.write(f"shot_ext_props: {shot_ext_props}\n")
+
+        # Cluster and count distinct persistent external objects
+        num_objects, persistent_objects = cluster_and_count_objects(shot_frames, video_w, video_h)
+        has_external_content = (num_objects >= 1)
+        sys.stderr.write(f"[DEBUG shot {shot_start}-{shot_end}]: has_face={has_face}, num_objects={num_objects}, persistent_objs={persistent_objects}\n")
 
         # Compute shot-level subject bounding box with ~15% padding
         padded_subj_x1 = None
@@ -295,11 +475,9 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
             raw_x2 = max(b[2] for b in valid_subject_boxes)
             raw_y2 = max(b[3] for b in valid_subject_boxes)
 
-            # Add ~15% padding to the bounding box
             pad_x = int(round(0.15 * (raw_x2 - raw_x1)))
             pad_y = int(round(0.15 * (raw_y2 - raw_y1)))
 
-            # Proper checks to not make value more than the possible video screen itself
             padded_subj_x1 = max(0, raw_x1 - pad_x)
             padded_subj_x2 = min(video_w, raw_x2 + pad_x)
             padded_subj_y1 = max(0, raw_y1 - pad_y)
@@ -307,77 +485,162 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
             padded_center_x = float((padded_subj_x1 + padded_subj_x2) / 2.0)
 
         # -------------------------------------------------------------
-        # Decision Rule 1: DOUBLE_SPLIT (True Two-Up Presentation)
-        # Distinct side-by-side content check:
-        # Both a person AND wide external slide/screen are present, and their centers are separated!
-        # Section 1 (Top): Presenter crop. Section 2 (Bottom): External slide/screen crop.
-        # No duplication: neither section shows the other section's content.
+        # Decision Rule 1: 1 Person + 1 Object/Text -> DOUBLE_SPLIT (Split Screen)
+        # Top half (9:8 aspect): Presenter close-up
+        # Bottom half (9:8 aspect): Object / Prop / Text close-up
         # -------------------------------------------------------------
-        is_distinct_split = (
-            has_face
-            and has_wide_content
-            and ext_center_x is not None
-            and padded_center_x is not None
-            and abs(padded_center_x - ext_center_x) >= 0.18 * video_w
-        )
+        crop_ratio = crop_w / float(video_w)  # ~0.316 on 16:9
 
-        if is_distinct_split:
-            # 1 section has 1 thing (presenter), the other section has the other (slide/content)!
-            # Target output: Top 1080x960 (Presenter), Bottom 1080x960 (Content)
-            # Aspect ratio 9:8 = 1.125
-            split_w = 2 * int((video_w // 2) // 2)  # e.g. 1280 on 2560w, 960 on 1920w
-            split_h = 2 * int(round((split_w * (8.0 / 9.0)) / 2.0))  # e.g. 1138 on 2560w, 854 on 1920w
-            split_h = min(video_h, split_h)
+        if has_external_content and has_face and num_objects == 1 and padded_center_x is not None:
+            obj = persistent_objects[0]
+            obj_x1, obj_y1, obj_x2, obj_y2 = obj["x1"], obj["y1"], obj["x2"], obj["y2"]
+            obj_cx, obj_cy = obj["cx"], obj["cy"]
 
-            is_presenter_on_right = (padded_center_x >= ext_center_x)
+            p_x1 = padded_subj_x1 if padded_subj_x1 is not None else obj_x1
+            p_x2 = padded_subj_x2 if padded_subj_x2 is not None else obj_x2
+            content_span = (max(obj_x2, p_x2) - min(obj_x1, p_x1)) / float(video_w)
 
-            # Section 1 (Top Half): PRESENTER
-            if is_presenter_on_right:
-                top_target_x = max(video_w - split_w, padded_center_x - split_w / 2.0)
+            # If separated beyond single 9:16 crop window (span > crop_ratio - 0.04), split screen!
+            if content_span > (crop_ratio - 0.04):
+                split_w = 2 * int((video_w // 2) // 2)  # 1280 on 2560w, 960 on 1920w
+                split_h = 2 * int(round((split_w * (8.0 / 9.0)) / 2.0))  # 1138 on 2560w, 854 on 1920w
+                split_h = min(video_h, split_h)
+
+                is_presenter_on_right = (padded_center_x >= obj_cx)
+
+                # Section 1 (Top Half): PRESENTER
+                top_target_x = padded_center_x - (split_w / 2.0)
+                if face_boxes:
+                    fx1 = min(b[0] for b in face_boxes)
+                    fx2 = max(b[0] + b[2] for b in face_boxes)
+                    top_target_x = min(top_target_x, fx1 - int(0.06 * split_w))
+                    top_target_x = max(top_target_x, fx2 + int(0.06 * split_w) - split_w)
+                top_target_x = max(0, min(video_w - split_w, top_target_x))
+                top_even_x = 2 * int(round(top_target_x / 2.0))
+
+                face_top = min(b[1] for b in face_boxes) if face_boxes else None
+                if face_top is not None:
+                    top_target_y = face_top - 0.12 * split_h
+                elif padded_subj_y1 is not None:
+                    top_target_y = padded_subj_y1 - 0.12 * split_h
+                else:
+                    top_target_y = 0
+                top_target_y = max(0, min(video_h - split_h, top_target_y))
+                top_even_y = 2 * int(round(top_target_y / 2.0))
+
+                # Section 2 (Bottom Half): OBJECT / TEXT
+                # Center initially on the object
+                bot_target_x = obj_cx - (split_w / 2.0)
+                margin = int(0.05 * split_w)
+                # Enclose object boundaries safely (prevent cutting off text/objects)
+                if bot_target_x > (obj_x1 - margin):
+                    bot_target_x = obj_x1 - margin
+                if (bot_target_x + split_w) < (obj_x2 + margin):
+                    bot_target_x = (obj_x2 + margin) - split_w
+
+                # Bias away from presenter to avoid duplicating presenter in bottom frame
+                if is_presenter_on_right:
+                    max_left_shift = min(bot_target_x, obj_x1 - margin)
+                    bot_target_x = max(0.0, max_left_shift)
+                else:
+                    max_right_shift = max(bot_target_x, (obj_x2 + margin) - split_w)
+                    bot_target_x = min(float(video_w - split_w), max_right_shift)
+
+                bot_target_x = max(0, min(video_w - split_w, bot_target_x))
+                bot_even_x = 2 * int(round(bot_target_x / 2.0))
+
+                bot_target_y = obj_cy - split_h / 2.0
+                bot_target_y = max(0, min(video_h - split_h, bot_target_y))
+                bot_even_y = 2 * int(round(bot_target_y / 2.0))
+
+                # Guard against identical / duplicate frames in DOUBLE_SPLIT
+                separation = abs(top_even_x - bot_even_x)
+                min_separation = int(0.20 * video_w)
+                if separation < min_separation:
+                    candidate_bot_x = 0 if top_even_x > (video_w / 2.0) else (video_w - split_w)
+                    new_sep = abs(top_even_x - candidate_bot_x)
+                    if new_sep >= min_separation and (obj_x2 - obj_x1) <= 0.60 * video_w:
+                        bot_even_x = candidate_bot_x
+                    else:
+                        # Fall back to single 9:16 CROP centered on the speaker instead of duplicate split screens
+                        target_crop_x = padded_center_x - (crop_w / 2.0)
+                        if face_boxes:
+                            fx1 = min(b[0] for b in face_boxes)
+                            fx2 = max(b[0] + b[2] for b in face_boxes)
+                            target_crop_x = min(target_crop_x, fx1 - int(0.06 * crop_w))
+                            target_crop_x = max(target_crop_x, fx2 + int(0.06 * crop_w) - crop_w)
+                        target_crop_x = max(0, min(video_w - crop_w, target_crop_x))
+                        chosen_crop_x = 2 * int(round(target_crop_x / 2.0))
+                        decisions.append({
+                            "start": shot_start,
+                            "end": shot_end,
+                            "mode": "CROP",
+                            "cropX": chosen_crop_x,
+                            "topCropW": None,
+                            "topCropH": None,
+                            "topCropX": None,
+                            "topCropY": None,
+                            "bottomCropW": None,
+                            "bottomCropH": None,
+                            "bottomCropX": None,
+                            "bottomCropY": None,
+                            "reason": f"Fallback to CROP: split-screen separation was too small ({separation}px < {min_separation}px) to avoid duplicate frames"
+                        })
+                        continue
+
+                decisions.append({
+                    "start": shot_start,
+                    "end": shot_end,
+                    "mode": "DOUBLE_SPLIT",
+                    "cropX": None,
+                    "topCropW": split_w,
+                    "topCropH": split_h,
+                    "topCropX": top_even_x,
+                    "topCropY": top_even_y,
+                    "bottomCropW": split_w,
+                    "bottomCropH": split_h,
+                    "bottomCropX": bot_even_x,
+                    "bottomCropY": bot_even_y,
+                    "reason": f"1 person and 1 object/text (span {content_span*100:.1f}%): presenter on {'right' if is_presenter_on_right else 'left'} (X={int(padded_center_x)}), object on {'left' if is_presenter_on_right else 'right'} (X={int(obj_cx)})"
+                })
+                continue
             else:
-                top_target_x = min(0, padded_center_x - split_w / 2.0)
-            top_target_x = max(0, min(video_w - split_w, top_target_x))
-            top_even_x = 2 * int(round(top_target_x / 2.0))
+                # Compact composition: both subject and prop fit safely inside single 9:16 crop window
+                content_center_x = (min(obj_x1, p_x1) + max(obj_x2, p_x2)) / 2.0
+                target_crop_x = content_center_x - (crop_w / 2.0)
 
-            # Anchor top section Y around face/head with breathing room
-            top_target_y = (padded_subj_y1 - 0.15 * split_h) if padded_subj_y1 is not None else 0
-            top_target_y = max(0, min(video_h - split_h, top_target_y))
-            top_even_y = 2 * int(round(top_target_y / 2.0))
+                # Face protection margin: ensure face is not cut on either border
+                if face_boxes:
+                    fx1 = min(b[0] for b in face_boxes)
+                    fx2 = max(b[0] + b[2] for b in face_boxes)
+                    target_crop_x = min(target_crop_x, fx1 - int(0.06 * crop_w))
+                    target_crop_x = max(target_crop_x, fx2 + int(0.06 * crop_w) - crop_w)
 
-            # Section 2 (Bottom Half): CONTENT / SLIDE
-            if is_presenter_on_right:
-                bot_target_x = min(0, ext_center_x - split_w / 2.0) if ext_center_x is not None else 0
-            else:
-                bot_target_x = max(video_w - split_w, ext_center_x - split_w / 2.0) if ext_center_x is not None else (video_w - split_w)
-            bot_target_x = max(0, min(video_w - split_w, bot_target_x))
-            bot_even_x = 2 * int(round(bot_target_x / 2.0))
-
-            bot_target_y = (ext_center_y - split_h / 2.0) if ext_center_y is not None else ((video_h - split_h) / 2.0)
-            bot_target_y = max(0, min(video_h - split_h, bot_target_y))
-            bot_even_y = 2 * int(round(bot_target_y / 2.0))
-
-            decisions.append({
-                "start": shot_start,
-                "end": shot_end,
-                "mode": "DOUBLE_SPLIT",
-                "cropX": None,
-                "topCropW": split_w,
-                "topCropH": split_h,
-                "topCropX": top_even_x,
-                "topCropY": top_even_y,
-                "bottomCropW": split_w,
-                "bottomCropH": split_h,
-                "bottomCropX": bot_even_x,
-                "bottomCropY": bot_even_y,
-                "reason": f"Presenter on {'right' if is_presenter_on_right else 'left'} (X={int(padded_center_x)}), content on {'left' if is_presenter_on_right else 'right'} (X={int(ext_center_x)})"
-            })
-            continue
+                target_crop_x = max(0, min(video_w - crop_w, target_crop_x))
+                chosen_crop_x = 2 * int(round(target_crop_x / 2.0))
+                decisions.append({
+                    "start": shot_start,
+                    "end": shot_end,
+                    "mode": "CROP",
+                    "cropX": chosen_crop_x,
+                    "topCropW": None,
+                    "topCropH": None,
+                    "topCropX": None,
+                    "topCropY": None,
+                    "bottomCropW": None,
+                    "bottomCropH": None,
+                    "bottomCropX": None,
+                    "bottomCropY": None,
+                    "reason": f"Compact 1-person + 1-object composition centered at X={int(content_center_x)} (span {content_span*100:.1f}%, cropX={chosen_crop_x})"
+                })
+                continue
 
         # -------------------------------------------------------------
-        # Decision Rule 2: BLUR_STACK
-        # Wide text/diagram/slide detected with NO presenter on screen.
+        # Decision Rule 2: Multi-Object Composition (> 1 Object/Text) -> BLUR_STACK
+        # When more than 1 distinct external object/text is present,
+        # or when a wide slide/infographic appears without a presenter.
         # -------------------------------------------------------------
-        if has_wide_content and not has_face:
+        if has_external_content and (num_objects > 1 or not has_face):
             decisions.append({
                 "start": shot_start,
                 "end": shot_end,
@@ -391,41 +654,38 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
                 "bottomCropH": None,
                 "bottomCropX": None,
                 "bottomCropY": None,
-                "reason": f"Wide text/screen detected without presenter (span {max_text_span*100:.1f}%, {max_text_lines} lines)"
+                "reason": f"Multi-object/slide composition ({num_objects} distinct objects/texts detected, has_face={has_face}), triggering BLUR_STACK"
             })
             continue
 
         # -------------------------------------------------------------
-        # Decision Rule 3: SMART_CROP (Person Tracking with 15% Padded Bounding Box)
-        # Presenter detected. Center the crop window with 15% breathing room around
-        # the subject's bounding box, preventing cramped crops.
+        # Decision Rule 3: Solo Presenter Tracking with Face Protection
+        # Presenter detected with NO external props or text.
+        # Center crop window around speaker's face with face protection margin.
         # -------------------------------------------------------------
         if has_face:
             center_x = padded_center_x if padded_center_x is not None else float(np.median(face_x_list))
             target_crop_x = center_x - (crop_w / 2.0)
 
-            # If padded bounding box fits within crop_w, ensure it is comfortably enclosed
-            padded_width = (padded_subj_x2 - padded_subj_x1) if (padded_subj_x1 is not None and padded_subj_x2 is not None) else None
-            if padded_width is not None and padded_width <= crop_w:
-                if target_crop_x > padded_subj_x1:
-                    target_crop_x = padded_subj_x1
-                if (target_crop_x + crop_w) < padded_subj_x2:
-                    target_crop_x = padded_subj_x2 - crop_w
-            # If padded_width > crop_w: centering on center_x symmetrically balances margins on both sides
+            # Face protection margin: guarantee breathing room around face
+            if face_boxes:
+                fx1 = min(b[0] for b in face_boxes)
+                fx2 = max(b[0] + b[2] for b in face_boxes)
+                target_crop_x = min(target_crop_x, fx1 - int(0.06 * crop_w))
+                target_crop_x = max(target_crop_x, fx2 + int(0.06 * crop_w) - crop_w)
 
-            # Proper checks for not making value more than the possible video screen itself
             target_crop_x = max(0, min(video_w - crop_w, target_crop_x))
             even_crop_x = 2 * int(round(target_crop_x / 2.0))
 
-            # Deadband: 2% of video width (approx 51px on 2560w, or 38px on 1920w)
+            # Apply 2% deadband ONLY if the speaker's face is actually near screen center
             deadband_margin = 0.02 * video_w
-            if abs(even_crop_x - center_crop_x) <= deadband_margin:
+            if abs(center_x - (video_w / 2.0)) <= deadband_margin:
                 chosen_crop_x = center_crop_x
-                reason_str = f"Subject centered (within 2% deadband X={int(center_x)}) with 15% padded bbox"
+                reason_str = f"Subject centered (within 2% deadband X={int(center_x)}) with face protection"
             else:
                 chosen_crop_x = even_crop_x
                 pct_from_left = (center_x / video_w) * 100
-                reason_str = f"Subject tracked at X={int(center_x)} ({pct_from_left:.1f}% from left, 15% padded bbox, cropX={chosen_crop_x})"
+                reason_str = f"Subject tracked at X={int(center_x)} ({pct_from_left:.1f}% from left, cropX={chosen_crop_x})"
 
             decisions.append({
                 "start": shot_start,
@@ -445,8 +705,8 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
             continue
 
         # -------------------------------------------------------------
-        # Decision Rule 4: Default Center Crop Fallback
-        # Neither a face nor wide content was found.
+        # Decision Rule 3: Default Center Crop Fallback
+        # Neither face nor props found.
         # -------------------------------------------------------------
         decisions.append({
             "start": shot_start,
@@ -461,7 +721,7 @@ def analyze_video(video_path, start_sec, end_sec, ffmpeg_bin, models_dir):
             "bottomCropH": None,
             "bottomCropX": None,
             "bottomCropY": None,
-            "reason": "Default center crop (no prominent face or wide text)"
+            "reason": "Default center crop (no prominent face or wide content)"
         })
 
     return decisions

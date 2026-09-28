@@ -1572,19 +1572,44 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
 
     const ffmpegCmd = this.getFfmpegBinary();
     const tempSegments: string[] = [];
+    const filesToCleanup: string[] = [];
     const renderStart = Date.now();
 
     try {
-      // 1. Carve each segment with smart reframing (off-center person crop or blur-stack)
+      // 1. Carve each segment with smart reframing (off-center person crop, blur-stack, or double-split)
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i];
+        const segDuration = Math.max(0.1, seg.end_time - seg.start_time);
         const shotDecisions = await this.analyzeSegmentFraming(sourceVideoPath!, seg.start_time, seg.end_time);
 
+        // A. Extract continuous segment audio from sourceVideoPath in ONE unbroken pass
+        // This guarantees pristine, uncut audio without boundary sample drops across visual shots
+        const segAudioPath = path.join(shortsDir, `temp_seg_audio_${clip.id}_${i}.m4a`);
+        filesToCleanup.push(segAudioPath);
+        await execFileAsync(ffmpegCmd, [
+          "-y",
+          "-ss",
+          String(seg.start_time),
+          "-i",
+          sourceVideoPath!,
+          "-t",
+          String(segDuration),
+          "-vn",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          segAudioPath,
+        ]);
+
+        // B. Render visual shots for this segment (-an, video only)
+        const shotVideoFiles: string[] = [];
         for (let sIdx = 0; sIdx < shotDecisions.length; sIdx++) {
           const shot = shotDecisions[sIdx];
           const shotDuration = Math.max(0.1, shot.end - shot.start);
-          const tempSegPath = path.join(shortsDir, `temp_seg_${clip.id}_${i}_${sIdx}.mp4`);
-          tempSegments.push(tempSegPath);
+          const shotVideoPath = path.join(shortsDir, `temp_shot_video_${clip.id}_${i}_${sIdx}.mp4`);
+          shotVideoFiles.push(shotVideoPath);
+          filesToCleanup.push(shotVideoPath);
 
           let filterString: string;
           let isComplexFilter = false;
@@ -1633,7 +1658,7 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
           ];
 
           if (isComplexFilter) {
-            args.push("-filter_complex", filterString, "-map", "[outv]", "-map", "0:a");
+            args.push("-filter_complex", filterString, "-map", "[outv]");
           } else {
             args.push("-vf", filterString);
           }
@@ -1645,13 +1670,12 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
             "fast",
             "-crf",
             "18",
+            "-r",
+            "24",
             "-pix_fmt",
             "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            tempSegPath
+            "-an",
+            shotVideoPath
           );
 
           console.log(
@@ -1659,25 +1683,91 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
           );
           await execFileAsync(ffmpegCmd, args);
         }
+
+        // C. Combine video shots for this segment
+        let segVideoPath: string;
+        if (shotVideoFiles.length === 1) {
+          segVideoPath = shotVideoFiles[0];
+        } else {
+          segVideoPath = path.join(shortsDir, `temp_seg_video_${clip.id}_${i}.mp4`);
+          filesToCleanup.push(segVideoPath);
+          const shotsConcatListPath = path.join(shortsDir, `concat_shots_${clip.id}_${i}.txt`);
+          filesToCleanup.push(shotsConcatListPath);
+          const shotsConcatContent = shotVideoFiles.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n");
+          fs.writeFileSync(shotsConcatListPath, shotsConcatContent, "utf-8");
+          await execFileAsync(ffmpegCmd, [
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            shotsConcatListPath,
+            "-c:v",
+            "copy",
+            segVideoPath,
+          ]);
+        }
+
+        // D. Mux combined video with continuous segment audio
+        const tempSegPath = path.join(shortsDir, `temp_seg_${clip.id}_${i}.mp4`);
+        tempSegments.push(tempSegPath);
+        filesToCleanup.push(tempSegPath);
+
+        await execFileAsync(ffmpegCmd, [
+          "-y",
+          "-i",
+          segVideoPath,
+          "-i",
+          segAudioPath,
+          "-c:v",
+          "copy",
+          "-c:a",
+          "copy",
+          tempSegPath,
+        ]);
       }
 
       // 2. Stitch carved segments into a single 9:16 video
       if (tempSegments.length === 1) {
         if (fs.existsSync(rawClipPath)) fs.unlinkSync(rawClipPath);
-        fs.renameSync(tempSegments[0], rawClipPath);
+        fs.copyFileSync(tempSegments[0], rawClipPath);
       } else {
         const concatListPath = path.join(shortsDir, `concat_${clip.id}.txt`);
+        filesToCleanup.push(concatListPath);
         const fileContent = tempSegments.map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n");
         fs.writeFileSync(concatListPath, fileContent, "utf-8");
 
-        const concatArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatListPath, "-c", "copy", rawClipPath];
+        const concatArgs = [
+          "-y",
+          "-f",
+          "concat",
+          "-safe",
+          "0",
+          "-i",
+          concatListPath,
+          "-c:v",
+          "copy",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          rawClipPath,
+        ];
         await execFileAsync(ffmpegCmd, concatArgs);
+      }
 
-        if (fs.existsSync(concatListPath)) fs.unlinkSync(concatListPath);
-        for (const f of tempSegments) {
-          if (fs.existsSync(f)) fs.unlinkSync(f);
+      // Clean up temp files immediately after successful stitching
+      for (const f of filesToCleanup) {
+        if (fs.existsSync(f)) {
+          try {
+            fs.unlinkSync(f);
+          } catch {
+            // ignore cleanup errors
+          }
         }
       }
+
 
       const renderSec = Number(((Date.now() - renderStart) / 1000).toFixed(2));
 
@@ -1724,7 +1814,7 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
     } catch (err) {
       console.error(`[ShortsService]: ❌ Error carving/stitching Clip ${clip.id}:`, err);
       // Clean up any remaining temp files
-      for (const f of tempSegments) {
+      for (const f of filesToCleanup) {
         if (fs.existsSync(f)) {
           try {
             fs.unlinkSync(f);
