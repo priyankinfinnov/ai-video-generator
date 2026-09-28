@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { UploadStatus } from "@prisma/client";
+import { UploadStatus, ShortsProjectStatus } from "@prisma/client";
 import { shortsService } from "../services/shorts.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
 import { extractTeamId } from "../middlewares/team.middleware";
@@ -264,6 +264,48 @@ export class ShortsController {
         return;
       }
       sendApiError(res, 500, errorMessage, { error: "Internal Server Error" });
+    }
+  }
+
+  
+  async updateShortsProject(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id) || id <= 0) {
+        sendApiError(res, 400, "Invalid shorts project ID", { error: "Bad Request" });
+        return;
+      }
+
+      const teamId = req.teamId ?? extractTeamId(req).teamId;
+      if (!teamId) {
+        sendApiError(res, 400, "Missing or invalid required field: teamId (positive integer)", { error: "Bad Request" });
+        return;
+      }
+
+      const { status, errorMessage } = req.body as {
+        status?: ShortsProjectStatus;
+        errorMessage?: string | null;
+      };
+
+      if (status === undefined && errorMessage === undefined) {
+        sendApiError(res, 400, "At least one mutable field must be provided", { error: "Bad Request" });
+        return;
+      }
+
+      const updated = await shortsService.updateShortsProject(id, teamId, {
+        ...(status !== undefined ? { status } : {}),
+        ...(errorMessage !== undefined ? { errorMessage } : {}),
+      });
+
+      res.status(200).json({ shortsProject: updated });
+    } catch (error) {
+      console.error("[ShortsController.updateShortsProject error]:", error);
+      const errMessage = error instanceof Error ? error.message : "Failed to update shorts project";
+      if (errMessage.includes("not found")) {
+        sendApiError(res, 404, errMessage, { error: "Not Found" });
+        return;
+      }
+      sendApiError(res, 500, errMessage, { error: "Internal Server Error" });
     }
   }
 

@@ -354,6 +354,28 @@ export class ShortsService {
    * Deletes a ShortsProject and cascades deletion to child clips,
    * verifying that it belongs to the given team.
    */
+  
+  async updateShortsProject(
+    id: number,
+    teamId: number,
+    data: {
+      status?: ShortsProjectStatus;
+      errorMessage?: string | null;
+    }
+  ): Promise<ShortsProject> {
+    const existing = await prisma.shortsProject.findFirst({
+      where: { id, teamId },
+    });
+    if (!existing) {
+      throw new Error(`Shorts project with ID ${id} not found in this team`);
+    }
+
+    return await prisma.shortsProject.update({
+      where: { id },
+      data,
+    });
+  }
+
   async deleteShortsProject(id: number, teamId?: number): Promise<ShortsProject> {
     const existing = teamId !== undefined
       ? await prisma.shortsProject.findFirst({ where: { id, teamId } })

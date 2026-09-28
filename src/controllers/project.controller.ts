@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { VideoProjectStatus } from "@prisma/client";
 import { ProjectType, ProjectLanguage, UploadStatus } from "@prisma/client";
 import { pipelineService } from "../services/pipeline.service";
 import { parsePagination, formatPaginatedResponse } from "../utils/pagination";
@@ -187,6 +188,7 @@ export class ProjectController {
         youtubeVideoId,
         youtubeUrl,
         youtubeStudioUrl,
+        status,
       } = req.body as {
         isPublished?: boolean;
         publishedLink?: string | null;
@@ -194,6 +196,7 @@ export class ProjectController {
         youtubeVideoId?: string | null;
         youtubeUrl?: string | null;
         youtubeStudioUrl?: string | null;
+        status?: VideoProjectStatus;
       };
 
       if (
@@ -202,9 +205,10 @@ export class ProjectController {
         youtubeStatus === undefined &&
         youtubeVideoId === undefined &&
         youtubeUrl === undefined &&
-        youtubeStudioUrl === undefined
+        youtubeStudioUrl === undefined &&
+        status === undefined
       ) {
-        sendApiError(res, 400, "At least one field (isPublished or publishedLink) must be provided", { error: "Bad Request" });
+        sendApiError(res, 400, "At least one mutable field must be provided", { error: "Bad Request" });
         return;
       }
 
@@ -225,6 +229,7 @@ export class ProjectController {
         ...(youtubeVideoId !== undefined ? { youtubeVideoId } : {}),
         ...(youtubeUrl !== undefined ? { youtubeUrl } : {}),
         ...(youtubeStudioUrl !== undefined ? { youtubeStudioUrl } : {}),
+        ...(status !== undefined ? { status } : {}),
       });
 
       res.status(200).json({ project: updatedProject });

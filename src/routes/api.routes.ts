@@ -193,6 +193,10 @@ router.get("/shorts-projects", requireTeamAccess, (req, res, next) => {
   shortsController.listShortsProjects(req, res).catch(next);
 });
 
+router.patch("/shorts-projects/:id", requireTeamAccess, (req, res, next) => {
+  shortsController.updateShortsProject(req, res).catch(next);
+});
+
 router.delete("/shorts-projects/:id", requireTeamAccess, (req, res, next) => {
   shortsController.deleteShortsProject(req, res).catch(next);
 });
