@@ -314,6 +314,28 @@ erDiagram
         DateTime createdAt
         DateTime updatedAt
     }
+
+    AutomationRun {
+        Int id PK
+        Int teamId FK
+        Int automationId FK
+        Int personaId FK
+        SocialPlatform platform
+        AutomationTarget targetType
+        UploadType uploadType
+        Int videoProjectId FK
+        Int shortsClipId FK
+        AutomationRunStatus status
+        DateTime startedAt
+        DateTime completedAt
+        String title
+        String postUrl
+        String mediaId
+        String errorMessage
+        Boolean isManualTrigger
+        DateTime createdAt
+        DateTime updatedAt
+    }
 ```
 
 ### 1. `User` Table (`Users`)

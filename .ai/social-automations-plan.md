@@ -100,7 +100,51 @@ enum ScheduleFrequency {
   EVERY_X_HOURS // Triggers every N hours (subject to cooldown)
   WEEKLY        // Triggers on specific days of the week within time range
 }
+
+#### 3. `AutomationRun`
+Stores real-time execution attempts, status logs, error tracebacks, and target media links.
+```prisma
+model AutomationRun {
+  id               Int                 @id @default(autoincrement())
+  teamId           Int                 @default(1)
+  team             Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  automationId     Int
+  automation       Automation          @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  personaId        Int
+  persona          Persona             @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  platform         SocialPlatform
+  targetType       AutomationTarget
+  uploadType       UploadType          @default(DRAFT)
+  videoProjectId   Int?
+  videoProject     VideoProject?       @relation(fields: [videoProjectId], references: [id], onDelete: SetNull)
+  shortsClipId     Int?
+  shortsClip       ShortsClip?         @relation(fields: [shortsClipId], references: [id], onDelete: SetNull)
+  status           AutomationRunStatus @default(IN_PROGRESS)
+  startedAt        DateTime            @default(now())
+  completedAt      DateTime?
+  title            String?
+  postUrl          String?
+  mediaId          String?
+  errorMessage     String?             @db.Text
+  isManualTrigger  Boolean             @default(false)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([teamId, startedAt])
+  @@index([automationId, startedAt])
+  @@map("AutomationRuns")
+}
+
+enum AutomationRunStatus {
+  IN_PROGRESS
+  SUCCESS
+  FAILED
+  SKIPPED_NO_ASSETS
+  SKIPPED_COOLDOWN
+  SKIPPED_QUOTA
+}
 ```
+
 
 ### B. Additions to Existing Models (Strictly Non-Destructive)
 

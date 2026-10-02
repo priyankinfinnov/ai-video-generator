@@ -53,10 +53,17 @@ Building a backend-driven automation platform for AI video content creation and 
   - Automatic fallback to centered 9:16 Lanczos crop.
 - **Safe-Zone Dynamic Subtitle Burning**: ASS subtitles (`PlayResX: 1080, PlayResY: 1920, MarginV: 440`) with dynamic word-level highlighting positioned above mobile platform UI controls.
 
+### 8. Social Media Automations & Execution History Tracking
+- **Persona Social OAuth Integrations**: Connect YouTube channels and Instagram Professional accounts per persona via OAuth 2.0 with persistent token refresh.
+- **Randomized Schedule Windows & Cooldown Engine**: Configure daily posting time windows (`timeRangeStart` to `timeRangeEnd`) with database-enforced cooldown protection (`cooldownHours`) preventing spam.
+- **5-Minute Publishing Daemon (`AutomationWorker`)**: Dedicated worker daemon running in `src/worker.ts` polling active rules every 5 minutes.
+- **Real-Time Execution Run Logging (`AutomationRun`)**: Records all automation execution attempts (`IN_PROGRESS`, `SUCCESS`, `FAILED`, `SKIPPED_NO_ASSETS`, `SKIPPED_COOLDOWN`, `SKIPPED_QUOTA`) in real-time in the `AutomationRun` table.
+- **History & Runs REST API (`GET /api/automations/runs`)**: Exposes paginated, sorted, and filtered execution history for dynamic UI display (showing titles, timestamps, public URLs, error tracebacks, and persona tags).
+
 ---
 
 ## Decoupled Frontend Integration
-- **Web Client Application**: Decoupled Next.js application (`AI-vid-frontend`, port `3000`) consuming the REST API on port `6001` with Bearer JWT tokens. Provides dashboards for persona management (view, create, edit, clone, filter, paginate), project tracking, and shorts conversion.
+- **Web Client Application**: Decoupled Next.js application (`AI-vid-frontend`, port `3000`) consuming the REST API on port `6001` with Bearer JWT tokens. Provides dashboards for persona management (view, create, edit, clone, filter, paginate), project tracking, shorts conversion, and automation posting history.
 
 ---
 
