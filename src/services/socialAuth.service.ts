@@ -236,6 +236,79 @@ export class SocialAuthService {
   }
 
   /**
+   * Ensures an Instagram access token is valid and auto-refreshes long-lived tokens if expiring.
+   */
+  async ensureValidInstagramToken(personaId: number, teamId: number): Promise<string> {
+    const account = await prisma.personaSocialAccount.findUnique({
+      where: { personaId_platform: { personaId, platform: SocialPlatform.INSTAGRAM } },
+    });
+
+    if (!account) {
+      throw new Error(`No Instagram account connected for Persona #${personaId}`);
+    }
+
+    if (account.teamId !== teamId) {
+      throw new Error(`Unauthorized team access to Persona #${personaId} Instagram account`);
+    }
+
+    if (!config.INSTAGRAM_CLIENT_ID || account.accessToken === "mock_long_lived_token") {
+      return account.accessToken;
+    }
+
+    const now = Date.now();
+    const hasExpiry = account.tokenExpiresAt !== null;
+    const expiresAt = hasExpiry ? account.tokenExpiresAt!.getTime() : null;
+    const isExplicitlyInvalidated = expiresAt !== null && expiresAt === 0;
+    const isExpired = expiresAt !== null && expiresAt <= now;
+    const isExpiringSoon = expiresAt !== null && !isExpired && (expiresAt - now < 7 * 24 * 3600 * 1000);
+
+    if (isExplicitlyInvalidated) {
+      throw new Error(
+        "Instagram access token has expired or is invalid. Please re-authenticate your Instagram account under Persona Settings -> Automations."
+      );
+    }
+
+    if (isExpired) {
+      console.warn(`[SocialAuthService]: Instagram token for Persona #${personaId} has expired. Attempting refresh...`);
+    }
+
+    if ((isExpiringSoon || isExpired) && config.INSTAGRAM_AUTH_TYPE === "instagram") {
+      try {
+        console.log(`[SocialAuthService]: Refreshing long-lived Instagram access token for Persona #${personaId}...`);
+        const refreshUrl = `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${account.accessToken}`;
+        const res = await fetch(refreshUrl);
+        const data = (await res.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
+
+        if (res.ok && data.access_token) {
+          const newExpiresAt = new Date(Date.now() + (data.expires_in || 60 * 24 * 3600) * 1000);
+          await prisma.personaSocialAccount.update({
+            where: { id: account.id },
+            data: {
+              accessToken: data.access_token,
+              tokenExpiresAt: newExpiresAt,
+              updatedAt: new Date(),
+            },
+          });
+          console.log(`[SocialAuthService]: ✅ Successfully refreshed Instagram access token (valid until ${newExpiresAt.toISOString()})`);
+          return data.access_token;
+        } else {
+          console.warn(`[SocialAuthService]: Could not auto-refresh Instagram token:`, data.error?.message || res.statusText);
+        }
+      } catch (err) {
+        console.warn(`[SocialAuthService]: Failed to refresh Instagram token for Persona #${personaId}:`, err);
+      }
+    }
+
+    if (isExpired) {
+      throw new Error(
+        "Instagram access token has expired. Please re-authenticate your Instagram account under Persona Settings -> Automations."
+      );
+    }
+
+    return account.accessToken;
+  }
+
+  /**
    * Generates Meta OAuth authorization URL for Instagram Reels publishing.
    * Supports both Facebook Login for Business (default) and Direct Instagram Login.
    */
@@ -251,7 +324,7 @@ export class SocialAuthService {
     if (config.INSTAGRAM_AUTH_TYPE === "instagram") {
       // Direct Instagram Login for Business
       const scopes = ["instagram_business_basic", "instagram_business_content_publish"].join(",");
-      return `https://api.instagram.com/oauth/authorize?client_id=${config.INSTAGRAM_CLIENT_ID}&redirect_uri=${redirectUri}&scope=${scopes}&response_type=code&state=${state}`;
+      return `https://www.instagram.com/oauth/authorize?enable_fb_login=0&force_authentication=1&client_id=${config.INSTAGRAM_CLIENT_ID}&redirect_uri=${redirectUri}&scope=${scopes}&response_type=code&state=${state}`;
     }
 
     // Default: Facebook Login for Business (Instagram Graph API)
@@ -325,23 +398,39 @@ export class SocialAuthService {
         throw new Error(shortTokenData.error_message || shortTokenData.error?.message || "Failed to exchange Instagram authorization code");
       }
 
-      // 2. Exchange for 60-day long-lived token
-      const longTokenUrl = `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${config.INSTAGRAM_CLIENT_SECRET}&access_token=${shortTokenData.access_token}`;
-      const longTokenRes = await fetch(longTokenUrl);
-      const longTokenData = (await longTokenRes.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
+      // 2. Exchange for 60-day long-lived token (if applicable for Basic Display tokens)
+      accessToken = shortTokenData.access_token;
+      expiresIn = 60 * 24 * 3600;
 
-      accessToken = longTokenData.access_token || shortTokenData.access_token;
-      expiresIn = longTokenData.expires_in || 60 * 24 * 3600;
+      try {
+        const longTokenUrl = `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${config.INSTAGRAM_CLIENT_SECRET}&access_token=${shortTokenData.access_token}`;
+        const longTokenRes = await fetch(longTokenUrl);
+        const longTokenData = (await longTokenRes.json()) as { access_token?: string; expires_in?: number; error?: { message: string } };
 
-      // 3. Query Instagram User profile
-      const profileUrl = `https://graph.instagram.com/v20.0/me?fields=user_id,username,name,profile_picture_url&access_token=${accessToken}`;
+        if (longTokenRes.ok && longTokenData.access_token) {
+          console.log("[SocialAuthService]: ✅ Successfully exchanged for long-lived Instagram token");
+          accessToken = longTokenData.access_token;
+          expiresIn = longTokenData.expires_in || 60 * 24 * 3600;
+        } else {
+          console.warn("[SocialAuthService]: Long-lived exchange notice (using primary access token):", longTokenData.error?.message || longTokenRes.statusText);
+        }
+      } catch (exchangeErr) {
+        console.warn("[SocialAuthService]: Long-lived token exchange skipped, using initial token:", exchangeErr);
+      }
+
+      // 3. Query Instagram User profile with valid fields (id, username, account_type)
+      const profileUrl = `https://graph.instagram.com/v20.0/me?fields=id,username,account_type&access_token=${accessToken}`;
       const profileRes = await fetch(profileUrl);
-      const profileData = (await profileRes.json()) as { user_id?: string | number; id?: string | number; username?: string; name?: string; profile_picture_url?: string };
+      const profileData = (await profileRes.json()) as { id?: string | number; username?: string; account_type?: string; error?: { message: string } };
 
-      const rawId = profileData.user_id ?? profileData.id ?? shortTokenData.user_id ?? `IG_${Date.now()}`;
+      if (!profileRes.ok) {
+        console.warn("[SocialAuthService]: Warning fetching profile details from /me:", profileData.error?.message || profileRes.statusText);
+      }
+
+      const rawId = profileData.id ?? shortTokenData.user_id ?? `IG_${Date.now()}`;
       accountId = String(rawId);
-      accountName = profileData.username ? `@${profileData.username}` : (profileData.name ? `@${profileData.name}` : `@${persona.name.toLowerCase()}`);
-      accountPicture = profileData.profile_picture_url ? String(profileData.profile_picture_url) : null;
+      accountName = profileData.username ? `@${profileData.username}` : `@${persona.name.toLowerCase()}`;
+      accountPicture = null;
     } else {
       // 1. Exchange authorization code for short-lived token via Facebook Graph API
       const tokenUrl = "https://graph.facebook.com/v20.0/oauth/access_token";

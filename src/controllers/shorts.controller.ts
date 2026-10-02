@@ -373,7 +373,9 @@ export class ShortsController {
         errMsg.includes("No connected") ||
         errMsg.includes("Unsupported platform") ||
         errMsg.includes("Invalid") ||
-        errMsg.includes("not found at")
+        errMsg.includes("not found at") ||
+        errMsg.includes("expired") ||
+        errMsg.includes("re-authenticate")
       ) {
         sendApiError(res, 400, errMsg, { error: "Bad Request" });
         return;
