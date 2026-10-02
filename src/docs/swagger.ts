@@ -784,6 +784,7 @@ export const swaggerSpec = {
                 type: "object",
                 required: ["teamId", "personaId", "platform", "targetType"],
                 properties: {
+                  name: { type: "string", example: "US EST Morning Shorts Automation" },
                   teamId: { type: "integer" },
                   personaId: { type: "integer" },
                   platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM"] },

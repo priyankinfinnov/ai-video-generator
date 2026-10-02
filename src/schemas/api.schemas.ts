@@ -114,6 +114,7 @@ export const addTeamMemberSchema = z.object({
 
 // Automation Schemas
 export const createAutomationSchema = z.object({
+  name: z.string().trim().max(100).optional().nullable(),
   teamId: z.number().int().positive("teamId must be a positive integer"),
   personaId: z.number().int().positive("personaId must be a positive integer"),
   platform: z.nativeEnum(SocialPlatform),
@@ -140,6 +141,7 @@ export const createAutomationSchema = z.object({
 });
 
 export const updateAutomationSchema = z.object({
+  name: z.string().trim().max(100).optional().nullable(),
   platform: z.nativeEnum(SocialPlatform).optional(),
   targetType: z.nativeEnum(AutomationTarget).optional(),
   uploadType: z.nativeEnum(UploadType).optional(),

@@ -66,6 +66,7 @@ describe("AutomationService", () => {
   describe("checkCooldown", () => {
     const mockAutomation: Automation = {
       id: 1,
+      name: "Test Automation",
       teamId: 1,
       personaId: 10,
       platform: SocialPlatform.YOUTUBE,

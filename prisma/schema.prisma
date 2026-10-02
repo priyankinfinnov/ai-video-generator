@@ -316,6 +316,7 @@ model PersonaSocialAccount {
 
 model Automation {
   id              Int               @id @default(autoincrement())
+  name            String?
   teamId          Int               @default(1)
   team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
   personaId       Int

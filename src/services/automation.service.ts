@@ -15,6 +15,7 @@ import { instagramPublishService } from "./instagramPublish.service";
 import { PaginationParams, PaginatedResponse, formatPaginatedResponse } from "../utils/pagination";
 
 export interface CreateAutomationInput {
+  name?: string | null;
   teamId: number;
   personaId: number;
   platform: SocialPlatform;
@@ -31,6 +32,7 @@ export interface CreateAutomationInput {
 }
 
 export interface UpdateAutomationInput {
+  name?: string | null;
   platform?: SocialPlatform;
   targetType?: AutomationTarget;
   uploadType?: UploadType;
@@ -166,6 +168,7 @@ export class AutomationService {
 
     return await prisma.automation.create({
       data: {
+        name: input.name ?? null,
         teamId: input.teamId,
         personaId: input.personaId,
         platform: input.platform,
@@ -267,6 +270,7 @@ export class AutomationService {
     return await prisma.automation.update({
       where: { id },
       data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.platform !== undefined ? { platform: input.platform } : {}),
         ...(input.targetType !== undefined ? { targetType: input.targetType } : {}),
         ...(input.uploadType !== undefined ? { uploadType: input.uploadType } : {}),
