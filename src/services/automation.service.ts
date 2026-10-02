@@ -1,6 +1,8 @@
 import { prisma } from "../config/db";
 import {
   Automation,
+  AutomationRun,
+  AutomationRunStatus,
   SocialPlatform,
   AutomationTarget,
   UploadType,
@@ -48,7 +50,76 @@ export interface UpdateAutomationInput {
   customConfig?: Record<string, unknown> | null;
 }
 
+export interface AutomationRunFilter {
+  automationId?: number;
+  personaId?: number;
+  platform?: SocialPlatform;
+  targetType?: AutomationTarget;
+  status?: AutomationRunStatus;
+  sortBy?: "startedAt" | "completedAt" | "createdAt";
+  sortOrder?: "asc" | "desc";
+}
+
 export class AutomationService {
+  /**
+   * Lists automation runs with filtering, sorting, and pagination.
+   */
+  async listAutomationRuns(
+    teamId: number,
+    filter?: AutomationRunFilter,
+    pagination?: PaginationParams
+  ): Promise<AutomationRun[] | PaginatedResponse<AutomationRun>> {
+    const where: Prisma.AutomationRunWhereInput = { teamId };
+
+    if (filter?.automationId !== undefined) {
+      where.automationId = filter.automationId;
+    }
+    if (filter?.personaId !== undefined) {
+      where.personaId = filter.personaId;
+    }
+    if (filter?.platform !== undefined) {
+      where.platform = filter.platform;
+    }
+    if (filter?.targetType !== undefined) {
+      where.targetType = filter.targetType;
+    }
+    if (filter?.status !== undefined) {
+      where.status = filter.status;
+    }
+
+    const sortBy = filter?.sortBy || "startedAt";
+    const sortOrder = filter?.sortOrder || "desc";
+    const orderBy: Prisma.AutomationRunOrderByWithRelationInput = { [sortBy]: sortOrder };
+
+    const include = {
+      persona: { select: { id: true, name: true } },
+      automation: { select: { id: true, name: true } },
+      videoProject: { select: { id: true, type: true } },
+      shortsClip: { select: { id: true, title: true } },
+    };
+
+    if (!pagination) {
+      return await prisma.automationRun.findMany({
+        where,
+        orderBy,
+        include,
+      });
+    }
+
+    const [totalCount, items] = await Promise.all([
+      prisma.automationRun.count({ where }),
+      prisma.automationRun.findMany({
+        where,
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy,
+        include,
+      }),
+    ]);
+
+    return formatPaginatedResponse(items, totalCount, pagination);
+  }
+
   /**
    * Generates a randomized Date within the HH:mm time window.
    */
@@ -421,8 +492,9 @@ export class AutomationService {
    * 1. Evaluates Cooldown
    * 2. Evaluates Schedule window
    * 3. Finds eligible COMPLETED asset
-   * 4. Uploads to platform
-   * 5. Recalculates next cycle schedule
+   * 4. Logs AutomationRun (IN_PROGRESS -> SUCCESS / FAILED / SKIPPED)
+   * 5. Uploads to platform
+   * 6. Recalculates next cycle schedule
    */
   async executeAutomation(automationId: number, isManualTrigger: boolean = false): Promise<boolean> {
     const automation = await prisma.automation.findUnique({
@@ -446,6 +518,21 @@ export class AutomationService {
       console.log(
         `[AutomationService]: ⏸️ Automation #${automation.id} deferred: Cooldown active (${cooldownResult.hoursRemaining}h remaining)`
       );
+      await prisma.automationRun.create({
+        data: {
+          teamId: automation.teamId,
+          automationId: automation.id,
+          personaId: automation.personaId,
+          platform: automation.platform,
+          targetType: automation.targetType,
+          uploadType: automation.uploadType,
+          status: AutomationRunStatus.SKIPPED_COOLDOWN,
+          startedAt: new Date(),
+          completedAt: new Date(),
+          isManualTrigger,
+          errorMessage: `Cooldown active (${cooldownResult.hoursRemaining}h remaining)`,
+        },
+      });
       return false;
     }
 
@@ -455,6 +542,21 @@ export class AutomationService {
       console.log(
         `[AutomationService]: ⏸️ Automation #${automation.id} deferred: Quota reached (${quotaResult.count}/${quotaResult.limit} posts in period)`
       );
+      await prisma.automationRun.create({
+        data: {
+          teamId: automation.teamId,
+          automationId: automation.id,
+          personaId: automation.personaId,
+          platform: automation.platform,
+          targetType: automation.targetType,
+          uploadType: automation.uploadType,
+          status: AutomationRunStatus.SKIPPED_QUOTA,
+          startedAt: new Date(),
+          completedAt: new Date(),
+          isManualTrigger,
+          errorMessage: `Quota reached (${quotaResult.count}/${quotaResult.limit} posts in period)`,
+        },
+      });
       return false;
     }
 
@@ -491,13 +593,77 @@ export class AutomationService {
 
       if (!project) {
         console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED VideoProject found for Persona #${automation.personaId}`);
+        await prisma.automationRun.create({
+          data: {
+            teamId: automation.teamId,
+            automationId: automation.id,
+            personaId: automation.personaId,
+            platform: automation.platform,
+            targetType: automation.targetType,
+            uploadType: automation.uploadType,
+            status: AutomationRunStatus.SKIPPED_NO_ASSETS,
+            startedAt: new Date(),
+            completedAt: new Date(),
+            isManualTrigger,
+            errorMessage: "No eligible unuploaded COMPLETED VideoProject found",
+          },
+        });
         return false;
       }
 
-      await youtubeUploadService.uploadProjectDraft(project, {
-        uploadType: automation.uploadType,
+      let title = `Project ${project.id}`;
+      if (project.rawInputText) {
+        title = project.rawInputText.slice(0, 100);
+      } else if (project.generatedScript) {
+        title = project.generatedScript.split("\n")[0].replace(/^#+\s*/, "").slice(0, 100);
+      }
+
+      const run = await prisma.automationRun.create({
+        data: {
+          teamId: automation.teamId,
+          automationId: automation.id,
+          personaId: automation.personaId,
+          platform: automation.platform,
+          targetType: automation.targetType,
+          uploadType: automation.uploadType,
+          videoProjectId: project.id,
+          title,
+          status: AutomationRunStatus.IN_PROGRESS,
+          startedAt: new Date(),
+          isManualTrigger,
+        },
       });
-      didPost = true;
+
+      try {
+        await youtubeUploadService.uploadProjectDraft(project, {
+          uploadType: automation.uploadType,
+        });
+
+        const updatedProject = await prisma.videoProject.findUnique({ where: { id: project.id } });
+
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.SUCCESS,
+            completedAt: new Date(),
+            postUrl: updatedProject?.youtubeUrl || updatedProject?.youtubeStudioUrl || null,
+            mediaId: updatedProject?.youtubeVideoId || null,
+          },
+        });
+
+        didPost = true;
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.FAILED,
+            completedAt: new Date(),
+            errorMessage: errMsg,
+          },
+        });
+        throw err;
+      }
     } else if (automation.targetType === AutomationTarget.SHORTS_CLIP && automation.platform === SocialPlatform.YOUTUBE) {
       // Find oldest COMPLETED shorts clip not uploaded to YouTube
       const clip = await prisma.shortsClip.findFirst({
@@ -507,18 +673,77 @@ export class AutomationService {
           shortsProject: { videoProject: { personaId: automation.personaId } },
           OR: [{ youtubeStatus: UploadStatus.NOT_UPLOADED }, { youtubeStatus: null }],
         },
+        include: { shortsProject: { select: { videoProjectId: true } } },
         orderBy: { createdAt: "asc" },
       });
 
       if (!clip) {
         console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED ShortsClip for YouTube found for Persona #${automation.personaId}`);
+        await prisma.automationRun.create({
+          data: {
+            teamId: automation.teamId,
+            automationId: automation.id,
+            personaId: automation.personaId,
+            platform: automation.platform,
+            targetType: automation.targetType,
+            uploadType: automation.uploadType,
+            status: AutomationRunStatus.SKIPPED_NO_ASSETS,
+            startedAt: new Date(),
+            completedAt: new Date(),
+            isManualTrigger,
+            errorMessage: "No eligible unuploaded COMPLETED ShortsClip found for YouTube",
+          },
+        });
         return false;
       }
 
-      await youtubeUploadService.uploadShortsClip(clip, automation.personaId, {
-        uploadType: automation.uploadType,
+      const run = await prisma.automationRun.create({
+        data: {
+          teamId: automation.teamId,
+          automationId: automation.id,
+          personaId: automation.personaId,
+          platform: automation.platform,
+          targetType: automation.targetType,
+          uploadType: automation.uploadType,
+          shortsClipId: clip.id,
+          videoProjectId: clip.shortsProject?.videoProjectId,
+          title: clip.title,
+          status: AutomationRunStatus.IN_PROGRESS,
+          startedAt: new Date(),
+          isManualTrigger,
+        },
       });
-      didPost = true;
+
+      try {
+        await youtubeUploadService.uploadShortsClip(clip, automation.personaId, {
+          uploadType: automation.uploadType,
+        });
+
+        const updatedClip = await prisma.shortsClip.findUnique({ where: { id: clip.id } });
+
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.SUCCESS,
+            completedAt: new Date(),
+            postUrl: updatedClip?.youtubeUrl || null,
+            mediaId: updatedClip?.youtubeVideoId || null,
+          },
+        });
+
+        didPost = true;
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.FAILED,
+            completedAt: new Date(),
+            errorMessage: errMsg,
+          },
+        });
+        throw err;
+      }
     } else if (automation.targetType === AutomationTarget.SHORTS_CLIP && automation.platform === SocialPlatform.INSTAGRAM) {
       // Find oldest COMPLETED shorts clip not uploaded to Instagram
       const clip = await prisma.shortsClip.findFirst({
@@ -528,16 +753,75 @@ export class AutomationService {
           shortsProject: { videoProject: { personaId: automation.personaId } },
           OR: [{ instagramStatus: UploadStatus.NOT_UPLOADED }, { instagramStatus: null }],
         },
+        include: { shortsProject: { select: { videoProjectId: true } } },
         orderBy: { createdAt: "asc" },
       });
 
       if (!clip) {
         console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED ShortsClip for Instagram found for Persona #${automation.personaId}`);
+        await prisma.automationRun.create({
+          data: {
+            teamId: automation.teamId,
+            automationId: automation.id,
+            personaId: automation.personaId,
+            platform: automation.platform,
+            targetType: automation.targetType,
+            uploadType: automation.uploadType,
+            status: AutomationRunStatus.SKIPPED_NO_ASSETS,
+            startedAt: new Date(),
+            completedAt: new Date(),
+            isManualTrigger,
+            errorMessage: "No eligible unuploaded COMPLETED ShortsClip found for Instagram",
+          },
+        });
         return false;
       }
 
-      await instagramPublishService.publishReel(clip, automation.personaId);
-      didPost = true;
+      const run = await prisma.automationRun.create({
+        data: {
+          teamId: automation.teamId,
+          automationId: automation.id,
+          personaId: automation.personaId,
+          platform: automation.platform,
+          targetType: automation.targetType,
+          uploadType: automation.uploadType,
+          shortsClipId: clip.id,
+          videoProjectId: clip.shortsProject?.videoProjectId,
+          title: clip.title,
+          status: AutomationRunStatus.IN_PROGRESS,
+          startedAt: new Date(),
+          isManualTrigger,
+        },
+      });
+
+      try {
+        await instagramPublishService.publishReel(clip, automation.personaId);
+
+        const updatedClip = await prisma.shortsClip.findUnique({ where: { id: clip.id } });
+
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.SUCCESS,
+            completedAt: new Date(),
+            postUrl: updatedClip?.instagramUrl || null,
+            mediaId: updatedClip?.instagramMediaId || null,
+          },
+        });
+
+        didPost = true;
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        await prisma.automationRun.update({
+          where: { id: run.id },
+          data: {
+            status: AutomationRunStatus.FAILED,
+            completedAt: new Date(),
+            errorMessage: errMsg,
+          },
+        });
+        throw err;
+      }
     } else {
       console.warn(
         `[AutomationService]: ⚠️ Automation #${automation.id} skipped: Unsupported target type '${automation.targetType}' for platform '${automation.platform}'`
@@ -546,7 +830,7 @@ export class AutomationService {
     }
 
     if (didPost) {
-      // 4. Update lastRunAt and generate next cycle's schedule using computeNextSchedule
+      // 5. Update lastRunAt and generate next cycle's schedule using computeNextSchedule
       const nextSchedule = this.computeNextSchedule(automation);
 
       await prisma.automation.update({

@@ -256,6 +256,10 @@ router.get("/automations", requireTeamAccess, (req, res, next) => {
   automationController.listAutomations(req, res).catch(next);
 });
 
+router.get("/automations/runs", requireTeamAccess, (req, res, next) => {
+  automationController.listAutomationRuns(req, res).catch(next);
+});
+
 router.get("/automations/:id", requireTeamAccess, (req, res, next) => {
   automationController.getAutomationById(req, res).catch(next);
 });

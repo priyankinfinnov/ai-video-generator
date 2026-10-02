@@ -86,4 +86,35 @@ describe("AutomationController", () => {
       );
     });
   });
+
+  describe("listAutomationRuns", () => {
+    it("should return 200 with paginated automation runs", async () => {
+      mockRequest.query = { page: "1", pageSize: "10", status: "SUCCESS" };
+      const mockRuns = {
+        items: [
+          {
+            id: 1,
+            teamId: 1,
+            automationId: 2,
+            platform: SocialPlatform.YOUTUBE,
+            targetType: AutomationTarget.LONG_FORM_VIDEO,
+            status: "SUCCESS",
+            title: "Test Run",
+          },
+        ],
+        totalCount: 1,
+        page: 1,
+        pageSize: 10,
+        totalPages: 1,
+      };
+
+      (automationService.listAutomationRuns as jest.Mock).mockResolvedValue(mockRuns);
+
+      await automationController.listAutomationRuns(mockRequest as Request, mockResponse as Response);
+
+      expect(responseStatus).toHaveBeenCalledWith(200);
+      expect(responseJson).toHaveBeenCalledWith(mockRuns);
+    });
+  });
 });
+
