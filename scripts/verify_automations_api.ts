@@ -1,3 +1,5 @@
+process.env.NODE_ENV = process.env.NODE_ENV || "test";
+
 import { config } from "../src/config/env";
 import { startServer, server } from "../src/server";
 import { prisma } from "../src/config/db";
@@ -5,10 +7,17 @@ import { SocialPlatform, AutomationTarget, UploadType, ScheduleFrequency, Upload
 
 async function verifyAutomationsApi() {
   console.log("================================================================");
-  console.log("🚀 Starting Live Social Automations API Verification Suite");
+  console.log("🚀 Starting Live Social Automations API Verification Suite (NODE_ENV=test)");
   console.log("================================================================");
 
-  const port = 6005; // Use dedicated port for verification
+  // Safety assertion check to guarantee test database isolation
+  if (!config.DATABASE_URL.includes("ai_video_generator_test")) {
+    throw new Error(
+      "CRITICAL SAFETY VIOLATION: Attempted to run E2E automations verification on a non-test database! Aborting to protect development data."
+    );
+  }
+
+  const port = config.PORT || 6011;
   startServer(port);
 
   // Allow server to start

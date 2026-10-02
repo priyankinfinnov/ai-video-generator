@@ -1,11 +1,20 @@
+process.env.NODE_ENV = process.env.NODE_ENV || "test";
+
 import { config } from "../src/config/env";
 import { startServer, server } from "../src/server";
 import { prisma } from "../src/config/db";
 
 async function runLiveVerification() {
-  console.log("Starting End-to-End Live API & Auth Verification...");
+  console.log("Starting End-to-End Live API & Auth Verification (NODE_ENV=test)...");
 
-  const port = config.PORT || 6001;
+  // Safety assertion check to guarantee test database isolation
+  if (!config.DATABASE_URL.includes("ai_video_generator_test")) {
+    throw new Error(
+      "CRITICAL SAFETY VIOLATION: Attempted to run E2E verification on a non-test database! Aborting to protect development data."
+    );
+  }
+
+  const port = config.PORT || 6011;
   startServer(port);
 
   // Allow server a brief moment to start

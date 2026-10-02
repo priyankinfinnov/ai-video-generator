@@ -12,8 +12,28 @@ setGlobalDispatcher(
   })
 );
 
-// Load environment variables
-dotenv.config();
+// Load environment variables with test isolation support
+const currentEnv = process.env.NODE_ENV || "development";
+if (currentEnv === "test") {
+  const testEnvPath = path.resolve(process.cwd(), ".env.test");
+  if (fs.existsSync(testEnvPath)) {
+    dotenv.config({ path: testEnvPath, override: true });
+  } else {
+    dotenv.config({ override: true });
+  }
+} else {
+  dotenv.config();
+}
+
+// Fail-Safe Assertion Guard: Ensure test environment NEVER targets development database
+if (process.env.NODE_ENV === "test") {
+  const dbUrl = process.env.DATABASE_URL || "";
+  if (dbUrl.includes("/ai_video_generator?") || dbUrl.endsWith("/ai_video_generator")) {
+    throw new Error(
+      "CRITICAL SAFETY VIOLATION: NODE_ENV is set to 'test', but DATABASE_URL points to the development database ('ai_video_generator'). Aborting execution to prevent development data loss."
+    );
+  }
+}
 
 export interface Config {
   PORT: number;
