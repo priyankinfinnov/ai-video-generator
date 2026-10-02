@@ -134,6 +134,7 @@ export const createAutomationSchema = z.object({
     .optional()
     .nullable(),
   cooldownHours: z.number().int().min(0, "cooldownHours must be >= 0").optional(),
+  postsPerPeriod: z.number().int().min(1, "postsPerPeriod must be >= 1").max(100).optional().nullable(),
   intervalHours: z.number().int().positive().optional().nullable(),
   daysOfWeek: z.array(z.number().int().min(0).max(6)).optional(),
   isEnabled: z.boolean().optional(),
@@ -159,6 +160,7 @@ export const updateAutomationSchema = z.object({
     .optional()
     .nullable(),
   cooldownHours: z.number().int().min(0, "cooldownHours must be >= 0").optional(),
+  postsPerPeriod: z.number().int().min(1, "postsPerPeriod must be >= 1").max(100).optional().nullable(),
   intervalHours: z.number().int().positive().optional().nullable(),
   daysOfWeek: z.array(z.number().int().min(0).max(6)).optional(),
   isEnabled: z.boolean().optional(),

@@ -26,10 +26,12 @@ jest.mock("../config/db", () => ({
     },
     videoProject: {
       findFirst: jest.fn(),
+      count: jest.fn(),
       update: jest.fn(),
     },
     shortsClip: {
       findFirst: jest.fn(),
+      count: jest.fn(),
       update: jest.fn(),
     },
     personaSocialAccount: {
@@ -77,6 +79,7 @@ describe("AutomationService", () => {
       timeRangeEnd: "18:00",
       scheduledPostAt: new Date(),
       cooldownHours: 24,
+      postsPerPeriod: 1,
       intervalHours: null,
       daysOfWeek: [],
       isEnabled: true,
@@ -142,6 +145,50 @@ describe("AutomationService", () => {
           }),
         })
       );
+    });
+  });
+
+  describe("checkQuota", () => {
+    const mockMultiAutomation: Automation = {
+      id: 1,
+      name: "3x Daily Automation",
+      teamId: 1,
+      personaId: 10,
+      platform: SocialPlatform.YOUTUBE,
+      targetType: AutomationTarget.LONG_FORM_VIDEO,
+      uploadType: UploadType.DRAFT,
+      frequency: ScheduleFrequency.MULTIPLE_TIMES_DAILY,
+      postsPerPeriod: 3,
+      timeRangeStart: "14:00",
+      timeRangeEnd: "18:00",
+      scheduledPostAt: new Date(),
+      cooldownHours: 4,
+      intervalHours: null,
+      daysOfWeek: [],
+      isEnabled: true,
+      customConfig: null,
+      lastRunAt: null,
+      nextRunAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    it("should allow posting when post count is less than postsPerPeriod", async () => {
+      (prisma.videoProject.count as jest.Mock).mockResolvedValue(2);
+
+      const result = await automationService.checkQuota(mockMultiAutomation);
+      expect(result.canPost).toBe(true);
+      expect(result.count).toBe(2);
+      expect(result.limit).toBe(3);
+    });
+
+    it("should block posting when post count reaches postsPerPeriod", async () => {
+      (prisma.videoProject.count as jest.Mock).mockResolvedValue(3);
+
+      const result = await automationService.checkQuota(mockMultiAutomation);
+      expect(result.canPost).toBe(false);
+      expect(result.count).toBe(3);
+      expect(result.limit).toBe(3);
     });
   });
 

@@ -25,6 +25,7 @@ export interface CreateAutomationInput {
   timeRangeStart?: string | null;
   timeRangeEnd?: string | null;
   cooldownHours?: number;
+  postsPerPeriod?: number | null;
   intervalHours?: number | null;
   daysOfWeek?: number[];
   isEnabled?: boolean;
@@ -40,6 +41,7 @@ export interface UpdateAutomationInput {
   timeRangeStart?: string | null;
   timeRangeEnd?: string | null;
   cooldownHours?: number;
+  postsPerPeriod?: number | null;
   intervalHours?: number | null;
   daysOfWeek?: number[];
   isEnabled?: boolean;
@@ -83,6 +85,120 @@ export class AutomationService {
     }
 
     return scheduled;
+  }
+
+  /**
+   * Computes the next randomized schedule date taking into account frequency, time window,
+   * cooldown hours, and daily/weekly quotas.
+   */
+  computeNextSchedule(automation: Automation, baseDate: Date = new Date()): Date {
+    const { timeRangeStart, timeRangeEnd, cooldownHours, frequency } = automation;
+    const cooldownMs = (cooldownHours || 0) * 3600 * 1000;
+
+    // Earliest time allowed based on cooldown from baseDate
+    const earliestTime = new Date(baseDate.getTime() + (cooldownHours ? cooldownMs : 0));
+
+    if (!timeRangeStart || !timeRangeEnd) {
+      return earliestTime;
+    }
+
+    const [startH, startM] = timeRangeStart.split(":").map((v) => parseInt(v, 10) || 0);
+    const [endH, endM] = timeRangeEnd.split(":").map((v) => parseInt(v, 10) || 0);
+
+    const startTotal = startH * 60 + startM;
+    const endTotal = endH * 60 + endM;
+
+    const minMinutes = Math.min(startTotal, endTotal);
+    const maxMinutes = Math.max(startTotal, endTotal);
+
+    // If MULTIPLE_TIMES_DAILY or MULTIPLE_TIMES_WEEKLY or EVERY_X_HOURS, check if we can schedule another post TODAY
+    if (
+      frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY ||
+      frequency === ScheduleFrequency.MULTIPLE_TIMES_WEEKLY ||
+      frequency === ScheduleFrequency.EVERY_X_HOURS
+    ) {
+      const todayStart = new Date(earliestTime);
+      todayStart.setHours(Math.floor(minMinutes / 60), minMinutes % 60, 0, 0);
+
+      const todayEnd = new Date(earliestTime);
+      todayEnd.setHours(Math.floor(maxMinutes / 60), maxMinutes % 60, 0, 0);
+
+      // If earliestTime is BEFORE today's endWindow, schedule post later today!
+      if (earliestTime.getTime() < todayEnd.getTime()) {
+        const windowStartMs = Math.max(earliestTime.getTime(), todayStart.getTime());
+        const windowEndMs = todayEnd.getTime();
+        const randomMs = windowStartMs + Math.random() * (windowEndMs - windowStartMs);
+        return new Date(randomMs);
+      }
+    }
+
+    // Default / Next Day: advance to tomorrow's target window
+    const targetDate = new Date(earliestTime);
+    targetDate.setDate(targetDate.getDate() + 1);
+
+    const randomMinuteOfDay = Math.floor(minMinutes + Math.random() * (maxMinutes - minMinutes));
+    const hours = Math.floor(randomMinuteOfDay / 60);
+    const minutes = randomMinuteOfDay % 60;
+    targetDate.setHours(hours, minutes, 0, 0);
+
+    return targetDate;
+  }
+
+  /**
+   * Verifies database to ensure maximum post quota per period (daily/weekly) is not exceeded.
+   */
+  async checkQuota(
+    automation: Automation
+  ): Promise<{ canPost: boolean; count: number; limit: number }> {
+    if (
+      automation.frequency !== ScheduleFrequency.MULTIPLE_TIMES_DAILY &&
+      automation.frequency !== ScheduleFrequency.MULTIPLE_TIMES_WEEKLY
+    ) {
+      return { canPost: true, count: 0, limit: 0 };
+    }
+
+    const limit = automation.postsPerPeriod && automation.postsPerPeriod > 0 ? automation.postsPerPeriod : 1;
+    const isDaily = automation.frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY;
+
+    const windowMs = isDaily ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
+    const sinceDate = new Date(Date.now() - windowMs);
+
+    let count = 0;
+
+    if (automation.targetType === AutomationTarget.LONG_FORM_VIDEO && automation.platform === SocialPlatform.YOUTUBE) {
+      count = await prisma.videoProject.count({
+        where: {
+          personaId: automation.personaId,
+          teamId: automation.teamId,
+          youtubeStatus: { in: [UploadStatus.DRAFT_UPLOADED, UploadStatus.PUBLISHED] },
+          youtubeUploadedAt: { gte: sinceDate },
+        },
+      });
+    } else if (automation.targetType === AutomationTarget.SHORTS_CLIP && automation.platform === SocialPlatform.YOUTUBE) {
+      count = await prisma.shortsClip.count({
+        where: {
+          teamId: automation.teamId,
+          shortsProject: { videoProject: { personaId: automation.personaId } },
+          youtubeStatus: { in: [UploadStatus.PUBLISHED, UploadStatus.DRAFT_UPLOADED] },
+          youtubeUploadedAt: { gte: sinceDate },
+        },
+      });
+    } else if (automation.targetType === AutomationTarget.SHORTS_CLIP && automation.platform === SocialPlatform.INSTAGRAM) {
+      count = await prisma.shortsClip.count({
+        where: {
+          teamId: automation.teamId,
+          shortsProject: { videoProject: { personaId: automation.personaId } },
+          instagramStatus: UploadStatus.PUBLISHED,
+          instagramUploadedAt: { gte: sinceDate },
+        },
+      });
+    }
+
+    return {
+      canPost: count < limit,
+      count,
+      limit,
+    };
   }
 
   /**
@@ -179,6 +295,7 @@ export class AutomationService {
         timeRangeEnd: input.timeRangeEnd ?? null,
         scheduledPostAt,
         cooldownHours: input.cooldownHours ?? 24,
+        postsPerPeriod: input.postsPerPeriod ?? 1,
         intervalHours: input.intervalHours ?? null,
         daysOfWeek: input.daysOfWeek ?? [],
         isEnabled: input.isEnabled ?? true,
@@ -279,6 +396,7 @@ export class AutomationService {
         ...(input.timeRangeEnd !== undefined ? { timeRangeEnd: input.timeRangeEnd } : {}),
         ...(scheduledPostAt !== existing.scheduledPostAt ? { scheduledPostAt } : {}),
         ...(input.cooldownHours !== undefined ? { cooldownHours: input.cooldownHours } : {}),
+        ...(input.postsPerPeriod !== undefined ? { postsPerPeriod: input.postsPerPeriod } : {}),
         ...(input.intervalHours !== undefined ? { intervalHours: input.intervalHours } : {}),
         ...(input.daysOfWeek !== undefined ? { daysOfWeek: input.daysOfWeek } : {}),
         ...(input.isEnabled !== undefined ? { isEnabled: input.isEnabled } : {}),
@@ -326,6 +444,15 @@ export class AutomationService {
     if (!cooldownResult.canPost && !isManualTrigger) {
       console.log(
         `[AutomationService]: ⏸️ Automation #${automation.id} deferred: Cooldown active (${cooldownResult.hoursRemaining}h remaining)`
+      );
+      return false;
+    }
+
+    // 2. Quota verification for MULTIPLE_TIMES_DAILY / MULTIPLE_TIMES_WEEKLY
+    const quotaResult = await this.checkQuota(automation);
+    if (!quotaResult.canPost && !isManualTrigger) {
+      console.log(
+        `[AutomationService]: ⏸️ Automation #${automation.id} deferred: Quota reached (${quotaResult.count}/${quotaResult.limit} posts in period)`
       );
       return false;
     }
@@ -409,12 +536,8 @@ export class AutomationService {
     }
 
     if (didPost) {
-      // 4. Update lastRunAt and generate next cycle's randomized scheduledPostAt
-      const nextSchedule = this.computeRandomScheduledTime(
-        automation.timeRangeStart,
-        automation.timeRangeEnd,
-        new Date(Date.now() + 24 * 3600 * 1000) // Tomorrow
-      );
+      // 4. Update lastRunAt and generate next cycle's schedule using computeNextSchedule
+      const nextSchedule = this.computeNextSchedule(automation);
 
       await prisma.automation.update({
         where: { id: automation.id },

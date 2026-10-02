@@ -329,6 +329,7 @@ model Automation {
   timeRangeEnd    String?
   scheduledPostAt DateTime?
   cooldownHours   Int               @default(24)
+  postsPerPeriod  Int?              @default(1)
   intervalHours   Int?
   daysOfWeek      Int[]
   isEnabled       Boolean           @default(true)
@@ -361,6 +362,8 @@ enum ScheduleFrequency {
   DAILY
   EVERY_X_HOURS
   WEEKLY
+  MULTIPLE_TIMES_DAILY
+  MULTIPLE_TIMES_WEEKLY
 }
 
 enum UploadStatus {
