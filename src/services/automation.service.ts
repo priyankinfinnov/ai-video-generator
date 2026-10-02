@@ -436,6 +436,7 @@ export class AutomationService {
     }
 
     if (!automation.isEnabled && !isManualTrigger) {
+      console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: Disabled`);
       return false;
     }
 
@@ -457,10 +458,14 @@ export class AutomationService {
       return false;
     }
 
-    // 2. Schedule window check (if not manual and not IMMEDIATE)
+    // 3. Schedule window check (if not manual and not IMMEDIATE)
     if (!isManualTrigger && automation.frequency !== ScheduleFrequency.IMMEDIATE) {
       if (automation.scheduledPostAt && Date.now() < automation.scheduledPostAt.getTime()) {
-        // Scheduled time has not arrived yet
+        const diffMs = automation.scheduledPostAt.getTime() - Date.now();
+        const hoursRemaining = (diffMs / (3600 * 1000)).toFixed(2);
+        console.log(
+          `[AutomationService]: ⏸️ Automation #${automation.id} deferred: Scheduled post time not reached yet (Scheduled: ${automation.scheduledPostAt.toISOString()}, ~${hoursRemaining}h remaining)`
+        );
         return false;
       }
     }
@@ -471,7 +476,7 @@ export class AutomationService {
 
     let didPost = false;
 
-    // 3. Process Target
+    // 4. Process Target
     if (automation.targetType === AutomationTarget.LONG_FORM_VIDEO && automation.platform === SocialPlatform.YOUTUBE) {
       // Find oldest COMPLETED video project not yet uploaded
       const project = await prisma.videoProject.findFirst({
@@ -485,7 +490,7 @@ export class AutomationService {
       });
 
       if (!project) {
-        console.log(`[AutomationService]: No eligible unuploaded VideoProject found for Persona #${automation.personaId}`);
+        console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED VideoProject found for Persona #${automation.personaId}`);
         return false;
       }
 
@@ -506,7 +511,7 @@ export class AutomationService {
       });
 
       if (!clip) {
-        console.log(`[AutomationService]: No eligible unuploaded ShortsClip for YouTube found for Persona #${automation.personaId}`);
+        console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED ShortsClip for YouTube found for Persona #${automation.personaId}`);
         return false;
       }
 
@@ -527,12 +532,17 @@ export class AutomationService {
       });
 
       if (!clip) {
-        console.log(`[AutomationService]: No eligible unuploaded ShortsClip for Instagram found for Persona #${automation.personaId}`);
+        console.log(`[AutomationService]: ⏸️ Automation #${automation.id} deferred: No eligible unuploaded COMPLETED ShortsClip for Instagram found for Persona #${automation.personaId}`);
         return false;
       }
 
       await instagramPublishService.publishReel(clip, automation.personaId);
       didPost = true;
+    } else {
+      console.warn(
+        `[AutomationService]: ⚠️ Automation #${automation.id} skipped: Unsupported target type '${automation.targetType}' for platform '${automation.platform}'`
+      );
+      return false;
     }
 
     if (didPost) {
