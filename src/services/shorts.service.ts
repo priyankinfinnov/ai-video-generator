@@ -1782,11 +1782,12 @@ Return strictly the final verified JSON array of shorts adhering to the exact sa
       const burnResult = await burnVerticalShortSubtitles({
         videoPath: rawClipPath,
         outputPath: subtitledClipPath,
-        style: "shorts-box",
+        style: "tiktok",
         highlightWords: true,
-        highlightColor: "yellow",
+        highlightColor: "green",
+        maxWordsPerCue: 3,
         wordTimestamps: clipWordTimestamps,
-        forceTranscribe: !clipWordTimestamps,
+        forceTranscribe: true,
       });
       const subtitlesSec = Number(((Date.now() - subtitlesStart) / 1000).toFixed(2));
 

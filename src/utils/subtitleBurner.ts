@@ -131,7 +131,7 @@ export function normalizeAssColor(colorStr?: string, defaultColor = "&H0000FFFF&
 
   const namedColors: Record<string, string> = {
     yellow: "&H0000FFFF&",
-    green: "&H0000FF66&",
+    green: "&H0000FF00&",
     "neon-green": "&H0000FF66&",
     cyan: "&H00FFFF00&",
     blue: "&H00FF9900&",
@@ -321,8 +321,8 @@ export function generateAssContentWithWordHighlights(
   const playResX = isVertical ? 1080 : 1920;
   const playResY = isVertical ? 1920 : 1080;
 
-  // Scale font size appropriately for canvas
-  let fontSize = configObj.fontSize ?? (isVertical ? 54 : 48);
+  // Scale font size appropriately for canvas (increased ~20% for high mobile visibility)
+  let fontSize = configObj.fontSize ?? (isVertical ? 65 : 58);
   if (!isVertical && fontSize < 30) {
     fontSize = Math.round(fontSize * 2.2);
   }
@@ -331,7 +331,7 @@ export function generateAssContentWithWordHighlights(
   const highlightColor = normalizeAssColor(options?.highlightColor, "&H0000FFFF&"); // Default: Vibrant Yellow
   let outlineColor = "&H00000000&"; // Black
   let backColor = "&H80000000&"; // Semi-transparent black shadow/box
-  let outline = configObj.outline ?? (isVertical ? 4.0 : 3.5);
+  let outline = configObj.outline ?? (isVertical ? 4.5 : 3.5);
   let shadow = configObj.shadow ?? (isVertical ? 1.0 : 1.5);
   let borderStyle = configObj.borderStyle ?? 1;
   const alignment = configObj.alignment ?? 2; // Bottom-center
@@ -352,7 +352,7 @@ export function generateAssContentWithWordHighlights(
     outline = 4.0;
     shadow = 1.0;
   } else if (preset === "tiktok") {
-    fontSize = Math.max(fontSize, isVertical ? 60 : 56);
+    fontSize = Math.max(fontSize, isVertical ? 72 : 68);
     marginV = isVertical ? 440 : 90;
     outline = 4.5;
   }
@@ -462,7 +462,7 @@ export function buildForceStyleString(styleConfig?: SubtitleStyleOptions | Subti
 
   const isVertical = configObj.aspectRatio === "9:16" || preset.startsWith("shorts-");
   let fontName = configObj.fontName || (isVertical ? "Trebuchet MS" : "Arial");
-  let fontSize = configObj.fontSize ?? (isVertical ? 28 : 22);
+  let fontSize = configObj.fontSize ?? (isVertical ? 34 : 26);
   let primaryColor = configObj.primaryColor || "&H00FFFFFF"; // White
   let outlineColor = configObj.outlineColor || "&H00000000"; // Black
   let outline = configObj.outline ?? (isVertical ? 3.5 : 2.0);
@@ -496,7 +496,7 @@ export function buildForceStyleString(styleConfig?: SubtitleStyleOptions | Subti
       break;
 
     case "tiktok":
-      fontSize = configObj.fontSize ?? (isVertical ? 32 : 26);
+      fontSize = configObj.fontSize ?? (isVertical ? 38 : 31);
       fontName = configObj.fontName || "Trebuchet MS";
       outline = 3.5;
       marginV = isVertical ? 440 : 45;
@@ -600,8 +600,10 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
   let wasAutoTranscribed = false;
   let isAssSubtitles = false;
 
-  // If no subtitles path provided, check if a matching subtitle file exists in the directory (unless forceTranscribe is requested)
-  if (!options.forceTranscribe && (!finalSubtitlesPath || !fs.existsSync(finalSubtitlesPath))) {
+  // If forceTranscribe is requested or pre-computed wordTimestamps are passed, bypass cached subtitle files on disk
+  const forceFreshGeneration = Boolean(options.forceTranscribe || (options.wordTimestamps && options.wordTimestamps.length > 0));
+
+  if (!forceFreshGeneration && (!finalSubtitlesPath || !fs.existsSync(finalSubtitlesPath))) {
     const candidateAssPaths = [
       path.join(videoDir, `${baseName}_subtitles.ass`),
       path.join(videoDir, `${baseName}.ass`),
@@ -621,7 +623,7 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
       finalSubtitlesPath = foundSrt;
       isAssSubtitles = false;
     }
-  } else {
+  } else if (finalSubtitlesPath) {
     isAssSubtitles = finalSubtitlesPath.endsWith(".ass");
   }
 
@@ -644,8 +646,8 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
       wordsToUse = transcription.words;
     }
 
-    const isVertical = options.aspectRatio === "9:16" || (typeof options.style === "string" && options.style.startsWith("shorts-"));
-    const effectiveMaxWords = options.maxWordsPerCue ?? (isVertical ? 4 : 7);
+    const isVertical = options.aspectRatio === "9:16" || (typeof options.style === "string" && (options.style.startsWith("shorts-") || options.style === "tiktok"));
+    const effectiveMaxWords = options.maxWordsPerCue ?? (isVertical ? 3 : 7);
     const effectiveMaxDuration = options.maxDurationPerCue ?? (isVertical ? 2.2 : 3.5);
 
     console.log(`[SubtitleBurner]: Processing ${wordsToUse.length} words. Building sentence cues (maxWords: ${effectiveMaxWords}, maxDuration: ${effectiveMaxDuration}s)...`);
@@ -757,14 +759,20 @@ export async function burnSubtitlesToVideo(options: BurnSubtitlesOptions): Promi
  * Convenience helper to burn 9:16 vertical short subtitles with safe-zone positioning and mobile-tuned cue pacing.
  */
 export async function burnVerticalShortSubtitles(options: Omit<BurnSubtitlesOptions, "aspectRatio">): Promise<BurnSubtitlesResult> {
+  const styleOpt = options.style ?? "tiktok";
+  const resolvedStyle: SubtitleStyleOptions =
+    typeof styleOpt === "string"
+      ? { preset: styleOpt, aspectRatio: "9:16" }
+      : { ...styleOpt, aspectRatio: "9:16" };
+
   return await burnSubtitlesToVideo({
     ...options,
     aspectRatio: "9:16",
-    maxWordsPerCue: options.maxWordsPerCue ?? 4,
+    maxWordsPerCue: options.maxWordsPerCue ?? 3,
     maxDurationPerCue: options.maxDurationPerCue ?? 2.2,
-    style: typeof options.style === "string"
-      ? { preset: options.style, aspectRatio: "9:16" }
-      : { ...options.style, aspectRatio: "9:16" },
+    style: resolvedStyle,
+    highlightColor: options.highlightColor ?? "green",
   });
 }
+
 
