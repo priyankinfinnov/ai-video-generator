@@ -55,7 +55,7 @@ export interface AutomationRunFilter {
   personaId?: number;
   platform?: SocialPlatform;
   targetType?: AutomationTarget;
-  status?: AutomationRunStatus;
+  status?: AutomationRunStatus | "SKIPPED";
   sortBy?: "startedAt" | "completedAt" | "createdAt";
   sortOrder?: "asc" | "desc";
 }
@@ -84,7 +84,17 @@ export class AutomationService {
       where.targetType = filter.targetType;
     }
     if (filter?.status !== undefined) {
-      where.status = filter.status;
+      if (filter.status === "SKIPPED") {
+        where.status = {
+          in: [
+            AutomationRunStatus.SKIPPED_NO_ASSETS,
+            AutomationRunStatus.SKIPPED_COOLDOWN,
+            AutomationRunStatus.SKIPPED_QUOTA,
+          ],
+        };
+      } else {
+        where.status = filter.status;
+      }
     }
 
     const sortBy = filter?.sortBy || "startedAt";

@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { automationController } from "./automation.controller";
 import { automationService } from "../services/automation.service";
-import { SocialPlatform, AutomationTarget, UploadType, ScheduleFrequency } from "@prisma/client";
+import { SocialPlatform, AutomationTarget, UploadType, ScheduleFrequency, AutomationRunStatus } from "@prisma/client";
 
 jest.mock("../services/automation.service");
 
@@ -114,6 +114,32 @@ describe("AutomationController", () => {
 
       expect(responseStatus).toHaveBeenCalledWith(200);
       expect(responseJson).toHaveBeenCalledWith(mockRuns);
+    });
+
+    it("should normalize status PENDING to IN_PROGRESS", async () => {
+      mockRequest.query = { status: "PENDING" };
+      (automationService.listAutomationRuns as jest.Mock).mockResolvedValue({ items: [], totalCount: 0 });
+
+      await automationController.listAutomationRuns(mockRequest as Request, mockResponse as Response);
+
+      expect(automationService.listAutomationRuns).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ status: AutomationRunStatus.IN_PROGRESS }),
+        expect.anything()
+      );
+    });
+
+    it("should accept SKIPPED status filter", async () => {
+      mockRequest.query = { status: "SKIPPED" };
+      (automationService.listAutomationRuns as jest.Mock).mockResolvedValue({ items: [], totalCount: 0 });
+
+      await automationController.listAutomationRuns(mockRequest as Request, mockResponse as Response);
+
+      expect(automationService.listAutomationRuns).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ status: "SKIPPED" }),
+        expect.anything()
+      );
     });
   });
 });

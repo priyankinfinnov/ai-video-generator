@@ -251,10 +251,14 @@ export class AutomationController {
         }
       }
 
-      let status: AutomationRunStatus | undefined;
+      let status: AutomationRunStatus | "SKIPPED" | undefined;
       if (req.query.status) {
         const upper = (req.query.status as string).toUpperCase();
-        if (Object.values(AutomationRunStatus).includes(upper as AutomationRunStatus)) {
+        if (upper === "PENDING" || upper === "IN_PROGRESS") {
+          status = AutomationRunStatus.IN_PROGRESS;
+        } else if (upper === "SKIPPED") {
+          status = "SKIPPED";
+        } else if (Object.values(AutomationRunStatus).includes(upper as AutomationRunStatus)) {
           status = upper as AutomationRunStatus;
         }
       }
