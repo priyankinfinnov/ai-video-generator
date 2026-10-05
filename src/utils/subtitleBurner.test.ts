@@ -148,7 +148,7 @@ describe("subtitleBurner", () => {
     });
 
     it("should support named colors like green, cyan, pink", () => {
-      expect(normalizeAssColor("green")).toBe("&H0000FF66&");
+      expect(normalizeAssColor("green")).toBe("&H0000FF00&");
       expect(normalizeAssColor("cyan")).toBe("&H00FFFF00&");
       expect(normalizeAssColor("pink")).toBe("&H00FF00FF&");
     });

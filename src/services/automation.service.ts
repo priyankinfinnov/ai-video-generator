@@ -131,12 +131,88 @@ export class AutomationService {
   }
 
   /**
+   * Helper to parse time window and compute cycle boundaries, supporting overnight ranges (e.g. 14:15 to 04:00).
+   */
+  getWindowInfo(
+    timeRangeStart: string,
+    timeRangeEnd: string,
+    referenceDate: Date = new Date()
+  ): {
+    isOvernight: boolean;
+    cycleStart: Date;
+    cycleEnd: Date;
+    windowDurationMs: number;
+  } {
+    const [startH, startM] = timeRangeStart.split(":").map((v) => parseInt(v, 10) || 0);
+    const [endH, endM] = timeRangeEnd.split(":").map((v) => parseInt(v, 10) || 0);
+
+    const startMinutes = startH * 60 + startM;
+    const endMinutes = endH * 60 + endM;
+
+    const isOvernight = startMinutes > endMinutes;
+
+    const windowDurationMs = isOvernight
+      ? (24 * 60 - startMinutes + endMinutes) * 60 * 1000
+      : (endMinutes - startMinutes) * 60 * 1000;
+
+    const refMinutes = referenceDate.getHours() * 60 + referenceDate.getMinutes();
+
+    let cycleStart: Date;
+    let cycleEnd: Date;
+
+    if (!isOvernight) {
+      cycleStart = new Date(referenceDate);
+      cycleStart.setHours(startH, startM, 0, 0);
+
+      cycleEnd = new Date(referenceDate);
+      cycleEnd.setHours(endH, endM, 0, 0);
+
+      // If referenceDate is past today's cycleEnd, cycle is tomorrow
+      if (referenceDate.getTime() >= cycleEnd.getTime()) {
+        cycleStart.setDate(cycleStart.getDate() + 1);
+        cycleEnd.setDate(cycleEnd.getDate() + 1);
+      }
+    } else {
+      // Overnight window (e.g. 14:15 to 04:00)
+      if (refMinutes >= startMinutes) {
+        // Evening portion: started today at startH:startM, ends tomorrow at endH:endM
+        cycleStart = new Date(referenceDate);
+        cycleStart.setHours(startH, startM, 0, 0);
+
+        cycleEnd = new Date(referenceDate);
+        cycleEnd.setDate(cycleEnd.getDate() + 1);
+        cycleEnd.setHours(endH, endM, 0, 0);
+      } else if (refMinutes < endMinutes) {
+        // Morning portion: started yesterday at startH:startM, ends today at endH:endM
+        cycleStart = new Date(referenceDate);
+        cycleStart.setDate(cycleStart.getDate() - 1);
+        cycleStart.setHours(startH, startM, 0, 0);
+
+        cycleEnd = new Date(referenceDate);
+        cycleEnd.setHours(endH, endM, 0, 0);
+      } else {
+        // Dormant hours (e.g. 04:00 to 14:15): upcoming cycle starts today at startH:startM
+        cycleStart = new Date(referenceDate);
+        cycleStart.setHours(startH, startM, 0, 0);
+
+        cycleEnd = new Date(referenceDate);
+        cycleEnd.setDate(cycleEnd.getDate() + 1);
+        cycleEnd.setHours(endH, endM, 0, 0);
+      }
+    }
+
+    return { isOvernight, cycleStart, cycleEnd, windowDurationMs };
+  }
+
+  /**
    * Generates a randomized Date within the HH:mm time window.
+   * If postsPerPeriod is provided, targets the first eligible partitioned slot.
    */
   computeRandomScheduledTime(
     timeRangeStart?: string | null,
     timeRangeEnd?: string | null,
-    targetDate: Date = new Date()
+    targetDate: Date = new Date(),
+    postsPerPeriod: number = 1
   ): Date {
     const scheduled = new Date(targetDate);
 
@@ -145,84 +221,114 @@ export class AutomationService {
       return scheduled;
     }
 
-    const [startH, startM] = timeRangeStart.split(":").map((v) => parseInt(v, 10) || 0);
-    const [endH, endM] = timeRangeEnd.split(":").map((v) => parseInt(v, 10) || 0);
+    const { cycleStart, windowDurationMs } = this.getWindowInfo(
+      timeRangeStart,
+      timeRangeEnd,
+      targetDate
+    );
 
-    const startTotal = startH * 60 + startM;
-    const endTotal = endH * 60 + endM;
+    const numSlots = Math.max(1, postsPerPeriod || 1);
+    const slotDurationMs = windowDurationMs / numSlots;
 
-    const minMinutes = Math.min(startTotal, endTotal);
-    const maxMinutes = Math.max(startTotal, endTotal);
-
-    const randomMinuteOfDay = Math.floor(minMinutes + Math.random() * (maxMinutes - minMinutes));
-    const hours = Math.floor(randomMinuteOfDay / 60);
-    const minutes = randomMinuteOfDay % 60;
-
-    scheduled.setHours(hours, minutes, 0, 0);
-
-    // If scheduled time in target date has already passed, schedule for tomorrow
-    if (scheduled.getTime() < Date.now()) {
-      scheduled.setDate(scheduled.getDate() + 1);
+    // If targetDate is before cycleStart, schedule in Slot 0
+    if (targetDate.getTime() < cycleStart.getTime()) {
+      const slot0Start = cycleStart.getTime();
+      const slot0End = slot0Start + slotDurationMs;
+      const randomMs = slot0Start + Math.random() * (slot0End - slot0Start);
+      return new Date(randomMs);
     }
 
-    return scheduled;
+    // TargetDate is within cycle. Find first slot where slotEnd > targetDate
+    for (let i = 0; i < numSlots; i++) {
+      const slotStart = cycleStart.getTime() + i * slotDurationMs;
+      const slotEnd = slotStart + slotDurationMs;
+
+      if (targetDate.getTime() < slotEnd) {
+        const effectiveStart = Math.max(slotStart, targetDate.getTime());
+        const randomMs = effectiveStart + Math.random() * (slotEnd - effectiveStart);
+        return new Date(randomMs);
+      }
+    }
+
+    // All slots in this cycle have passed -> advance to Slot 0 of next cycle (+24h)
+    const nextCycleStart = new Date(cycleStart.getTime() + 24 * 3600 * 1000);
+    const nextSlot0End = nextCycleStart.getTime() + slotDurationMs;
+    const randomMs = nextCycleStart.getTime() + Math.random() * (nextSlot0End - nextCycleStart.getTime());
+    return new Date(randomMs);
   }
 
   /**
    * Computes the next randomized schedule date taking into account frequency, time window,
-   * cooldown hours, and daily/weekly quotas.
+   * cooldown hours, and partitioned daily slots.
    */
   computeNextSchedule(automation: Automation, baseDate: Date = new Date()): Date {
-    const { timeRangeStart, timeRangeEnd, cooldownHours, frequency } = automation;
+    const { timeRangeStart, timeRangeEnd, cooldownHours, frequency, postsPerPeriod } = automation;
     const cooldownMs = (cooldownHours || 0) * 3600 * 1000;
 
     // Earliest time allowed based on cooldown from baseDate
     const earliestTime = new Date(baseDate.getTime() + (cooldownHours ? cooldownMs : 0));
 
     if (!timeRangeStart || !timeRangeEnd) {
+      if (
+        frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY &&
+        postsPerPeriod &&
+        postsPerPeriod > 1
+      ) {
+        const slotDurationMs = (24 * 3600 * 1000) / postsPerPeriod;
+        const randomSlack = Math.max(0, slotDurationMs - cooldownMs);
+        const randomMs = earliestTime.getTime() + Math.random() * randomSlack;
+        return new Date(randomMs);
+      }
       return earliestTime;
     }
 
-    const [startH, startM] = timeRangeStart.split(":").map((v) => parseInt(v, 10) || 0);
-    const [endH, endM] = timeRangeEnd.split(":").map((v) => parseInt(v, 10) || 0);
+    const { cycleStart, cycleEnd, windowDurationMs } = this.getWindowInfo(
+      timeRangeStart,
+      timeRangeEnd,
+      earliestTime
+    );
 
-    const startTotal = startH * 60 + startM;
-    const endTotal = endH * 60 + endM;
+    // If MULTIPLE_TIMES_DAILY, partition window into postsPerPeriod slots
+    if (frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY) {
+      const numSlots = Math.max(1, postsPerPeriod || 1);
+      const slotDurationMs = windowDurationMs / numSlots;
 
-    const minMinutes = Math.min(startTotal, endTotal);
-    const maxMinutes = Math.max(startTotal, endTotal);
+      // Check slots in current cycle
+      for (let i = 0; i < numSlots; i++) {
+        const slotStart = cycleStart.getTime() + i * slotDurationMs;
+        const slotEnd = slotStart + slotDurationMs;
 
-    // If MULTIPLE_TIMES_DAILY or MULTIPLE_TIMES_WEEKLY or EVERY_X_HOURS, check if we can schedule another post TODAY
-    if (
-      frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY ||
-      frequency === ScheduleFrequency.MULTIPLE_TIMES_WEEKLY ||
-      frequency === ScheduleFrequency.EVERY_X_HOURS
-    ) {
-      const todayStart = new Date(earliestTime);
-      todayStart.setHours(Math.floor(minMinutes / 60), minMinutes % 60, 0, 0);
-
-      const todayEnd = new Date(earliestTime);
-      todayEnd.setHours(Math.floor(maxMinutes / 60), maxMinutes % 60, 0, 0);
-
-      // If earliestTime is BEFORE today's endWindow, schedule post later today!
-      if (earliestTime.getTime() < todayEnd.getTime()) {
-        const windowStartMs = Math.max(earliestTime.getTime(), todayStart.getTime());
-        const windowEndMs = todayEnd.getTime();
-        const randomMs = windowStartMs + Math.random() * (windowEndMs - windowStartMs);
-        return new Date(randomMs);
+        // Slot is eligible if earliestTime < slotEnd with at least 1 minute of headroom
+        if (earliestTime.getTime() < slotEnd - 60000) {
+          const effectiveStart = Math.max(slotStart, earliestTime.getTime());
+          const randomMs = effectiveStart + Math.random() * (slotEnd - effectiveStart);
+          return new Date(randomMs);
+        }
       }
+
+      // If all slots in current cycle are exhausted or cannot fit cooldown,
+      // advance to Slot 0 of next cycle (+24h)
+      const nextCycleStart = new Date(cycleStart.getTime() + 24 * 3600 * 1000);
+      const nextSlot0End = nextCycleStart.getTime() + slotDurationMs;
+      const effectiveStart = Math.max(nextCycleStart.getTime(), earliestTime.getTime());
+      const effectiveEnd = Math.max(effectiveStart + 60000, nextSlot0End);
+      const randomMs = effectiveStart + Math.random() * (effectiveEnd - effectiveStart);
+      return new Date(randomMs);
     }
 
-    // Default / Next Day: advance to tomorrow's target window
-    const targetDate = new Date(earliestTime);
-    targetDate.setDate(targetDate.getDate() + 1);
+    // Default / Single Daily / Weekly: schedule in next available cycle window
+    if (earliestTime.getTime() < cycleEnd.getTime() - 60000) {
+      const effectiveStart = Math.max(cycleStart.getTime(), earliestTime.getTime());
+      const randomMs = effectiveStart + Math.random() * (cycleEnd.getTime() - effectiveStart);
+      return new Date(randomMs);
+    }
 
-    const randomMinuteOfDay = Math.floor(minMinutes + Math.random() * (maxMinutes - minMinutes));
-    const hours = Math.floor(randomMinuteOfDay / 60);
-    const minutes = randomMinuteOfDay % 60;
-    targetDate.setHours(hours, minutes, 0, 0);
-
-    return targetDate;
+    // Past cycleEnd -> advance to tomorrow's window (+24h)
+    const nextCycleStart = new Date(cycleStart.getTime() + 24 * 3600 * 1000);
+    const nextCycleEnd = new Date(cycleEnd.getTime() + 24 * 3600 * 1000);
+    const effectiveStart = Math.max(nextCycleStart.getTime(), earliestTime.getTime());
+    const randomMs = effectiveStart + Math.random() * (nextCycleEnd.getTime() - effectiveStart);
+    return new Date(randomMs);
   }
 
   /**
@@ -241,8 +347,28 @@ export class AutomationService {
     const limit = automation.postsPerPeriod && automation.postsPerPeriod > 0 ? automation.postsPerPeriod : 1;
     const isDaily = automation.frequency === ScheduleFrequency.MULTIPLE_TIMES_DAILY;
 
-    const windowMs = isDaily ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
-    const sinceDate = new Date(Date.now() - windowMs);
+    let sinceDate: Date;
+
+    if (isDaily) {
+      if (automation.timeRangeStart && automation.timeRangeEnd) {
+        const windowInfo = this.getWindowInfo(automation.timeRangeStart, automation.timeRangeEnd, new Date());
+        if (Date.now() >= windowInfo.cycleStart.getTime()) {
+          // Inside current cycle: count posts since cycleStart
+          sinceDate = windowInfo.cycleStart;
+        } else {
+          // In dormant period before upcoming cycle: previous cycle started 24h prior
+          sinceDate = new Date(windowInfo.cycleStart.getTime() - 24 * 3600 * 1000);
+        }
+      } else {
+        // Without window: count since start of today (00:00:00 local)
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        sinceDate = todayStart;
+      }
+    } else {
+      // Weekly: last 7 days
+      sinceDate = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+    }
 
     let count = 0;
 
@@ -361,7 +487,12 @@ export class AutomationService {
       throw new Error(`Persona #${input.personaId} not found in team #${input.teamId}`);
     }
 
-    const scheduledPostAt = this.computeRandomScheduledTime(input.timeRangeStart, input.timeRangeEnd);
+    const scheduledPostAt = this.computeRandomScheduledTime(
+      input.timeRangeStart,
+      input.timeRangeEnd,
+      new Date(),
+      input.postsPerPeriod ?? 1
+    );
 
     return await prisma.automation.create({
       data: {
@@ -457,11 +588,14 @@ export class AutomationService {
     let scheduledPostAt = existing.scheduledPostAt;
     if (
       (input.timeRangeStart !== undefined && input.timeRangeStart !== existing.timeRangeStart) ||
-      (input.timeRangeEnd !== undefined && input.timeRangeEnd !== existing.timeRangeEnd)
+      (input.timeRangeEnd !== undefined && input.timeRangeEnd !== existing.timeRangeEnd) ||
+      (input.postsPerPeriod !== undefined && input.postsPerPeriod !== existing.postsPerPeriod)
     ) {
       scheduledPostAt = this.computeRandomScheduledTime(
         input.timeRangeStart ?? existing.timeRangeStart,
-        input.timeRangeEnd ?? existing.timeRangeEnd
+        input.timeRangeEnd ?? existing.timeRangeEnd,
+        new Date(),
+        input.postsPerPeriod ?? existing.postsPerPeriod ?? 1
       );
     }
 
