@@ -13,6 +13,18 @@ export interface YouTubeUploadResult {
   privacyStatus: string;
 }
 
+export function isYouTubeAuthError(errMsg: string): boolean {
+  const lower = errMsg.toLowerCase();
+  return (
+    lower.includes("invalid_grant") ||
+    lower.includes("invalid authentication credentials") ||
+    lower.includes("unauthorized") ||
+    lower.includes("oauth") ||
+    lower.includes("reconnect youtube") ||
+    lower.includes("token has been expired or revoked")
+  );
+}
+
 export class YouTubeUploadService {
   /**
    * Resolves the primary 1440p high-resolution master video file for a VideoProject.
@@ -186,10 +198,11 @@ export class YouTubeUploadService {
       const errMsg = uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
       console.error(`[YouTubeUploadService]: ❌ Upload failed for Project #${project.id}:`, errMsg);
 
+      const isAuthErr = isYouTubeAuthError(errMsg);
       await prisma.videoProject.update({
         where: { id: project.id },
         data: {
-          youtubeStatus: UploadStatus.FAILED,
+          youtubeStatus: isAuthErr ? UploadStatus.NOT_UPLOADED : UploadStatus.FAILED,
           youtubeErrorMessage: errMsg,
         },
       });
@@ -305,10 +318,11 @@ export class YouTubeUploadService {
       const errMsg = uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
       console.error(`[YouTubeUploadService]: ❌ Shorts Clip #${clip.id} upload failed:`, errMsg);
 
+      const isAuthErr = isYouTubeAuthError(errMsg);
       await prisma.shortsClip.update({
         where: { id: clip.id },
         data: {
-          youtubeStatus: UploadStatus.FAILED,
+          youtubeStatus: isAuthErr ? UploadStatus.NOT_UPLOADED : UploadStatus.FAILED,
           youtubeErrorMessage: errMsg,
         },
       });

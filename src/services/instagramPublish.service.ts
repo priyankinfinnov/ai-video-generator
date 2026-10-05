@@ -401,10 +401,17 @@ export class InstagramPublishService {
       const errMsg = publishErr instanceof Error ? publishErr.message : String(publishErr);
       console.error(`[InstagramPublishService]: ❌ Instagram Reel publish failed for Clip #${clip.id}:`, errMsg);
 
+      const isAuthErr =
+        errMsg.toLowerCase().includes("re-authenticate your account") ||
+        errMsg.toLowerCase().includes("session has expired") ||
+        errMsg.toLowerCase().includes("access token") ||
+        errMsg.toLowerCase().includes("cannot parse access token") ||
+        errMsg.toLowerCase().includes("invalid oauth access token");
+
       await prisma.shortsClip.update({
         where: { id: clip.id },
         data: {
-          instagramStatus: UploadStatus.FAILED,
+          instagramStatus: isAuthErr ? UploadStatus.NOT_UPLOADED : UploadStatus.FAILED,
           instagramErrorMessage: errMsg,
         },
       });

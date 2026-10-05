@@ -229,7 +229,14 @@ export class SocialAuthService {
         }
       } catch (refreshErr) {
         console.error(`[SocialAuthService]: Failed to refresh YouTube token for Persona #${personaId}:`, refreshErr);
+        throw new Error(
+          `YouTube access token for Persona #${personaId} is expired and could not be refreshed (${refreshErr instanceof Error ? refreshErr.message : String(refreshErr)}). Please reconnect YouTube in Persona Social Integrations.`
+        );
       }
+    } else if (isExpired && !account.refreshToken && config.GOOGLE_CLIENT_ID) {
+      throw new Error(
+        `YouTube access token for Persona #${personaId} has expired and no refresh token is available. Please reconnect YouTube in Persona Social Integrations.`
+      );
     }
 
     return { oauth2Client, account };
