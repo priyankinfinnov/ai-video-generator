@@ -105,7 +105,7 @@ export class AutomationService {
       persona: { select: { id: true, name: true } },
       automation: { select: { id: true, name: true } },
       videoProject: { select: { id: true, type: true } },
-      shortsClip: { select: { id: true, title: true } },
+      shortsClip: { select: { id: true, title: true, shortsProjectId: true } },
     };
 
     if (!pagination) {
